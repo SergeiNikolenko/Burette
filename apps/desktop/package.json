@@ -22,7 +22,7 @@
     "@vercel/analytics": "2.0.1",
     "@vercel/speed-insights": "2.0.0",
     "calligraph": "^1.4.1",
-    "chart.js": "^4.5.1",
+    "chart.js": "^4.6.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "docx-preview": "^0.4.1",
