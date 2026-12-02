@@ -8,6 +8,7 @@ import {
   summarizeStructureText,
   type StructureSummary,
 } from "../../../plugins/burette-agent/mcp/lib/structure-summary.mjs";
+import { packSmallMoleculeCif } from "../../../plugins/burette-agent/mcp/lib/crystal-pack.mjs";
 import { PUBLIC_OUTPUT_LIMITS } from "./contracts";
 
 export const MAX_PUBLIC_STRUCTURE_BYTES = 3 * 1024 * 1024;
@@ -544,10 +545,27 @@ export function prepareStructureText(
     }
   }
   const parsed = summarizeStructureText({ text, fileName, byteCount });
+  const extension = extensionFromName(fileName);
+  const packedCrystal = extension === "cif" ? packSmallMoleculeCif(text) : null;
+  const viewerText = packedCrystal ? packedCrystal.text : text;
+  const summary = prepareSummary(parsed, source, fileName, pdbId);
+  if (packedCrystal) {
+    summary.counts = {
+      ...summary.counts,
+      packedAtoms: packedCrystal.atoms,
+      symmetryOperators: packedCrystal.operators,
+    };
+    summary.notes = [
+      ...summary.notes,
+      boundedString(
+        `Packed ${packedCrystal.operators} symmetry operators from ${packedCrystal.sites} sites into ${packedCrystal.atoms} unique P1 unit-cell atoms.`,
+      ),
+    ].slice(0, PUBLIC_OUTPUT_LIMITS.notes);
+  }
   return {
-    summary: prepareSummary(parsed, source, fileName, pdbId),
+    summary,
     viewer: {
-      data: text,
+      data: viewerText,
       format: viewerFormat,
       label: boundedString(fileName, PUBLIC_OUTPUT_LIMITS.fileNameChars),
     },
