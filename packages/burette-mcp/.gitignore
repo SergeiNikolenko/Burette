@@ -1,0 +1,5 @@
+src/burette_mcp/bundle/
+dist/
+*.egg-info/
+__pycache__/
+
