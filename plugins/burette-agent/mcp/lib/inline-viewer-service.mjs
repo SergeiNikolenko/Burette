@@ -230,6 +230,38 @@ export class InlineViewerService {
       res.end(data);
       return;
     }
+    if (reqUrl.pathname.startsWith("/preview-web/")) {
+      const relPath = decodeURIComponent(reqUrl.pathname.slice("/preview-web/".length));
+      const rootDir = path.resolve(this.previewWebDir);
+      const targetPath = path.resolve(rootDir, relPath);
+      if (!targetPath.startsWith(rootDir + path.sep)) {
+        res.writeHead(403, { ...cors, "content-type": "text/plain; charset=utf-8" });
+        res.end("Forbidden");
+        return;
+      }
+      let data;
+      try {
+        data = await readFile(targetPath);
+      } catch {
+        res.writeHead(404, { ...cors, "content-type": "text/plain; charset=utf-8" });
+        res.end("Not found");
+        return;
+      }
+      const ext = path.extname(targetPath).toLowerCase();
+      const contentType = {
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".html": "text/html; charset=utf-8",
+        ".wasm": "application/wasm",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".json": "application/json; charset=utf-8",
+      }[ext] || "application/octet-stream";
+      res.writeHead(200, { ...cors, "content-type": contentType });
+      res.end(data);
+      return;
+    }
     const match = /^\/structure\/([A-Za-z0-9_-]+)$/u.exec(reqUrl.pathname);
     if (match) {
       const entry = await this._refreshIfChanged(match[1]);

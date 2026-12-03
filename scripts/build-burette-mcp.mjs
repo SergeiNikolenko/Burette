@@ -51,11 +51,41 @@ await cp(
   path.join(pluginRoot, ".codex-plugin/plugin.json"),
   path.join(bundleRoot, ".codex-plugin/plugin.json"),
 );
-for (const asset of ["molstar.js", "molstar.css"]) {
+const PREVIEW_WEB_ASSETS = [
+  "viewer-runtime.css",
+  "molstar.css",
+  "viewer-shell.js",
+  "viewer-bootstrap.js",
+  "molstar.js",
+  "burette-agent.js",
+  "trajectory-smoothing.js",
+  "molstar-preset-preview-controller.js",
+  "superposition-panel.js",
+  "molecule-preview-interactions.js",
+  "renderer-view-state.js",
+  "color-picker.js",
+  "sequence-panel.js",
+  "native-viewer-menus.js",
+  "scene-file-actions.js",
+  "sdf-collection-scene.js",
+  "geometry-preview.js",
+  "atom-drag.js",
+  "svg-sanitizer.js",
+  "viewer.js",
+];
+for (const asset of PREVIEW_WEB_ASSETS) {
   const src = path.join(pluginRoot, "preview-web", asset);
   const info = await stat(src).catch(() => null);
-  if (!info?.isFile()) throw new Error(`Missing required Mol* asset: ${src}`);
+  if (!info?.isFile()) throw new Error(`Missing required preview-web asset: ${src}`);
   await cp(src, path.join(bundleRoot, "preview-web", asset));
+}
+for (const rdkitAsset of ["rdkit/RDKit_minimal.js", "rdkit/RDKit_minimal.wasm"]) {
+  const src = path.join(pluginRoot, "preview-web", rdkitAsset);
+  const info = await stat(src).catch(() => null);
+  if (info?.isFile()) {
+    await mkdir(path.join(bundleRoot, "preview-web/rdkit"), { recursive: true });
+    await cp(src, path.join(bundleRoot, "preview-web", rdkitAsset));
+  }
 }
 console.log(`Staged burette-mcp bundle at ${bundleRoot}`);
 
