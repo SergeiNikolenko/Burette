@@ -91,6 +91,7 @@
     region: null,
     lastEdit: null,
     pickedOrder: [],
+    pickedAtoms: [],
     editMode: false,
     dragAtomMode: false,
     contextTimer: null,
@@ -243,12 +244,18 @@
     const lines = String(text || "").split(/\r?\n/);
     const atoms = [];
     if (format === "xyz") {
-      const n = parseInt((lines[0] || "").trim(), 10);
-      if (Number.isFinite(n) && n > 0) {
-        for (let i = 0; i < n && i + 2 < lines.length; i++) {
-          const p = lines[i + 2].trim().split(/\s+/);
-          if (p.length >= 4) atoms.push({ index: i, element: p[0], xyz: [Number(p[1]), Number(p[2]), Number(p[3])] });
+      let start = 0;
+      for (let f = 0; start < lines.length; f++) {
+        const n = parseInt((lines[start] || "").trim(), 10);
+        if (!Number.isFinite(n) || n <= 0) break;
+        if (f === state.frame) {
+          for (let i = 0; i < n && start + 2 + i < lines.length; i++) {
+            const p = lines[start + 2 + i].trim().split(/\s+/);
+            if (p.length >= 4) atoms.push({ index: i, element: p[0], xyz: [Number(p[1]), Number(p[2]), Number(p[3])] });
+          }
+          break;
         }
+        start += n + 2;
       }
     } else if (format === "pdb" || format === "pdbqt") {
       let idx = 0;
@@ -267,21 +274,89 @@
           });
         }
       }
+    } else if (format === "sdf" || format === "mol") {
+      const recs = [];
+      let rStart = 0;
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].startsWith("$$$$")) { recs.push(lines.slice(rStart, i)); rStart = i + 1; }
+      }
+      if (rStart < lines.length && lines.slice(rStart).some((l) => l.trim())) recs.push(lines.slice(rStart));
+      const rec = recs[Math.min(state.frame, Math.max(0, recs.length - 1))] || lines;
+      const n = parseInt((rec[3] || "").slice(0, 3), 10);
+      if (Number.isFinite(n) && n > 0) {
+        for (let i = 0; i < n && i + 4 < rec.length; i++) {
+          const l = rec[i + 4];
+          atoms.push({
+            index: i,
+            element: l.slice(31, 34).trim() || "X",
+            xyz: [Number(l.slice(0, 10)), Number(l.slice(10, 20)), Number(l.slice(20, 30))],
+          });
+        }
+      }
+    } else if (format === "cifCore") {
+      const tagVal = (name) => {
+        const row = lines.find((l) => l.trim().toLowerCase().startsWith(name));
+        if (!row) return NaN;
+        return parseFloat(row.trim().split(/\s+/)[1].replace(/\(.*\)$/, ""));
+      };
+      const a = tagVal("_cell_length_a") || 1, b = tagVal("_cell_length_b") || 1, c = tagVal("_cell_length_c") || 1;
+      const al = (tagVal("_cell_angle_alpha") || 90) * Math.PI / 180;
+      const be = (tagVal("_cell_angle_beta") || 90) * Math.PI / 180;
+      const ga = (tagVal("_cell_angle_gamma") || 90) * Math.PI / 180;
+      const cosA = Math.cos(al), cosB = Math.cos(be), cosG = Math.cos(ga), sinG = Math.sin(ga) || 1;
+      const cx = c * cosB;
+      const cy = c * (cosA - cosB * cosG) / sinG;
+      const cz = Math.sqrt(Math.max(0, c * c - cx * cx - cy * cy));
+      let i = 0;
+      while (i < lines.length) {
+        if (lines[i].trim().startsWith("loop_")) {
+          const hdr = [];
+          i++;
+          while (i < lines.length && lines[i].trim().startsWith("_")) { hdr.push(lines[i].trim().split(/\s+/)[0].toLowerCase()); i++; }
+          const ix = hdr.indexOf("_atom_site_fract_x"), iy = hdr.indexOf("_atom_site_fract_y"), iz = hdr.indexOf("_atom_site_fract_z");
+          const it = hdr.indexOf("_atom_site_type_symbol"), il = hdr.indexOf("_atom_site_label");
+          if (ix >= 0 && iy >= 0 && iz >= 0) {
+            let idx = 0;
+            while (i < lines.length) {
+              const row = lines[i].trim();
+              if (!row || row.startsWith("#")) { i++; continue; }
+              if (row.startsWith("_") || row.startsWith("loop_") || row.startsWith("data_")) break;
+              const cols = row.split(/\s+/);
+              if (cols.length >= hdr.length) {
+                const fx = parseFloat(cols[ix]), fy = parseFloat(cols[iy]), fz = parseFloat(cols[iz]);
+                const x = a * fx + b * cosG * fy + cx * fz;
+                const y = b * sinG * fy + cy * fz;
+                const z = cz * fz;
+                const el = (it >= 0 ? cols[it] : (il >= 0 ? cols[il] : "X")).replace(/[^A-Za-z].*$/, "");
+                atoms.push({ index: idx++, element: el || "X", site: il >= 0 ? cols[il] : undefined, xyz: [x, y, z] });
+              }
+              i++;
+            }
+            break;
+          }
+        } else i++;
+      }
     }
     return atoms;
   }
 
-  function countXyzFrames(text) {
+  function countFrames(text, format) {
     const lines = String(text || "").split(/\r?\n/);
-    let start = 0;
-    let frames = 0;
-    while (start < lines.length) {
-      const n = parseInt((lines[start] || "").trim(), 10);
-      if (!Number.isFinite(n) || n <= 0) break;
-      frames++;
-      start += n + 2;
+    if (format === "xyz") {
+      let start = 0, frames = 0;
+      while (start < lines.length) {
+        const n = parseInt((lines[start] || "").trim(), 10);
+        if (!Number.isFinite(n) || n <= 0) break;
+        frames++;
+        start += n + 2;
+      }
+      return Math.max(1, frames);
     }
-    return Math.max(1, frames);
+    if (format === "pdb" || format === "pdbqt") {
+      const models = lines.filter((l) => l.startsWith("MODEL")).length;
+      return Math.max(1, models);
+    }
+    return 1;
   }
 
   function summarizeAtoms(atoms) {
@@ -366,9 +441,19 @@
     updateTrajUi();
     if (state.viewer && state.viewer.plugin) {
       try {
-        const models = state.viewer.plugin.state.data.selectQ((q) => q.ofType(window.molstar.PluginStateObject.Molecule.Model));
-        if (models && models.length > 0 && models[0].transform.params) {
-          await state.viewer.plugin.build().to(models[0].transform.ref).update({ modelIndex: clamped }).commit();
+        const plugin = state.viewer.plugin;
+        const data = plugin.state.data;
+        let targetTransform = null;
+        data.cells.forEach((cell) => {
+          const t = cell && cell.transform;
+          if (!t || !t.ref || !t.params || !Object.prototype.hasOwnProperty.call(t.params, "modelIndex")) return;
+          const tid = String((t.transformer && (t.transformer.id || (t.transformer.definition && t.transformer.definition.name))) || "");
+          if (!tid || tid === "model-from-trajectory" || tid.endsWith(".model-from-trajectory")) {
+            targetTransform = t;
+          }
+        });
+        if (targetTransform) {
+          await plugin.state.updateTransform(data, targetTransform.ref, { ...targetTransform.params, modelIndex: clamped }, "Model Index");
         }
       } catch (_) {}
     }
@@ -394,24 +479,56 @@
     updateTrajUi();
   }
 
+  function measurePicked(atoms) {
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+    const cross = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+    const norm = (a) => Math.hypot(a[0], a[1], a[2]);
+    const unit = (a) => { const l = norm(a) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+    if (atoms.length === 2) return norm(sub(atoms[1].xyz, atoms[0].xyz));
+    if (atoms.length === 3) {
+      const u = unit(sub(atoms[0].xyz, atoms[1].xyz)), v = unit(sub(atoms[2].xyz, atoms[1].xyz));
+      return Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) * 180 / Math.PI;
+    }
+    if (atoms.length === 4) {
+      const b0 = sub(atoms[0].xyz, atoms[1].xyz);
+      const b1 = unit(sub(atoms[2].xyz, atoms[1].xyz));
+      const b2 = sub(atoms[3].xyz, atoms[2].xyz);
+      const p0 = dot(b0, b1), p2 = dot(b2, b1);
+      const v = [b0[0] - b1[0]*p0, b0[1] - b1[1]*p0, b0[2] - b1[2]*p0];
+      const w = [b2[0] - b1[0]*p2, b2[1] - b1[1]*p2, b2[2] - b1[2]*p2];
+      return Math.atan2(dot(cross(b1, v), w), dot(v, w)) * 180 / Math.PI;
+    }
+    return null;
+  }
+
   function updateEditBar() {
     const n = state.pickedOrder.length;
     ui.btnDragAtom.disabled = n !== 1;
+    if (n !== 1 && state.dragAtomMode) {
+      state.dragAtomMode = false;
+      ui.btnDragAtom.setAttribute("aria-pressed", "false");
+      ui.regionOverlay.classList.remove("active");
+    }
+    const measured = measurePicked(state.pickedAtoms);
     if (n === 2) {
       ui.editHint.textContent = "Bond [" + state.pickedOrder.join(", ") + "]";
       ui.editUnit.textContent = "Å";
       ui.editSlider.min = "0.6"; ui.editSlider.max = "4.0"; ui.editSlider.disabled = false;
       ui.editValue.disabled = false; ui.btnApplyEdit.disabled = false;
+      if (measured != null) { const v = measured.toFixed(2); ui.editSlider.value = v; ui.editValue.value = v; }
     } else if (n === 3) {
       ui.editHint.textContent = "Angle [" + state.pickedOrder.join(", ") + "]";
       ui.editUnit.textContent = "°";
       ui.editSlider.min = "10"; ui.editSlider.max = "175"; ui.editSlider.disabled = false;
       ui.editValue.disabled = false; ui.btnApplyEdit.disabled = false;
+      if (measured != null) { const v = measured.toFixed(1); ui.editSlider.value = v; ui.editValue.value = v; }
     } else if (n === 4) {
       ui.editHint.textContent = "Dihedral [" + state.pickedOrder.join(", ") + "]";
       ui.editUnit.textContent = "°";
       ui.editSlider.min = "-180"; ui.editSlider.max = "180"; ui.editSlider.disabled = false;
       ui.editValue.disabled = false; ui.btnApplyEdit.disabled = false;
+      if (measured != null) { const v = measured.toFixed(1); ui.editSlider.value = v; ui.editValue.value = v; }
     } else {
       ui.editHint.textContent = n === 1 ? "Atom " + state.pickedOrder[0] + " selected (use Drag atom or pick more)" : "Click 1 atom to drag, or 2/3/4 bonded atoms for length/angle/dihedral.";
       ui.editUnit.textContent = "";
@@ -455,8 +572,12 @@
     const entries = [...state.viewer.plugin.managers.structure.selection.entries.values()];
     const atoms = [];
     const seen = new Set();
-    const SP = window.molstar.StructureProperties;
-    const SE = window.molstar.StructureElement;
+    const ms = window.molstar || {};
+    const lib = ms.lib || ms;
+    const SP = ms.StructureProperties || lib.StructureProperties;
+    const SE = ms.StructureElement || lib.StructureElement;
+    const OS = ms.OrderedSet || lib.OrderedSet;
+    if (!SP || !SE) return;
     for (const entry of entries) {
       const loci = entry.selection;
       if (!loci || loci.kind !== "element-loci") continue;
@@ -464,9 +585,9 @@
       for (const el of loci.elements) {
         loc.unit = el.unit;
         const indices = el.indices;
-        const n = window.molstar.OrderedSet ? window.molstar.OrderedSet.size(indices) : indices.length;
+        const n = OS && typeof OS.size === "function" ? OS.size(indices) : (indices.length || 0);
         for (let i = 0; i < n; i++) {
-          const unitIdx = window.molstar.OrderedSet ? window.molstar.OrderedSet.getAt(indices, i) : indices[i];
+          const unitIdx = OS && typeof OS.getAt === "function" ? OS.getAt(indices, i) : indices[i];
           loc.element = el.unit.elements[unitIdx];
           const srcIdx = SP.atom.sourceIndex(loc);
           if (seen.has(srcIdx)) continue;
@@ -484,7 +605,14 @@
       }
     }
     state.selection = summarizeAtoms(atoms);
-    state.pickedOrder = atoms.slice(0, 4).map((a) => a.index);
+    const byIdx = new Map(atoms.map((a) => [a.index, a]));
+    const nextOrder = state.pickedOrder.filter((idx) => byIdx.has(idx));
+    for (const a of atoms) {
+      if (nextOrder.length >= 4) break;
+      if (!nextOrder.includes(a.index)) nextOrder.push(a.index);
+    }
+    state.pickedOrder = nextOrder;
+    state.pickedAtoms = nextOrder.map((idx) => byIdx.get(idx)).filter(Boolean);
     updateEditBar();
     scheduleContextUpdate();
   }
@@ -539,14 +667,15 @@
       mtimeMs: payload.mtimeMs,
       text,
     };
-    state.frameCount = payload.format === "xyz" ? countXyzFrames(text) : 1;
+    state.frameCount = countFrames(text, payload.format);
     ui.title.textContent = payload.label || "Burette Viewer";
     ui.meta.textContent = payload.format + (payload.packedCrystal ? " • P1 (" + payload.packedCrystal.atoms + " atoms)" : "");
     await ensureViewer();
     if (state.viewer) {
       await state.viewer.plugin.clear();
-      const molstarFmt = payload.format === "cifCore" || payload.format === "mmcif" ? "mmcif" : payload.format === "pdbqt" ? "pdb" : payload.format;
+      const molstarFmt = payload.format === "cifCore" ? "cifCore" : payload.format === "pdbqt" ? "pdb" : payload.format;
       await state.viewer.loadStructureFromData(text, molstarFmt, { dataLabel: payload.label });
+      syncCanvasTheme();
       if (prevSnapshot && state.viewer.plugin.canvas3d) {
         state.viewer.plugin.canvas3d.camera.setState(prevSnapshot, 0);
       }
@@ -579,28 +708,88 @@
   // UI event wiring
   ui.btnRegion.addEventListener("click", () => {
     const active = ui.btnRegion.getAttribute("aria-pressed") !== "true";
+    if (active && state.dragAtomMode) {
+      state.dragAtomMode = false;
+      ui.btnDragAtom.setAttribute("aria-pressed", "false");
+    }
     ui.btnRegion.setAttribute("aria-pressed", String(active));
     ui.regionOverlay.classList.toggle("active", active);
+  });
+
+  ui.btnDragAtom.addEventListener("click", () => {
+    if (state.pickedOrder.length !== 1) return;
+    state.dragAtomMode = !state.dragAtomMode;
+    if (state.dragAtomMode) {
+      ui.btnRegion.setAttribute("aria-pressed", "false");
+    }
+    ui.btnDragAtom.setAttribute("aria-pressed", String(state.dragAtomMode));
+    ui.regionOverlay.classList.toggle("active", state.dragAtomMode);
+    setStatus(state.dragAtomMode ? "Drag in the viewport to move atom " + state.pickedOrder[0] + " in the screen plane." : "Ready");
   });
 
   let dragStart = null;
   ui.regionOverlay.addEventListener("pointerdown", (e) => {
     const bounds = ui.regionOverlay.getBoundingClientRect();
     dragStart = { x: e.clientX - bounds.left, y: e.clientY - bounds.top, w: bounds.width, h: bounds.height };
-    ui.regionBox.style.display = "block";
+    if (!state.dragAtomMode) ui.regionBox.style.display = "block";
   });
   ui.regionOverlay.addEventListener("pointermove", (e) => {
-    if (!dragStart) return;
+    if (!dragStart || state.dragAtomMode) return;
     const bounds = ui.regionOverlay.getBoundingClientRect();
     const cx = e.clientX - bounds.left, cy = e.clientY - bounds.top;
     const left = Math.min(dragStart.x, cx), top = Math.min(dragStart.y, cy);
     const width = Math.abs(cx - dragStart.x), height = Math.abs(cy - dragStart.y);
     Object.assign(ui.regionBox.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
   });
-  ui.regionOverlay.addEventListener("pointerup", (e) => {
+  ui.regionOverlay.addEventListener("pointerup", async (e) => {
     if (!dragStart) return;
     const bounds = ui.regionOverlay.getBoundingClientRect();
     const cx = e.clientX - bounds.left, cy = e.clientY - bounds.top;
+    if (state.dragAtomMode && state.structure && state.pickedAtoms.length === 1) {
+      const dxPx = cx - dragStart.x, dyPx = cy - dragStart.y;
+      dragStart = null;
+      state.dragAtomMode = false;
+      ui.btnDragAtom.setAttribute("aria-pressed", "false");
+      ui.regionOverlay.classList.remove("active");
+      if (Math.hypot(dxPx, dyPx) < 2) return;
+      const atom = state.pickedAtoms[0];
+      let displacement = [dxPx * 0.02, -dyPx * 0.02, 0];
+      if (state.viewer && state.viewer.plugin && state.viewer.plugin.canvas3d) {
+        const snap = state.viewer.plugin.canvas3d.camera.getSnapshot();
+        const pos = snap.position, tgt = snap.target, up = snap.up;
+        const fwd = [tgt[0]-pos[0], tgt[1]-pos[1], tgt[2]-pos[2]];
+        const fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1;
+        const f = [fwd[0]/fl, fwd[1]/fl, fwd[2]/fl];
+        const rx = f[1]*up[2] - f[2]*up[1], ry = f[2]*up[0] - f[0]*up[2], rz = f[0]*up[1] - f[1]*up[0];
+        const rl = Math.hypot(rx, ry, rz) || 1;
+        const right = [rx/rl, ry/rl, rz/rl];
+        const ux = right[1]*f[2] - right[2]*f[1], uy = right[2]*f[0] - right[0]*f[2], uz = right[0]*f[1] - right[1]*f[0];
+        const depth = Math.max(0.5, (atom.xyz[0]-pos[0])*f[0] + (atom.xyz[1]-pos[1])*f[1] + (atom.xyz[2]-pos[2])*f[2]);
+        const fov = snap.fov || (Math.PI / 4);
+        const worldPerPx = (2 * depth * Math.tan(fov / 2)) / Math.max(1, bounds.height);
+        displacement = [
+          (right[0]*dxPx - ux*dyPx) * worldPerPx,
+          (right[1]*dxPx - uy*dyPx) * worldPerPx,
+          (right[2]*dxPx - uz*dyPx) * worldPerPx,
+        ];
+      }
+      try {
+        const res = await callServerTool("burette.apply_inline_geometry_edit", {
+          handle: state.structure.handle,
+          atoms: [atom.index],
+          displacement,
+          frame: state.frame,
+        });
+        const sc = res && res.structuredContent;
+        if (sc && sc.ok && sc.structure) {
+          state.lastEdit = sc.edit;
+          await loadStructurePayload(sc.structure, true);
+        }
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+      return;
+    }
     const rect = {
       x: Math.min(dragStart.x, cx) / Math.max(1, bounds.width),
       y: Math.min(dragStart.y, cy) / Math.max(1, bounds.height),
@@ -619,6 +808,15 @@
     state.editMode = !state.editMode;
     ui.btnEdit.setAttribute("aria-pressed", String(state.editMode));
     ui.editBar.classList.toggle("open", state.editMode);
+    const plugin = state.viewer && state.viewer.plugin;
+    if (state.editMode && plugin) {
+      try {
+        plugin.selectionMode = true;
+        if (plugin.managers && plugin.managers.interactivity && plugin.managers.interactivity.setProps) {
+          plugin.managers.interactivity.setProps({ granularity: "element" });
+        }
+      } catch (_) {}
+    }
     updateEditBar();
   });
   ui.editSlider.addEventListener("input", () => { ui.editValue.value = ui.editSlider.value; });
@@ -651,7 +849,33 @@
   async function handleAppTool(name, args) {
     if (name === "set_frame") { await setFrame(args.frame || 0); return buildViewState(); }
     if (name === "play_mode") { setPlaying(args.playing !== false, args.fps, args.loop); return buildViewState(); }
-    if (name === "focus") { state.focus = args || null; scheduleContextUpdate(); return buildViewState(); }
+    if (name === "focus") {
+      state.focus = args || null;
+      if (state.structure && state.viewer && state.viewer.plugin && state.viewer.plugin.managers && state.viewer.plugin.managers.camera) {
+        const all = parseAtomsLight(state.structure.text, state.structure.format);
+        const atomSet = Array.isArray(args && args.atoms) ? new Set(args.atoms.map(Number)) : null;
+        const resFilter = Array.isArray(args && args.residues) ? new Set(args.residues.map(String)) : null;
+        const matched = all.filter((a) => {
+          if (atomSet && atomSet.has(a.index)) return true;
+          if (resFilter && a.residue) {
+            const tag = (a.chain ? a.chain + ":" : "") + a.residue + (a.seq != null ? a.seq : "");
+            return resFilter.has(tag) || resFilter.has(a.residue);
+          }
+          return !atomSet && !resFilter;
+        });
+        const pool = matched.length ? matched : (state.selection && state.selection.atoms ? state.selection.atoms : []);
+        if (pool.length) {
+          let cx = 0, cy = 0, cz = 0;
+          for (const a of pool) { cx += a.xyz[0]; cy += a.xyz[1]; cz += a.xyz[2]; }
+          cx /= pool.length; cy /= pool.length; cz /= pool.length;
+          let r = 2.0;
+          for (const a of pool) r = Math.max(r, Math.hypot(a.xyz[0]-cx, a.xyz[1]-cy, a.xyz[2]-cz) + 1.5);
+          try { state.viewer.plugin.managers.camera.focusSphere({ center: [cx, cy, cz], radius: r }); } catch (_) {}
+        }
+      }
+      scheduleContextUpdate();
+      return buildViewState();
+    }
     if (name === "describe_region") { return projectAtomsInRect(args.rect || { x: 0, y: 0, width: 1, height: 1 }); }
     if (name === "get_view_state") { return buildViewState(); }
     throw new Error("Unknown viewer app tool: " + name);

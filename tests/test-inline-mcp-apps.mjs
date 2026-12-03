@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 
+import { InlineViewerService } from "../plugins/burette-agent/mcp/lib/inline-viewer-service.mjs";
+
 const tempDir = await mkdtemp(path.join(tmpdir(), "burette-inline-apps-"));
 const xyzPath = path.join(tempDir, "mode.xyz");
 const xyzFrame1 = [
@@ -72,6 +74,10 @@ try {
   assert.match(htmlRes.contents[0].text, /ui\/update-model-context/);
   assert.match(htmlRes.contents[0].text, /burette\.stat_structure/);
   assert.match(htmlRes.contents[0].text, /describe_region/);
+  assert.match(htmlRes.contents[0].text, /model-from-trajectory/);
+  assert.match(htmlRes.contents[0].text, /measurePicked/);
+  assert.match(htmlRes.contents[0].text, /btnDragAtom/);
+  assert.match(htmlRes.contents[0].text, /focusSphere/);
   const htmlText = htmlRes.contents[0].text;
   const scriptStart = htmlText.indexOf("<script>") + 8;
   const scriptEnd = htmlText.lastIndexOf("</script>");
@@ -138,6 +144,34 @@ try {
   assert.ok(Math.abs(editRes.structuredContent.edit.after - 60) < 0.01);
   assert.match(path.basename(editRes.structuredContent.edit.editedPath), /^mode\.edit1\.xyz$/);
   assert.equal(await readFile(xyzPath, "utf8"), updatedXyz);
+
+  // 7. Test InlineViewerService bounded LRU eviction & UTF-8 multi-byte chunk boundary safety
+  const utfPath1 = path.join(tempDir, "u1.xyz");
+  const utfPath2 = path.join(tempDir, "u2.xyz");
+  const utfPath3 = path.join(tempDir, "u3.xyz");
+  const utfContent = "2\ndistance 1.54 Å — angle 109.5° — ΔE\nH 0 0 0\nH 0.74 0 0\n";
+  await writeFile(utfPath1, utfContent, "utf8");
+  await writeFile(utfPath2, "1\ntwo\nC 0 0 0\n", "utf8");
+  await writeFile(utfPath3, "1\nthree\nO 0 0 0\n", "utf8");
+  const lruSvc = new InlineViewerService({ maxHandles: 2 });
+  const e1 = await lruSvc.registerFile(utfPath1);
+  // Read 3-byte chunks across multi-byte UTF-8 characters (Å, —, °, Δ) without corruption
+  let uOff = 0;
+  let uJoined = "";
+  for (;;) {
+    const ch = await lruSvc.readChunk(e1.handle, uOff, 3);
+    uJoined += ch.chunk;
+    if (ch.done) break;
+    uOff = ch.nextOffset;
+  }
+  assert.equal(uJoined, utfContent);
+  const e2 = await lruSvc.registerFile(utfPath2);
+  // Refresh e1 recency so e2 becomes oldest, then register e3 -> e2 evicted
+  await lruSvc.registerFile(utfPath1);
+  const e3 = await lruSvc.registerFile(utfPath3);
+  assert.ok(lruSvc.getEntry(e1.handle));
+  assert.equal(lruSvc.getEntry(e2.handle), null);
+  assert.ok(lruSvc.getEntry(e3.handle));
 
   console.log("inline MCP Apps tests passed");
 } finally {

@@ -36,4 +36,7 @@ assert.deepEqual(requested, [0, 1], 'Out-of-range requests never reach the clamp
 // The SDF pose/molecule paths validate against their own pose count.
 assert.match(source, /const outOfRange = agentFrameIndexFailure\('set_sdf_pose_index', index, poseCount\);\s*if \(outOfRange\) return outOfRange;/);
 assert.match(source, /const outOfRange = agentFrameIndexFailure\('set_sdf_molecule', index, poseCount\);\s*if \(outOfRange\) return outOfRange;/);
+// Hosted/MCP viewer actions set_frame and play_mode route through the same validated pose/playback controls.
+assert.match(source, /if \(type === 'set_frame'\) \{[\s\S]*?setStructurePoseFromAction/);
+assert.match(source, /if \(type === 'play_mode'\) \{[\s\S]*?activeTrajectoryPlaybackControl/);
 console.log('Agent trajectory frame index contracts passed');

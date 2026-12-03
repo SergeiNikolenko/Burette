@@ -11,6 +11,7 @@ import {
   editGeometryFile,
   GeometryEditError,
   measureGeometry,
+  perceiveBonds,
   readEditableStructure,
 } from "../plugins/burette-agent/mcp/lib/geometry-edit.mjs";
 
@@ -145,6 +146,71 @@ const SYMMETRIC_CIF = [
     () => applyGeometryEditToText(BENZENE_XYZ, "xyz", { kind: "dihedral", atoms: [0, 1, 2, 3], value: 30 }),
     (err) => err instanceof GeometryEditError && err.code === "ring_bond",
   );
+
+  // Multi-record V2000 SDF: editing frame 1 preserves record 0, bonds, properties, and $$$$ delimiters
+  const multiSdf = [
+    "rec0",
+    "  test",
+    "",
+    "  2  1  0  0  0  0  0  0  0  0999 V2000",
+    "    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+    "    1.5000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0",
+    "  1  2  1  0  0  0  0",
+    "M  END",
+    "> <ID>",
+    "FIRST",
+    "",
+    "$$$$",
+    "rec1",
+    "  test",
+    "",
+    "  2  1  0  0  0  0  0  0  0  0999 V2000",
+    "    0.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0",
+    "    1.2000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0",
+    "  1  2  2  0  0  0  0",
+    "M  END",
+    "> <ID>",
+    "SECOND",
+    "",
+    "$$$$",
+    "",
+  ].join("\n");
+  const sdfEdit = applyGeometryEditToText(multiSdf, "sdf", {
+    kind: "distance",
+    atoms: [0, 1],
+    value: 1.45,
+    frame: 1,
+  });
+  assert.ok(Math.abs(sdfEdit.after - 1.45) < 0.001);
+  assert.match(sdfEdit.text, /FIRST/);
+  assert.match(sdfEdit.text, /SECOND/);
+  const rec0Check = readEditableStructure(sdfEdit.text, "sdf", 0);
+  const rec1Check = readEditableStructure(sdfEdit.text, "sdf", 1);
+  assert.ok(Math.abs(measureGeometry.distance(rec0Check.atoms.map((a) => a.xyz), [0, 1]) - 1.5) < 0.001);
+  assert.ok(Math.abs(measureGeometry.distance(rec1Check.atoms.map((a) => a.xyz), [0, 1]) - 1.45) < 0.001);
+  assert.throws(
+    () => readEditableStructure(multiSdf, "sdf", 2),
+    (err) => err instanceof GeometryEditError && err.code === "frame_out_of_range",
+  );
+
+  // Spatial-hash perceiveBonds scalability & exactness on 1,200 atoms (600 separated H2 dimers)
+  const dimerAtoms = [];
+  for (let i = 0; i < 600; i += 1) {
+    const gx = (i % 10) * 10;
+    const gy = (Math.floor(i / 10) % 10) * 10;
+    const gz = Math.floor(i / 100) * 10;
+    dimerAtoms.push({ element: "H", xyz: [gx, gy, gz] });
+    dimerAtoms.push({ element: "H", xyz: [gx + 0.74, gy, gz] });
+  }
+  const t0 = performance.now();
+  const adj = perceiveBonds(dimerAtoms);
+  const elapsedMs = performance.now() - t0;
+  assert.equal(adj.length, 1200);
+  for (let i = 0; i < 600; i += 1) {
+    assert.deepEqual([...adj[2 * i]], [2 * i + 1]);
+    assert.deepEqual([...adj[2 * i + 1]], [2 * i]);
+  }
+  assert.ok(elapsedMs < 500, `Expected spatial-hash perceiveBonds to stay fast, took ${elapsedMs.toFixed(1)} ms`);
 }
 
 // Test non-destructive file writing (edit1, edit2) + PDB CONECT preservation + MCP stdio tools

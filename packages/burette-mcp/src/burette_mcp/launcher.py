@@ -11,17 +11,13 @@ from pathlib import Path
 
 def resolve_node_binary() -> str:
     try:
-        import nodejs_wheel  # type: ignore[import-not-found]
+        from nodejs_wheel import executable as nodejs_executable  # type: ignore[import-not-found]
 
-        bin_dir = getattr(nodejs_wheel, "ROOT_DIR", None)
-        if bin_dir:
-            candidate = Path(bin_dir) / ("node.exe" if os.name == "nt" else "bin/node")
+        root_dir = getattr(nodejs_executable, "ROOT_DIR", None)
+        if root_dir:
+            candidate = Path(root_dir) / ("node.exe" if os.name == "nt" else "bin/node")
             if candidate.is_file():
                 return str(candidate)
-        node_fn = getattr(nodejs_wheel, "node", None)
-        if callable(node_fn):
-            # Fallback to system lookup below when direct binary path is unavailable.
-            pass
     except ImportError:
         pass
     system_node = shutil.which("node")

@@ -44,8 +44,9 @@ export function detectViewerFormat(filePath, text = "") {
 }
 
 export class InlineViewerService {
-  constructor({ previewWebDir = pluginPath("preview-web") } = {}) {
+  constructor({ previewWebDir = pluginPath("preview-web"), maxHandles = 16 } = {}) {
     this.previewWebDir = previewWebDir;
+    this.maxHandles = Math.max(1, maxHandles);
     this.token = randomBytes(24).toString("hex");
     this.handles = new Map(); // handle -> { handle, path, label, format, mtimeMs, cachedText, packedInfo }
     this.byPath = new Map(); // resolvedPath -> handle
@@ -63,9 +64,22 @@ export class InlineViewerService {
     const existingHandle = this.byPath.get(resolved);
     const handle = existingHandle ?? `s_${randomBytes(8).toString("hex")}`;
     const entry = await this._loadEntry(handle, resolved, fileStat.mtimeMs);
+    if (this.handles.has(handle)) this.handles.delete(handle);
     this.handles.set(handle, entry);
     this.byPath.set(resolved, handle);
+    this._evictIfNeeded();
     return entry;
+  }
+
+  _evictIfNeeded() {
+    while (this.handles.size > this.maxHandles) {
+      const oldestKey = this.handles.keys().next().value;
+      const oldest = this.handles.get(oldestKey);
+      this.handles.delete(oldestKey);
+      if (oldest && this.byPath.get(oldest.path) === oldestKey) {
+        this.byPath.delete(oldest.path);
+      }
+    }
   }
 
   async _loadEntry(handle, resolved, mtimeMs) {
@@ -85,7 +99,8 @@ export class InlineViewerService {
         };
       }
     }
-    const byteLength = Buffer.byteLength(text, "utf8");
+    const buffer = Buffer.from(text, "utf8");
+    const byteLength = buffer.length;
     return {
       handle,
       path: resolved,
@@ -94,6 +109,7 @@ export class InlineViewerService {
       mtimeMs: Math.round(mtimeMs),
       byteLength,
       text,
+      buffer,
       packedInfo,
     };
   }
@@ -126,10 +142,20 @@ export class InlineViewerService {
 
   async readChunk(handle, offset = 0, length = MAX_CHUNK_BYTES) {
     const entry = await this._refreshIfChanged(handle);
-    const buf = Buffer.from(entry.text, "utf8");
+    const buf = entry.buffer;
     const start = Math.max(0, Math.min(buf.length, Math.trunc(offset)));
     const cappedLen = Math.max(1, Math.min(MAX_CHUNK_BYTES, Math.trunc(length)));
-    const end = Math.min(buf.length, start + cappedLen);
+    let end = Math.min(buf.length, start + cappedLen);
+    // Never split a multi-byte UTF-8 sequence across chunk boundaries.
+    if (end < buf.length && (buf[end] & 0xc0) === 0x80) {
+      let safeEnd = end;
+      while (safeEnd > start && (buf[safeEnd] & 0xc0) === 0x80) safeEnd -= 1;
+      if (safeEnd > start) {
+        end = safeEnd;
+      } else {
+        while (end < buf.length && (buf[end] & 0xc0) === 0x80) end += 1;
+      }
+    }
     return {
       handle: entry.handle,
       offset: start,
@@ -213,7 +239,7 @@ export class InlineViewerService {
         "x-burette-mtime-ms": String(entry.mtimeMs),
         "x-burette-format": entry.format,
       });
-      res.end(entry.text);
+      res.end(entry.buffer);
       return;
     }
     res.writeHead(404, { ...cors, "content-type": "text/plain; charset=utf-8" });
