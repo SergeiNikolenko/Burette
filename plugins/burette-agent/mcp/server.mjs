@@ -6,6 +6,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { pluginPath } from "./lib/plugin-root.mjs";
 import { registerDeepLinks } from "./registrations/deep-links/register.mjs";
 import { registerFetch } from "./registrations/fetch/register.mjs";
+import { registerGeometryEdit } from "./registrations/geometry-edit/register.mjs";
+import { registerInlineApps } from "./registrations/inline-apps/register.mjs";
 import { registerMolecularReport } from "./registrations/molecular-report/register.mjs";
 import { registerMolecularWorkspace } from "./registrations/molecular-workspace/register.mjs";
 import { registerMvsStory } from "./registrations/mvs-story/register.mjs";
@@ -28,6 +30,8 @@ const server = new McpServer(
 registerFetch(server);
 registerDeepLinks(server);
 registerMolecularWorkspace(server);
+registerGeometryEdit(server);
+registerInlineApps(server);
 registerMvsStory(server);
 registerMoleculeTable(server);
 registerTrajectoryReview(server);

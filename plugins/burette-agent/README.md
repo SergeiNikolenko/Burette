@@ -103,6 +103,11 @@ burette.validate_story
 burette.observe_story
 burette.control_story
 burette.render_panel
+burette.set_geometry
+burette.move_atom
+burette.pack_crystal_cif
+burette.open_inline_viewer
+burette.play_mode
 ```
 
 `burette.open_workspace` returns a stable `workspaceSessionId` and a
@@ -110,6 +115,19 @@ burette.render_panel
 instead of carrying raw URLs, session directories, or transport modes. The
 advanced tools remain available for docking setup, fragment extraction,
 trajectory review, bounded report rendering, and lower-level scene operations.
+
+For direct non-destructive 3D geometry edits and small-molecule crystals, use
+`burette.set_geometry` (bond length, valence angle, or dihedral with ring
+refusal), `burette.move_atom`, and `burette.pack_crystal_cif` (expands
+symmetry operators and merges special-position duplicates into P1). Each edit
+writes a new `name.editN.ext` file beside the source.
+
+For hosts that support MCP Apps (`ui://`), `burette.open_inline_viewer` and
+`burette.play_mode` serve an inline Mol* viewer directly from the local stdio
+server with bearer-authenticated loopback streaming, 512 KiB chunked fallback,
+1.5 s `mtime` auto-reload, viewport region selection, and an interactive Edit
+bar. See `tests/mcp-apps-harness/` for the standalone test host and
+`packages/burette-mcp/` for the `uvx` Python launcher.
 
 Ketcher is exposed as a separate active surface. Call `burette.open_ketcher`
 with the workspace handle, then use `burette.control_ketcher` with an action

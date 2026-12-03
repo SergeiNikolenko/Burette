@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burette Inline Molecular Viewer</title>
+<style>
+  :root {
+    --bg: #ffffff; --surface: #f6f7f9; --border: #e2e6ec; --fg: #14181f; --muted: #5a6472;
+    --accent: #0f62fe; --accent-fg: #ffffff; --danger: #c62828;
+  }
+  [data-theme="dark"] {
+    --bg: #14161a; --surface: #1d2026; --border: #2e3440; --fg: #eef1f6; --muted: #9aa4b2;
+    --accent: #4c8dff; --accent-fg: #0b0e14; --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #app { display: flex; flex-direction: column; width: 100%; height: 100vh; }
+  header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .title { font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  button { border: 1px solid var(--border); background: var(--bg); color: var(--fg); border-radius: 6px; padding: 4px 9px; font-size: 12px; cursor: pointer; }
+  button[aria-pressed="true"], button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  #edit-bar, #traj-bar { display: none; align-items: center; gap: 8px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; font-size: 12px; }
+  #edit-bar.open, #traj-bar.open { display: flex; }
+  input[type="number"] { width: 76px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--fg); }
+  input[type="range"] { width: 130px; }
+  #stage-wrap { position: relative; flex: 1; min-height: 280px; background: var(--bg); }
+  #viewer { position: absolute; inset: 0; }
+  #region-overlay { position: absolute; inset: 0; display: none; cursor: crosshair; z-index: 20; }
+  #region-overlay.active { display: block; }
+  #region-box { position: absolute; border: 1.5px solid var(--accent); background: rgba(15, 98, 254, 0.14); display: none; pointer-events: none; }
+  #status { padding: 4px 10px; font-size: 11px; color: var(--muted); background: var(--surface); border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px; }
+  #status.error { color: var(--danger); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="title" id="doc-title">Burette Viewer</span>
+    <span class="meta" id="doc-meta"></span>
+    <span class="spacer"></span>
+    <button id="btn-region" type="button" aria-pressed="false" title="Drag a rectangle to select atoms for the agent">Region</button>
+    <button id="btn-edit" type="button" aria-pressed="false" title="Edit bond length, angle, dihedral, or drag an atom">Edit</button>
+    <button id="btn-reset" type="button" title="Reset camera">Reset</button>
+  </header>
+  <div id="traj-bar">
+    <button id="btn-play" type="button">Play</button>
+    <input id="frame-slider" type="range" min="0" max="0" value="0">
+    <span id="frame-label">1 / 1</span>
+    <label>FPS <input id="fps-input" type="number" min="1" max="60" value="12"></label>
+  </div>
+  <div id="edit-bar">
+    <span id="edit-hint">Click 1 atom to drag, or 2/3/4 bonded atoms for length/angle/dihedral.</span>
+    <input id="edit-slider" type="range" step="0.01" disabled>
+    <input id="edit-value" type="number" step="0.01" disabled>
+    <span id="edit-unit"></span>
+    <button id="btn-apply-edit" type="button" class="primary" disabled>Apply</button>
+    <button id="btn-drag-atom" type="button" aria-pressed="false" disabled>Drag atom</button>
+  </div>
+  <div id="stage-wrap">
+    <div id="viewer"></div>
+    <div id="region-overlay"><div id="region-box"></div></div>
+  </div>
+  <div id="status"><span id="status-text">Connecting to host…</span><span id="live-indicator"></span></div>
+</div>
+<script>
+(function () {
+  const POLL_INTERVAL_MS = 1500;
+  const CONTEXT_DEBOUNCE_MS = 150;
+  const MAX_REPORTED_ATOMS = 256;
+  let rpcId = 1;
+  const pendingRpc = new Map();
+  const state = {
+    hostContext: {},
+    service: null,
+    structure: null, // { handle, path, label, format, mtimeMs, text }
+    viewer: null,
+    molstarReady: false,
+    frame: 0,
+    frameCount: 1,
+    playing: false,
+    fps: 12,
+    loop: true,
+    playTimer: null,
+    pollTimer: null,
+    focus: null,
+    selection: null,
+    region: null,
+    lastEdit: null,
+    pickedOrder: [],
+    editMode: false,
+    dragAtomMode: false,
+    contextTimer: null,
+  };
+
+  const ui = {
+    title: document.getElementById("doc-title"),
+    meta: document.getElementById("doc-meta"),
+    status: document.getElementById("status"),
+    statusText: document.getElementById("status-text"),
+    live: document.getElementById("live-indicator"),
+    btnRegion: document.getElementById("btn-region"),
+    btnEdit: document.getElementById("btn-edit"),
+    btnReset: document.getElementById("btn-reset"),
+    trajBar: document.getElementById("traj-bar"),
+    btnPlay: document.getElementById("btn-play"),
+    frameSlider: document.getElementById("frame-slider"),
+    frameLabel: document.getElementById("frame-label"),
+    fpsInput: document.getElementById("fps-input"),
+    editBar: document.getElementById("edit-bar"),
+    editHint: document.getElementById("edit-hint"),
+    editSlider: document.getElementById("edit-slider"),
+    editValue: document.getElementById("edit-value"),
+    editUnit: document.getElementById("edit-unit"),
+    btnApplyEdit: document.getElementById("btn-apply-edit"),
+    btnDragAtom: document.getElementById("btn-drag-atom"),
+    viewerEl: document.getElementById("viewer"),
+    regionOverlay: document.getElementById("region-overlay"),
+    regionBox: document.getElementById("region-box"),
+  };
+
+  function setStatus(msg, isError) {
+    ui.statusText.textContent = msg;
+    ui.status.className = isError ? "error" : "";
+  }
+
+  function postRpc(payload) {
+    window.parent.postMessage(payload, "*");
+  }
+
+  function sendRequest(method, params) {
+    const id = rpcId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingRpc.delete(id);
+        reject(new Error("Host RPC timed out: " + method));
+      }, 30000);
+      pendingRpc.set(id, { resolve, reject, timer });
+      postRpc({ jsonrpc: "2.0", id, method, params: params || {} });
+    });
+  }
+
+  function sendNotification(method, params) {
+    postRpc({ jsonrpc: "2.0", method, params: params || {} });
+  }
+
+  async function callServerTool(name, args) {
+    const res = await sendRequest("tools/call", { name, arguments: args || {} });
+    if (res && res.isError) {
+      const msg = (res.content && res.content[0] && res.content[0].text) || "Tool error";
+      throw new Error(msg);
+    }
+    return res;
+  }
+
+  function serviceBaseUrl() {
+    const ctxSvc = state.hostContext && (state.hostContext["burette/service"] || state.hostContext["ai.iowarp.clio/service"]);
+    if (ctxSvc && ctxSvc.url) return { url: ctxSvc.url.replace(/\/$/, ""), token: ctxSvc.token || "" };
+    if (state.service && state.service.port && state.service.token) {
+      return { url: "http://127.0.0.1:" + state.service.port, token: state.service.token };
+    }
+    return null;
+  }
+
+  async function loadMolstarAssets() {
+    if (state.molstarReady && window.molstar) return;
+    const svc = serviceBaseUrl();
+    if (svc) {
+      try {
+        const q = svc.token ? "?token=" + encodeURIComponent(svc.token) : "";
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = svc.url + "/assets/molstar.css" + q;
+        document.head.appendChild(link);
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = svc.url + "/assets/molstar.js" + q;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+        if (window.molstar) { state.molstarReady = true; return; }
+      } catch (_) {
+        // Fall back to MCP resources/read below.
+      }
+    }
+    try {
+      const cssRes = await sendRequest("resources/read", { uri: "ui://burette/assets/molstar.css" });
+      const cssText = cssRes && cssRes.contents && cssRes.contents[0] && cssRes.contents[0].text;
+      if (cssText) {
+        const style = document.createElement("style");
+        style.textContent = cssText;
+        document.head.appendChild(style);
+      }
+      const jsRes = await sendRequest("resources/read", { uri: "ui://burette/assets/molstar.js" });
+      const jsText = jsRes && jsRes.contents && jsRes.contents[0] && jsRes.contents[0].text;
+      if (jsText) {
+        const blob = new Blob([jsText], { type: "application/javascript" });
+        const url = URL.createObjectURL(blob);
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = url;
+          script.onload = () => { URL.revokeObjectURL(url); resolve(); };
+          script.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+          document.head.appendChild(script);
+        });
+      }
+      state.molstarReady = Boolean(window.molstar);
+    } catch (err) {
+      setStatus("Mol* viewer runtime unavailable: " + err.message, true);
+    }
+  }
+
+  async function fetchStructureText(handle, inlineText) {
+    if (typeof inlineText === "string" && inlineText.length > 0) return inlineText;
+    const svc = serviceBaseUrl();
+    if (svc) {
+      try {
+        const headers = svc.token ? { Authorization: "Bearer " + svc.token } : {};
+        const res = await fetch(svc.url + "/structure/" + encodeURIComponent(handle), { headers });
+        if (res.ok) return await res.text();
+      } catch (_) {
+        // Fall back to chunked MCP server tool.
+      }
+    }
+    let offset = 0;
+    const chunks = [];
+    for (;;) {
+      const res = await callServerTool("burette.read_structure_chunk", { handle, offset });
+      const sc = res && res.structuredContent;
+      if (!sc || typeof sc.chunk !== "string") break;
+      chunks.push(sc.chunk);
+      if (sc.done) break;
+      offset = sc.nextOffset;
+    }
+    return chunks.join("");
+  }
+
+  function parseAtomsLight(text, format) {
+    const lines = String(text || "").split(/\r?\n/);
+    const atoms = [];
+    if (format === "xyz") {
+      const n = parseInt((lines[0] || "").trim(), 10);
+      if (Number.isFinite(n) && n > 0) {
+        for (let i = 0; i < n && i + 2 < lines.length; i++) {
+          const p = lines[i + 2].trim().split(/\s+/);
+          if (p.length >= 4) atoms.push({ index: i, element: p[0], xyz: [Number(p[1]), Number(p[2]), Number(p[3])] });
+        }
+      }
+    } else if (format === "pdb" || format === "pdbqt") {
+      let idx = 0;
+      for (const line of lines) {
+        if (line.startsWith("ENDMDL") && idx > 0) break;
+        if (line.startsWith("ATOM") || line.startsWith("HETATM")) {
+          const el = (line.slice(76, 78).trim() || line.slice(12, 16).trim()).replace(/[^A-Za-z]/g, "");
+          atoms.push({
+            index: idx++,
+            element: el || "X",
+            name: line.slice(12, 16).trim(),
+            residue: line.slice(17, 20).trim(),
+            chain: line.slice(21, 22).trim(),
+            seq: parseInt(line.slice(22, 26).trim(), 10) || null,
+            xyz: [Number(line.slice(30, 38)), Number(line.slice(38, 46)), Number(line.slice(46, 54))],
+          });
+        }
+      }
+    }
+    return atoms;
+  }
+
+  function countXyzFrames(text) {
+    const lines = String(text || "").split(/\r?\n/);
+    let start = 0;
+    let frames = 0;
+    while (start < lines.length) {
+      const n = parseInt((lines[start] || "").trim(), 10);
+      if (!Number.isFinite(n) || n <= 0) break;
+      frames++;
+      start += n + 2;
+    }
+    return Math.max(1, frames);
+  }
+
+  function summarizeAtoms(atoms) {
+    if (!atoms || atoms.length === 0) return null;
+    const elements = {};
+    const residueSet = new Set();
+    let cx = 0, cy = 0, cz = 0;
+    for (const a of atoms) {
+      elements[a.element] = (elements[a.element] || 0) + 1;
+      if (a.residue) residueSet.add((a.chain ? a.chain + ":" : "") + a.residue + (a.seq != null ? a.seq : ""));
+      cx += a.xyz[0]; cy += a.xyz[1]; cz += a.xyz[2];
+    }
+    const n = atoms.length;
+    const round = (v) => Math.round(v * 1000) / 1000;
+    const listed = atoms.slice(0, MAX_REPORTED_ATOMS);
+    return {
+      path: state.structure ? state.structure.path : null,
+      frame: state.frame,
+      count: n,
+      truncated: n > MAX_REPORTED_ATOMS,
+      indices: listed.map((a) => a.index),
+      elements,
+      residues: [...residueSet].slice(0, 64),
+      centroid: [round(cx / n), round(cy / n), round(cz / n)],
+      atoms: listed,
+    };
+  }
+
+  function buildViewState() {
+    return {
+      burette: "viewer/v1",
+      path: state.structure ? state.structure.path : null,
+      label: state.structure ? state.structure.label : null,
+      format: state.structure ? state.structure.format : null,
+      frame: state.frame,
+      frame_count: state.frameCount,
+      playing: state.playing,
+      fps: state.fps,
+      focus: state.focus,
+      edit: state.lastEdit,
+      selection: state.selection,
+      region: state.region,
+    };
+  }
+
+  function buildContextText(vs) {
+    const parts = [];
+    if (vs.path) parts.push("Burette viewer shows " + vs.path + " (" + vs.format + "), frame " + (vs.frame + 1) + " of " + vs.frame_count + ".");
+    if (vs.selection && vs.selection.count > 0) {
+      const list = vs.selection.atoms.slice(0, 24).map((a) => a.element + a.index + (a.residue ? " " + (a.chain || "") + ":" + a.residue + (a.seq ?? "") : "")).join(", ");
+      parts.push("Selected " + vs.selection.count + " atom(s) (0-based indices): " + list + (vs.selection.count > 24 ? ", …" : "") + "; centroid " + vs.selection.centroid.join(", ") + " Å.");
+    }
+    if (vs.edit) {
+      parts.push("Last geometry edit (" + vs.edit.kind + "): wrote " + vs.edit.editedPath + ".");
+    }
+    return parts.join(" ") || "Burette viewer is ready.";
+  }
+
+  function scheduleContextUpdate() {
+    if (state.contextTimer) clearTimeout(state.contextTimer);
+    state.contextTimer = setTimeout(() => {
+      state.contextTimer = null;
+      const vs = buildViewState();
+      sendRequest("ui/update-model-context", {
+        content: [{ type: "text", text: buildContextText(vs) }],
+        structuredContent: vs,
+      }).catch(() => {});
+    }, CONTEXT_DEBOUNCE_MS);
+  }
+
+  function updateTrajUi() {
+    ui.trajBar.classList.toggle("open", state.frameCount > 1);
+    ui.frameSlider.max = String(Math.max(0, state.frameCount - 1));
+    ui.frameSlider.value = String(state.frame);
+    ui.frameLabel.textContent = (state.frame + 1) + " / " + state.frameCount;
+    ui.btnPlay.textContent = state.playing ? "Pause" : "Play";
+  }
+
+  async function setFrame(index) {
+    const clamped = Math.max(0, Math.min(state.frameCount - 1, Math.trunc(index)));
+    state.frame = clamped;
+    updateTrajUi();
+    if (state.viewer && state.viewer.plugin) {
+      try {
+        const models = state.viewer.plugin.state.data.selectQ((q) => q.ofType(window.molstar.PluginStateObject.Molecule.Model));
+        if (models && models.length > 0 && models[0].transform.params) {
+          await state.viewer.plugin.build().to(models[0].transform.ref).update({ modelIndex: clamped }).commit();
+        }
+      } catch (_) {}
+    }
+    scheduleContextUpdate();
+  }
+
+  function setPlaying(playing, fps, loop) {
+    if (typeof fps === "number" && fps >= 1 && fps <= 60) { state.fps = fps; ui.fpsInput.value = String(fps); }
+    if (typeof loop === "boolean") state.loop = loop;
+    state.playing = Boolean(playing) && state.frameCount > 1;
+    if (state.playTimer) { clearInterval(state.playTimer); state.playTimer = null; }
+    if (state.playing) {
+      state.playTimer = setInterval(() => {
+        const next = state.frame + 1;
+        if (next >= state.frameCount) {
+          if (state.loop) void setFrame(0);
+          else setPlaying(false);
+        } else {
+          void setFrame(next);
+        }
+      }, Math.max(16, Math.round(1000 / state.fps)));
+    }
+    updateTrajUi();
+  }
+
+  function updateEditBar() {
+    const n = state.pickedOrder.length;
+    ui.btnDragAtom.disabled = n !== 1;
+    if (n === 2) {
+      ui.editHint.textContent = "Bond [" + state.pickedOrder.join(", ") + "]";
+      ui.editUnit.textContent = "Å";
+      ui.editSlider.min = "0.6"; ui.editSlider.max = "4.0"; ui.editSlider.disabled = false;
+      ui.editValue.disabled = false; ui.btnApplyEdit.disabled = false;
+    } else if (n === 3) {
+      ui.editHint.textContent = "Angle [" + state.pickedOrder.join(", ") + "]";
+      ui.editUnit.textContent = "°";
+      ui.editSlider.min = "10"; ui.editSlider.max = "175"; ui.editSlider.disabled = false;
+      ui.editValue.disabled = false; ui.btnApplyEdit.disabled = false;
+    } else if (n === 4) {
+      ui.editHint.textContent = "Dihedral [" + state.pickedOrder.join(", ") + "]";
+      ui.editUnit.textContent = "°";
+      ui.editSlider.min = "-180"; ui.editSlider.max = "180"; ui.editSlider.disabled = false;
+      ui.editValue.disabled = false; ui.btnApplyEdit.disabled = false;
+    } else {
+      ui.editHint.textContent = n === 1 ? "Atom " + state.pickedOrder[0] + " selected (use Drag atom or pick more)" : "Click 1 atom to drag, or 2/3/4 bonded atoms for length/angle/dihedral.";
+      ui.editUnit.textContent = "";
+      ui.editSlider.disabled = true; ui.editValue.disabled = true; ui.btnApplyEdit.disabled = true;
+    }
+  }
+
+  async function ensureViewer() {
+    await loadMolstarAssets();
+    if (state.viewer || !window.molstar) return;
+    state.viewer = await window.molstar.Viewer.create(ui.viewerEl, {
+      layoutIsExpanded: false,
+      layoutShowControls: false,
+      layoutShowRemoteState: false,
+      layoutShowSequence: false,
+      layoutShowLog: false,
+      layoutShowLeftPanel: false,
+      viewportShowExpand: false,
+      viewportShowSettings: false,
+      viewportShowSelectionMode: true,
+    });
+    state.viewer.plugin.selectionMode = true;
+    state.viewer.plugin.managers.structure.selection.events.changed.subscribe(() => {
+      captureMolstarSelection();
+    });
+    syncCanvasTheme();
+  }
+
+  function syncCanvasTheme() {
+    if (!state.viewer || !state.viewer.plugin || !state.viewer.plugin.canvas3d) return;
+    const isDark = document.documentElement.dataset.theme === "dark";
+    try {
+      state.viewer.plugin.canvas3d.setProps({
+        renderer: { backgroundColor: isDark ? 0x14161a : 0xffffff },
+      });
+    } catch (_) {}
+  }
+
+  function captureMolstarSelection() {
+    if (!state.viewer || !state.viewer.plugin) return;
+    const entries = [...state.viewer.plugin.managers.structure.selection.entries.values()];
+    const atoms = [];
+    const seen = new Set();
+    const SP = window.molstar.StructureProperties;
+    const SE = window.molstar.StructureElement;
+    for (const entry of entries) {
+      const loci = entry.selection;
+      if (!loci || loci.kind !== "element-loci") continue;
+      const loc = SE.Location.create(loci.structure);
+      for (const el of loci.elements) {
+        loc.unit = el.unit;
+        const indices = el.indices;
+        const n = window.molstar.OrderedSet ? window.molstar.OrderedSet.size(indices) : indices.length;
+        for (let i = 0; i < n; i++) {
+          const unitIdx = window.molstar.OrderedSet ? window.molstar.OrderedSet.getAt(indices, i) : indices[i];
+          loc.element = el.unit.elements[unitIdx];
+          const srcIdx = SP.atom.sourceIndex(loc);
+          if (seen.has(srcIdx)) continue;
+          seen.add(srcIdx);
+          atoms.push({
+            index: srcIdx,
+            element: SP.atom.type_symbol(loc),
+            name: SP.atom.label_atom_id(loc),
+            residue: SP.atom.label_comp_id(loc),
+            chain: SP.chain.auth_asym_id(loc),
+            seq: SP.residue.auth_seq_id(loc),
+            xyz: [SP.atom.x(loc), SP.atom.y(loc), SP.atom.z(loc)],
+          });
+        }
+      }
+    }
+    state.selection = summarizeAtoms(atoms);
+    state.pickedOrder = atoms.slice(0, 4).map((a) => a.index);
+    updateEditBar();
+    scheduleContextUpdate();
+  }
+
+  function projectAtomsInRect(rect) {
+    const result = [];
+    const canvas = ui.viewerEl.querySelector("canvas");
+    const atoms = state.structure ? parseAtomsLight(state.structure.text, state.structure.format) : [];
+    if (state.viewer && state.viewer.plugin && state.viewer.plugin.canvas3d && canvas) {
+      const cam = state.viewer.plugin.canvas3d.camera;
+      const w = canvas.clientWidth || 1;
+      const h = canvas.clientHeight || 1;
+      const proj = cam.projectionView;
+      for (const a of atoms) {
+        const [x, y, z] = a.xyz;
+        const cw = proj[3]*x + proj[7]*y + proj[11]*z + proj[15];
+        if (Math.abs(cw) < 1e-6) continue;
+        const nx = (proj[0]*x + proj[4]*y + proj[8]*z + proj[12]) / cw;
+        const ny = (proj[1]*x + proj[5]*y + proj[9]*z + proj[13]) / cw;
+        const vx = (nx + 1) * 0.5;
+        const vy = (1 - ny) * 0.5;
+        if (vx >= rect.x && vx <= rect.x + rect.width && vy >= rect.y && vy <= rect.y + rect.height) {
+          result.push(a);
+        }
+      }
+    }
+    const summary = summarizeAtoms(result);
+    state.region = {
+      rect,
+      relative_to: "view",
+      count: summary ? summary.count : 0,
+      indices: summary ? summary.indices : [],
+      elements: summary ? summary.elements : {},
+      residues: summary ? summary.residues : [],
+      centroid: summary ? summary.centroid : null,
+    };
+    if (summary) state.selection = summary;
+    scheduleContextUpdate();
+    return { region: state.region, atoms: summary ? summary.atoms : [] };
+  }
+
+  async function loadStructurePayload(payload, preserveCamera) {
+    const text = await fetchStructureText(payload.handle, payload.inlineText);
+    const prevSnapshot = preserveCamera && state.viewer && state.viewer.plugin && state.viewer.plugin.canvas3d
+      ? state.viewer.plugin.canvas3d.camera.getSnapshot()
+      : null;
+    state.structure = {
+      handle: payload.handle,
+      path: payload.path,
+      label: payload.label,
+      format: payload.format,
+      mtimeMs: payload.mtimeMs,
+      text,
+    };
+    state.frameCount = payload.format === "xyz" ? countXyzFrames(text) : 1;
+    ui.title.textContent = payload.label || "Burette Viewer";
+    ui.meta.textContent = payload.format + (payload.packedCrystal ? " • P1 (" + payload.packedCrystal.atoms + " atoms)" : "");
+    await ensureViewer();
+    if (state.viewer) {
+      await state.viewer.plugin.clear();
+      const molstarFmt = payload.format === "cifCore" || payload.format === "mmcif" ? "mmcif" : payload.format === "pdbqt" ? "pdb" : payload.format;
+      await state.viewer.loadStructureFromData(text, molstarFmt, { dataLabel: payload.label });
+      if (prevSnapshot && state.viewer.plugin.canvas3d) {
+        state.viewer.plugin.canvas3d.camera.setState(prevSnapshot, 0);
+      }
+    }
+    if (typeof payload.frame === "number") await setFrame(payload.frame);
+    else updateTrajUi();
+    if (payload.playMode && payload.playMode.playing) {
+      setPlaying(true, payload.playMode.fps, payload.playMode.loop);
+    }
+    startMtimePolling();
+    setStatus("Loaded " + payload.label + (preserveCamera ? " (reloaded)" : ""));
+    scheduleContextUpdate();
+  }
+
+  function startMtimePolling() {
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = setInterval(async () => {
+      if (!state.structure || !state.structure.handle) return;
+      try {
+        const res = await callServerTool("burette.stat_structure", { handle: state.structure.handle });
+        const sc = res && res.structuredContent;
+        if (sc && typeof sc.mtimeMs === "number" && sc.mtimeMs !== state.structure.mtimeMs) {
+          ui.live.textContent = "Synced";
+          await loadStructurePayload({ ...state.structure, mtimeMs: sc.mtimeMs, inlineText: undefined, frame: state.frame }, true);
+        }
+      } catch (_) {}
+    }, POLL_INTERVAL_MS);
+  }
+
+  // UI event wiring
+  ui.btnRegion.addEventListener("click", () => {
+    const active = ui.btnRegion.getAttribute("aria-pressed") !== "true";
+    ui.btnRegion.setAttribute("aria-pressed", String(active));
+    ui.regionOverlay.classList.toggle("active", active);
+  });
+
+  let dragStart = null;
+  ui.regionOverlay.addEventListener("pointerdown", (e) => {
+    const bounds = ui.regionOverlay.getBoundingClientRect();
+    dragStart = { x: e.clientX - bounds.left, y: e.clientY - bounds.top, w: bounds.width, h: bounds.height };
+    ui.regionBox.style.display = "block";
+  });
+  ui.regionOverlay.addEventListener("pointermove", (e) => {
+    if (!dragStart) return;
+    const bounds = ui.regionOverlay.getBoundingClientRect();
+    const cx = e.clientX - bounds.left, cy = e.clientY - bounds.top;
+    const left = Math.min(dragStart.x, cx), top = Math.min(dragStart.y, cy);
+    const width = Math.abs(cx - dragStart.x), height = Math.abs(cy - dragStart.y);
+    Object.assign(ui.regionBox.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
+  });
+  ui.regionOverlay.addEventListener("pointerup", (e) => {
+    if (!dragStart) return;
+    const bounds = ui.regionOverlay.getBoundingClientRect();
+    const cx = e.clientX - bounds.left, cy = e.clientY - bounds.top;
+    const rect = {
+      x: Math.min(dragStart.x, cx) / Math.max(1, bounds.width),
+      y: Math.min(dragStart.y, cy) / Math.max(1, bounds.height),
+      width: Math.abs(cx - dragStart.x) / Math.max(1, bounds.width),
+      height: Math.abs(cy - dragStart.y) / Math.max(1, bounds.height),
+    };
+    dragStart = null;
+    ui.regionBox.style.display = "none";
+    ui.regionOverlay.classList.remove("active");
+    ui.btnRegion.setAttribute("aria-pressed", "false");
+    const res = projectAtomsInRect(rect);
+    setStatus(res.region.count + " atoms in drawn region");
+  });
+
+  ui.btnEdit.addEventListener("click", () => {
+    state.editMode = !state.editMode;
+    ui.btnEdit.setAttribute("aria-pressed", String(state.editMode));
+    ui.editBar.classList.toggle("open", state.editMode);
+    updateEditBar();
+  });
+  ui.editSlider.addEventListener("input", () => { ui.editValue.value = ui.editSlider.value; });
+  ui.editValue.addEventListener("input", () => { ui.editSlider.value = ui.editValue.value; });
+  ui.btnApplyEdit.addEventListener("click", async () => {
+    if (!state.structure || state.pickedOrder.length < 2) return;
+    const val = Number(ui.editValue.value);
+    if (!Number.isFinite(val)) return;
+    try {
+      const res = await callServerTool("burette.apply_inline_geometry_edit", {
+        handle: state.structure.handle,
+        atoms: state.pickedOrder,
+        value: val,
+        frame: state.frame,
+      });
+      const sc = res && res.structuredContent;
+      if (sc && sc.ok && sc.structure) {
+        state.lastEdit = sc.edit;
+        await loadStructurePayload(sc.structure, true);
+      }
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  });
+  ui.btnPlay.addEventListener("click", () => setPlaying(!state.playing, Number(ui.fpsInput.value)));
+  ui.frameSlider.addEventListener("input", () => void setFrame(Number(ui.frameSlider.value)));
+  ui.btnReset.addEventListener("click", () => { if (state.viewer && state.viewer.plugin && state.viewer.plugin.canvas3d) state.viewer.plugin.canvas3d.requestCameraReset(); });
+
+  // Handle host messages & client-side app tools
+  async function handleAppTool(name, args) {
+    if (name === "set_frame") { await setFrame(args.frame || 0); return buildViewState(); }
+    if (name === "play_mode") { setPlaying(args.playing !== false, args.fps, args.loop); return buildViewState(); }
+    if (name === "focus") { state.focus = args || null; scheduleContextUpdate(); return buildViewState(); }
+    if (name === "describe_region") { return projectAtomsInRect(args.rect || { x: 0, y: 0, width: 1, height: 1 }); }
+    if (name === "get_view_state") { return buildViewState(); }
+    throw new Error("Unknown viewer app tool: " + name);
+  }
+
+  window.addEventListener("message", async (event) => {
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    if (msg.id != null && !msg.method && pendingRpc.has(msg.id)) {
+      const p = pendingRpc.get(msg.id);
+      pendingRpc.delete(msg.id);
+      clearTimeout(p.timer);
+      if (msg.error) p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+      else p.resolve(msg.result);
+      return;
+    }
+    if (msg.method === "ui/notifications/host-context-changed" && msg.params) {
+      state.hostContext = { ...state.hostContext, ...msg.params };
+      if (msg.params.theme === "dark" || msg.params.theme === "light") {
+        document.documentElement.dataset.theme = msg.params.theme;
+        syncCanvasTheme();
+      }
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-result" && msg.params) {
+      const meta = msg.params._meta || {};
+      const sc = msg.params.structuredContent || {};
+      if (meta["burette/service"]) state.service = meta["burette/service"];
+      else if (meta["ai.iowarp.clio/service"]) state.service = meta["ai.iowarp.clio/service"];
+      const payload = meta.inlineStructure || sc.structure;
+      if (payload && payload.handle) {
+        loadStructurePayload(payload, false).catch((err) => setStatus(err.message, true));
+      }
+      return;
+    }
+    if (msg.method === "tools/call" && msg.id != null && msg.params) {
+      try {
+        const out = await handleAppTool(msg.params.name, msg.params.arguments || {});
+        postRpc({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out } });
+      } catch (err) {
+        postRpc({ jsonrpc: "2.0", id: msg.id, result: { isError: true, content: [{ type: "text", text: err.message }] } });
+      }
+    }
+  });
+
+  // Initialize MCP Apps handshake
+  sendRequest("ui/initialize", {
+    appInfo: { name: "burette-local-viewer", version: "1.0.0" },
+    appCapabilities: {
+      tools: [
+        { name: "set_frame", description: "Switch active trajectory or mode frame." },
+        { name: "play_mode", description: "Play or pause a vibrational normal mode or trajectory." },
+        { name: "focus", description: "Focus atoms or residues inside the open viewer." },
+        { name: "describe_region", description: "Return atoms inside a normalized viewport rectangle." },
+        { name: "get_view_state", description: "Return the current open viewer state, selection, and last edit." },
+      ],
+    },
+    protocolVersion: "2025-06-18",
+  }).then((initRes) => {
+    if (initRes && initRes.hostContext) {
+      state.hostContext = initRes.hostContext;
+      if (initRes.hostContext.theme === "dark" || initRes.hostContext.theme === "light") {
+        document.documentElement.dataset.theme = initRes.hostContext.theme;
+        syncCanvasTheme();
+      }
+    }
+    sendNotification("ui/notifications/initialized", {});
+    setStatus("Ready");
+  }).catch(() => {
+    setStatus("Standing by");
+  });
+})();
+</script>
+</body>
+</html>

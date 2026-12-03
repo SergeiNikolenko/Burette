@@ -69,6 +69,40 @@ describe("public structure preparation", () => {
     expect(sdf.summary.components.elements).toEqual({ O: 1, H: 2, C: 6 });
   });
 
+  test("packs symmetric small-molecule CIFs into P1 to merge special-position duplicates", () => {
+    const rocksaltCif = [
+      "data_rocksalt",
+      "_cell_length_a 5.64",
+      "_cell_length_b 5.64",
+      "_cell_length_c 5.64",
+      "_cell_angle_alpha 90",
+      "_cell_angle_beta 90",
+      "_cell_angle_gamma 90",
+      "_symmetry_space_group_name_H-M 'F m -3 m'",
+      "loop_",
+      "_symmetry_equiv_pos_as_xyz",
+      "'x, y, z'",
+      "'-x, -y, z'",
+      "'x+1/2, y+1/2, z'",
+      "'x+1/2, y, z+1/2'",
+      "'x, y+1/2, z+1/2'",
+      "loop_",
+      "_atom_site_label",
+      "_atom_site_type_symbol",
+      "_atom_site_fract_x",
+      "_atom_site_fract_y",
+      "_atom_site_fract_z",
+      "Na1 Na 0 0 0",
+      "Cl1 Cl 0.5 0.5 0.5",
+      "",
+    ].join("\n");
+    const prepared = prepareStructureText(rocksaltCif, "rocksalt.cif", "attachment");
+    expect(prepared.summary.counts.packedAtoms).toBe(8);
+    expect(prepared.summary.counts.symmetryOperators).toBe(5);
+    expect(prepared.viewer.data).toContain("_symmetry_space_group_name_H-M 'P 1'");
+    expect(prepared.summary.notes.some((note) => note.includes("unique P1 unit-cell atoms"))).toBe(true);
+  });
+
   test("rejects unsupported formats", () => {
     expect(() => prepareStructureText("hello", "notes.txt", "attachment")).toThrow(
       StructureServiceError,

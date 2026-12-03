@@ -225,10 +225,25 @@ const visibilityActionSchema = z.object({
   kind: z.enum(["polymer", "ligand", "ion", "water"]),
 }).strict();
 
+const setFrameActionSchema = z.object({
+  type: z.literal("set_frame"),
+  frame: z.number().int().nonnegative().max(10_000),
+}).strict();
+
+const playModeActionSchema = z.object({
+  type: z.literal("play_mode"),
+  playing: z.boolean().optional(),
+  fps: z.number().int().min(1).max(60).optional(),
+  loop: z.boolean().optional(),
+  frame: z.number().int().nonnegative().max(10_000).optional(),
+}).strict();
+
 export const viewerActionSchema = z.discriminatedUnion("type", [
   selectActionSchema,
   focusActionSchema,
   visibilityActionSchema,
+  setFrameActionSchema,
+  playModeActionSchema,
   z.object({ type: z.literal("clear_selection") }).strict(),
   z.object({ type: z.literal("reset_camera") }).strict(),
 ]);
