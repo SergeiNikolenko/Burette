@@ -24,7 +24,7 @@ try {
 
   const viewRes = await fetch(`${harness.url}/view`);
   assert.equal(viewRes.status, 200);
-  assert.match(await viewRes.text(), /Burette Inline Molecular Viewer/);
+  assert.match(await viewRes.text(), /Burette Molecular Viewer/);
 
   // Call burette.open_inline_viewer through the harness API and verify loopback proxy
   const callRes = await fetch(`${harness.url}/api/tools/call`, {

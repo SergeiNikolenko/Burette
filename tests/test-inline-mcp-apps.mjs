@@ -74,10 +74,11 @@ try {
   assert.match(htmlRes.contents[0].text, /ui\/update-model-context/);
   assert.match(htmlRes.contents[0].text, /burette\.stat_structure/);
   assert.match(htmlRes.contents[0].text, /describe_region/);
-  assert.match(htmlRes.contents[0].text, /model-from-trajectory/);
-  assert.match(htmlRes.contents[0].text, /measurePicked/);
-  assert.match(htmlRes.contents[0].text, /btnDragAtom/);
-  assert.match(htmlRes.contents[0].text, /focusSphere/);
+  assert.match(htmlRes.contents[0].text, /viewer-runtime\.css/);
+  assert.match(htmlRes.contents[0].text, /native-viewer-menus\.js/);
+  assert.match(htmlRes.contents[0].text, /burette-runtime-config/);
+  assert.match(htmlRes.contents[0].text, /BuretteViewerActions/);
+  assert.match(htmlRes.contents[0].text, /setViewerTheme/);
   const htmlText = htmlRes.contents[0].text;
   const scriptStart = htmlText.indexOf("<script>") + 8;
   const scriptEnd = htmlText.lastIndexOf("</script>");
@@ -103,6 +104,13 @@ try {
   });
   assert.equal(authed.status, 200);
   assert.equal(await authed.text(), xyzFrame1);
+
+  // Authenticated preview-web runtime assets are served cleanly, traversal rejected
+  const runtimeCss = await fetch(`http://127.0.0.1:${svc.port}/preview-web/viewer-runtime.css?token=${svc.token}`);
+  assert.equal(runtimeCss.status, 200);
+  assert.match(runtimeCss.headers.get("content-type") || "", /text\/css/);
+  const traversal = await fetch(`http://127.0.0.1:${svc.port}/preview-web/../../package.json?token=${svc.token}`);
+  assert.ok(traversal.status === 403 || traversal.status === 404);
 
   // 3. Test chunked fallback reading (small chunks)
   let offset = 0;
