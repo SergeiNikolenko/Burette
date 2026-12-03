@@ -1,9 +1,41 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 
 const pythonCmd = process.platform === "win32" ? "python" : "python3";
+
+// Verify resolve_node_binary() resolves nodejs_wheel.executable.ROOT_DIR before PATH fallback
+const wheelCheck = spawnSync(
+  pythonCmd,
+  [
+    "-c",
+    [
+      "import os, pathlib, sys, tempfile, types",
+      "with tempfile.TemporaryDirectory() as td:",
+      "  root = pathlib.Path(td)",
+      "  rel = 'node.exe' if os.name == 'nt' else 'bin/node'",
+      "  fake = root / rel",
+      "  fake.parent.mkdir(parents=True, exist_ok=True)",
+      "  fake.write_text('#!/bin/sh\\n')",
+      "  mod = types.ModuleType('nodejs_wheel')",
+      "  exe = types.ModuleType('nodejs_wheel.executable')",
+      "  exe.ROOT_DIR = str(root)",
+      "  mod.executable = exe",
+      "  sys.modules['nodejs_wheel'] = mod",
+      "  sys.modules['nodejs_wheel.executable'] = exe",
+      "  from burette_mcp.launcher import resolve_node_binary",
+      "  resolved = resolve_node_binary()",
+      "  assert resolved == str(fake), f'Expected {fake}, got {resolved}'",
+    ].join("\n"),
+  ],
+  {
+    env: { ...process.env, PYTHONPATH: path.resolve("packages/burette-mcp/src") },
+    encoding: "utf8",
+  },
+);
+assert.equal(wheelCheck.status, 0, `nodejs_wheel.executable check failed: ${wheelCheck.stderr}`);
+
 const child = spawn(pythonCmd, ["-m", "burette_mcp"], {
   env: {
     ...process.env,

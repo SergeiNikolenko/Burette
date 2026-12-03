@@ -1322,6 +1322,36 @@
     if (type === 'set_structure_pose') {
       return setStructurePoseFromAction(action);
     }
+    if (type === 'set_frame') {
+      const outcome = await setStructurePoseFromAction({ ...action, index: action.frame ?? action.index });
+      return outcome?.ok
+        ? { ok: true, command: type, result: { frame: outcome.result.index } }
+        : { ...outcome, command: type };
+    }
+    if (type === 'play_mode') {
+      const control = activeTrajectoryPlaybackControl;
+      if (!control) return agentActionFailure(type, 'NO_TRAJECTORY', 'The active scene has no frame playback.');
+      if (action.frame != null) {
+        const frameOutcome = await setStructurePoseFromAction({ index: action.frame });
+        if (!frameOutcome?.ok) return { ...frameOutcome, command: type };
+      }
+      if (Number.isFinite(Number(action.fps)) && Number(action.fps) >= 1) {
+        setMobileTrajectorySpeed(Math.min(60, Math.max(1, Math.round(Number(action.fps)))));
+      }
+      if (action.playing === true) control.play();
+      else if (action.playing === false) await control.stop();
+      const snap = currentTrajectoryPlaybackSnapshot();
+      return {
+        ok: true,
+        command: type,
+        result: {
+          playing: control.isPlaying(),
+          frame: snap?.frameIndex ?? (action.frame != null ? Math.trunc(Number(action.frame)) : 0),
+          ...(snap?.fps ? { fps: Number(snap.fps) } : Number.isFinite(Number(action.fps)) ? { fps: Number(action.fps) } : {}),
+          frameCount: Number(control.frameCount?.()) || 0
+        }
+      };
+    }
     if (type === 'apply_trajectory_smoothing') {
       return applyTrajectorySmoothingFromAction(action);
     }

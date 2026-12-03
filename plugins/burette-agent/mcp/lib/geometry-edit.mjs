@@ -15,7 +15,7 @@ export class GeometryEditError extends Error {
   }
 }
 
-const BOND_SCALE = 1.15;
+const BOND_SCALE = 1.25;
 
 // Covalent radii in Å (Cordero et al. 2008).
 const COVALENT_RADII = {
@@ -141,7 +141,23 @@ export function readEditableStructure(text, format, frame = 0) {
     };
   }
   if (format === "sdf" || format === "mol") {
-    const counts = lines[3] ?? "";
+    const records = [];
+    let recStart = 0;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (lines[i].startsWith("$$$$")) {
+        records.push({ start: recStart, end: i });
+        recStart = i + 1;
+      }
+    }
+    if (recStart < lines.length && lines.slice(recStart).some((l) => l.trim().length > 0)) {
+      records.push({ start: recStart, end: lines.length - 1 });
+    }
+    if (frame < 0 || frame >= records.length) {
+      throw new GeometryEditError("frame_out_of_range", `The SDF/MOL file has no record ${frame}.`);
+    }
+    const rec = records[frame];
+    const recLines = lines.slice(rec.start, rec.end + 1);
+    const counts = recLines[3] ?? "";
     if (/V3000/u.test(counts)) {
       throw new GeometryEditError(
         "unsupported_format",
@@ -149,28 +165,28 @@ export function readEditableStructure(text, format, frame = 0) {
       );
     }
     const n = Number.parseInt(counts.slice(0, 3), 10);
-    if (!Number.isFinite(n) || n <= 0 || lines.length < 4 + n) {
+    if (!Number.isFinite(n) || n <= 0 || recLines.length < 4 + n) {
       throw new GeometryEditError("malformed_structure", "Invalid V2000 SDF/MOL atom block.");
     }
-    const rows = lines.slice(4, 4 + n).map((line, k) => {
+    const rows = recLines.slice(4, 4 + n).map((line, k) => {
       const xyz = [0, 10, 20].map((s) => Number(line.slice(s, s + 10)));
       if (xyz.some((v) => !Number.isFinite(v))) {
-        throw new GeometryEditError("malformed_structure", `Invalid SDF/MOL coordinate on line ${5 + k}.`);
+        throw new GeometryEditError("malformed_structure", `Invalid SDF/MOL coordinate on line ${rec.start + 5 + k}.`);
       }
       return { lineIndex: 4 + k, element: normalizeElement(line.slice(31, 34)), xyz };
     });
-    const end = lines.findIndex((l) => l.startsWith("$$$$"));
     return {
       atoms: rows,
       write: (coords) => {
-        const out = (end >= 0 ? lines.slice(0, end + 1) : lines).slice();
+        const out = lines.slice();
         rows.forEach((row, k) => {
-          out[row.lineIndex] =
-            coords[k].map((v) => v.toFixed(4).padStart(10)).join("") + out[row.lineIndex].slice(30);
+          const idx = rec.start + row.lineIndex;
+          out[idx] =
+            coords[k].map((v) => v.toFixed(4).padStart(10)).join("") + out[idx].slice(30);
         });
         return `${out.join("\n").replace(/\s*$/u, "")}\n`;
       },
-      note: "Only the first SDF/MOL record is written; bond table and properties are preserved.",
+      note: "Only coordinates of the edited SDF/MOL record changed; bonds, properties, and other records are preserved.",
     };
   }
   throw new GeometryEditError("unsupported_format", `Geometry edits are not supported for ${format}.`);
@@ -224,14 +240,51 @@ export const measureGeometry = {
 
 export function perceiveBonds(atoms) {
   const neighbours = Array.from({ length: atoms.length }, () => new Set());
+  if (atoms.length < 2) return neighbours;
+  // O(N) 3D spatial hash grid: max possible bond cutoff is 2 * 2.44 * 1.25 = 6.10 Å.
+  const CELL_SIZE = 6.2;
+  const invCell = 1 / CELL_SIZE;
+  const grid = new Map();
+  const radii = atoms.map((a) => covalentRadius(a.element));
+  const cellCoords = new Array(atoms.length);
   for (let i = 0; i < atoms.length; i += 1) {
-    const ri = covalentRadius(atoms[i].element);
-    for (let j = i + 1; j < atoms.length; j += 1) {
-      const cutoff = (ri + covalentRadius(atoms[j].element)) * BOND_SCALE;
-      const dist = norm(sub(atoms[j].xyz, atoms[i].xyz));
-      if (dist > 0.1 && dist <= cutoff) {
-        neighbours[i].add(j);
-        neighbours[j].add(i);
+    const [x, y, z] = atoms[i].xyz;
+    const cx = Math.floor(x * invCell);
+    const cy = Math.floor(y * invCell);
+    const cz = Math.floor(z * invCell);
+    cellCoords[i] = [cx, cy, cz];
+    const key = `${cx},${cy},${cz}`;
+    let bucket = grid.get(key);
+    if (!bucket) {
+      bucket = [];
+      grid.set(key, bucket);
+    }
+    bucket.push(i);
+  }
+  for (let i = 0; i < atoms.length; i += 1) {
+    const [cx, cy, cz] = cellCoords[i];
+    const ri = radii[i];
+    const pi = atoms[i].xyz;
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dz = -1; dz <= 1; dz += 1) {
+          const bucket = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k += 1) {
+            const j = bucket[k];
+            if (j <= i) continue;
+            const cutoff = (ri + radii[j]) * BOND_SCALE;
+            const pj = atoms[j].xyz;
+            const ddx = pj[0] - pi[0];
+            const ddy = pj[1] - pi[1];
+            const ddz = pj[2] - pi[2];
+            const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+            if (d2 > 0.01 && d2 <= cutoff * cutoff) {
+              neighbours[i].add(j);
+              neighbours[j].add(i);
+            }
+          }
+        }
       }
     }
   }
