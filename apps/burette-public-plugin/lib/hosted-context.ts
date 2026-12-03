@@ -1,5 +1,4 @@
 const MAX_ITEMS = 96;
-const MAX_SOURCE_INDICES = 256;
 const MAX_TEXT = 255;
 
 type UnknownRecord = Record<string, unknown>;
@@ -150,59 +149,6 @@ function boundedIdentity(value: unknown) {
   };
 }
 
-function boundedSourceIndices(value: unknown): number[] | undefined {
-  if (!Array.isArray(value) || value.length === 0) return undefined;
-  const out: number[] = [];
-  for (const item of value) {
-    const n = Number(item);
-    if (Number.isSafeInteger(n) && n >= 0) {
-      out.push(n);
-      if (out.length >= MAX_SOURCE_INDICES) break;
-    }
-  }
-  return out.length > 0 ? out : undefined;
-}
-
-function boundedElements(value: unknown): Record<string, number> | undefined {
-  const rec = record(value);
-  if (!rec) return undefined;
-  const out: Record<string, number> = {};
-  let count = 0;
-  for (const [k, v] of Object.entries(rec)) {
-    const sym = bounded(k).slice(0, 4);
-    const num = Number(v);
-    if (!sym || !Number.isSafeInteger(num) || num <= 0) continue;
-    out[sym] = num;
-    count += 1;
-    if (count >= 32) break;
-  }
-  return count > 0 ? out : undefined;
-}
-
-function boundedCentroid(value: unknown): [number, number, number] | undefined {
-  if (!Array.isArray(value) || value.length !== 3) return undefined;
-  const nums = value.map(Number);
-  if (nums.some((n) => !Number.isFinite(n))) return undefined;
-  const r = (n: number) => Math.round(n * 1000) / 1000;
-  return [r(nums[0]), r(nums[1]), r(nums[2])];
-}
-
-function boundedRegion(value: unknown) {
-  const rec = record(value);
-  const rect = record(rec?.rect);
-  if (!rec || !rect) return undefined;
-  const x = Number(rect.x);
-  const y = Number(rect.y);
-  const width = Number(rect.width);
-  const height = Number(rect.height);
-  if (![x, y, width, height].every((n) => Number.isFinite(n) && n >= 0 && n <= 1)) return undefined;
-  const r = (n: number) => Math.round(n * 10000) / 10000;
-  return {
-    rect: { x: r(x), y: r(y), width: r(width), height: r(height) },
-    relative_to: bounded(rec.relative_to, "view").slice(0, 16),
-  };
-}
-
 export function createSelectionContext(value: unknown, documentId: string, source?: unknown) {
   const selection = record(value);
   const sourceDescriptor = boundedSource(source);
@@ -220,22 +166,10 @@ export function createSelectionContext(value: unknown, documentId: string, sourc
     : [];
   const atoms = Math.max(0, Math.trunc(Number(selection.atoms) || atomIdentities.length));
   const label = bounded(selection.label, `Selection with ${atoms} visible atoms across ${residues.length} residues`);
-  const sourceIndices = boundedSourceIndices(selection.sourceIndices);
-  const elements = boundedElements(selection.elements);
-  const centroid = boundedCentroid(selection.centroid);
-  const region = boundedRegion(selection.region);
-  const details: string[] = [];
-  if (elements) {
-    details.push(`elements ${Object.entries(elements).map(([el, n]) => `${el}:${n}`).join(", ")}`);
-  }
-  if (centroid) {
-    details.push(`centroid ${centroid.join(", ")} Å`);
-  }
-  const detailSuffix = details.length > 0 ? ` (${details.join("; ")})` : "";
   return {
     content: [{
       type: "text" as const,
-      text: `Current Burette selection: ${label}${detailSuffix}. Treat this as the user's active molecular selection for their next request.`,
+      text: `Current Burette selection: ${label}. Treat this as the user's active molecular selection for their next request.`,
     }],
     structuredContent: {
       burette: {
@@ -249,10 +183,6 @@ export function createSelectionContext(value: unknown, documentId: string, sourc
           visibleTargets: Math.max(0, Math.trunc(Number(selection.visibleTargets) || 0)),
           residues,
           atomIdentities,
-          ...(sourceIndices ? { sourceIndices } : {}),
-          ...(elements ? { elements } : {}),
-          ...(centroid ? { centroid } : {}),
-          ...(region ? { region } : {}),
         },
       },
     },
