@@ -22,27 +22,29 @@
 }
 
 #root .app-shell[data-native-workspace-chrome] .chrome-leading-controls .native-sidebar-toggle {
-  width: 32px;
-  height: 32px;
+  width: var(--chrome-control-height, 28px);
+  height: var(--chrome-control-height, 28px);
 }
 
 #root .app-shell[data-native-workspace-chrome] .topbar {
-  --chrome-leading-inset: 48px;
+  --chrome-leading-inset: 44px;
 }
 
-/* Native plugin chrome shares the host's primary surface (#fff in light mode),
-   so active tabs need both a subtle surface tint and a crisp hairline border
-   to separate from the header strip. */
+/* Native plugin chrome shares the host's primary surface, so tabs follow the
+   Codex panel tab strip: 8px radius, soft active surface with hairline stroke,
+   and borderless ghost hover on inactive tabs. */
+#root .app-shell[data-native-workspace-chrome] .tab {
+  border-radius: var(--radius-md, 8px);
+  font-weight: 400;
+}
+
 #root .app-shell[data-native-workspace-chrome] .tab.active {
+  font-weight: 500;
   background: light-dark(
-    color-mix(in srgb, var(--color-text) 4.5%, var(--color-surface)),
+    color-mix(in srgb, var(--color-text) 4%, var(--color-surface)),
     var(--tab-active-bg)
   );
-  box-shadow: inset 0 0 0 1px var(--color-border);
-}
-
-#root .app-shell[data-native-workspace-chrome] .tab:not(.active):hover {
-  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  box-shadow: inset 0 0 0 var(--border-width-hairline, 1px) var(--color-border);
 }
 
 #root .app-shell[data-native-workspace-chrome] .workspace-sidebar-handle {

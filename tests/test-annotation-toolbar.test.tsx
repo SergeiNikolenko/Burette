@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AnnotationLayer, AnnotateToggle } from '../apps/desktop/src/components/annotation-layer';
+import { AnnotationLayer, AnnotateToggle, shouldCompactAnnotateToggle } from '../apps/desktop/src/components/annotation-layer';
 import { useAnnotationStore } from '../apps/desktop/src/stores/annotation-store';
 import { deliverAnnotations } from '../apps/desktop/src/lib/annotation-region';
 
@@ -16,6 +16,18 @@ test('annotation entry remains visibly labelled before activation', () => {
   expect(html).toContain('aria-pressed="false"');
   // The hint and its ⌘. shortcut live in the shared floating tooltip.
   expect(html).toContain('data-tooltip-trigger=""');
+});
+test('annotation toggle compacts when many tabs crowd the topbar or pane is narrow', () => {
+  workspace();
+  expect(shouldCompactAnnotateToggle({ viewportWidth: 960, sidebarLayoutWidth: 0, tabCount: 1, nativeWorkspaceChrome: true })).toBe(false);
+  expect(shouldCompactAnnotateToggle({ viewportWidth: 960, sidebarLayoutWidth: 0, tabCount: 2, nativeWorkspaceChrome: true })).toBe(false);
+  expect(shouldCompactAnnotateToggle({ viewportWidth: 960, sidebarLayoutWidth: 0, tabCount: 5, nativeWorkspaceChrome: true })).toBe(true);
+  expect(shouldCompactAnnotateToggle({ viewportWidth: 1440, sidebarLayoutWidth: 0, tabCount: 5, nativeWorkspaceChrome: true })).toBe(false);
+  expect(shouldCompactAnnotateToggle({ viewportWidth: 1440, sidebarLayoutWidth: 260, tabCount: 6, nativeWorkspaceChrome: true })).toBe(true);
+  expect(shouldCompactAnnotateToggle({ viewportWidth: 620, sidebarLayoutWidth: 0, tabCount: 1, nativeWorkspaceChrome: true })).toBe(true);
+  const compactHtml = renderToStaticMarkup(<AnnotateToggle compact />);
+  expect(compactHtml).toContain('data-compact="true"');
+  expect(compactHtml).toContain('<span>Annotate</span>');
 });
 test('reference toolbar keeps its controls in order, with an explicit zero count', () => {
   workspace(); useAnnotationStore.getInitialState().active = true; useAnnotationStore.setState({ active: true });
