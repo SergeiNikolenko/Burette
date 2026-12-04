@@ -1011,9 +1011,11 @@
     }
     if (type === 'append_scene_files') {
       if (!window.BuretteSceneFiles) await loadScript(runtimeURL('BuretteSceneFilesURL', './scene-file-actions.js'), 'scene file actions', 10000);
-      const appended = await window.BuretteSceneFiles.append(activeMolstarViewer(), action, {
+      const viewer = activeMolstarViewer();
+      const appended = await window.BuretteSceneFiles.append(viewer, action, {
         load: loadMolstarEntry, capture: captureMolstarCameraSnapshot, restore: restoreMolstarCameraSnapshotNow
       });
+      syncDynamicSceneSuperposition(viewer);
       // "In one scene" appends a batch one file at a time; guide once it settles.
       clearTimeout(sceneComposeGuideTimer);
       if (appended?.result?.paths?.length > 1) {
@@ -11948,11 +11950,21 @@ SOFTWARE.
           visible: !component.cell?.state?.isHidden && !representation.cell?.state?.isHidden
         };
       })));
+    const liveStructures = liveSuperpositionRootStructures(activeViewer);
     return {
       camera: snapshot ? { mode: snapshot.mode, position: snapshot.position, target: snapshot.target, up: snapshot.up, radius: snapshot.radius } : null,
       exactSelection: window.BuretteAgent?.selectionState?.() ?? null,
       motion: viewportMotionState(),
       wiggle: wiggle ? { name: wiggle.name, animation: Object.fromEntries(VIEWPORT_WIGGLE_SLIDERS.map(spec => [spec.name, Number(wiggle.animation[spec.name]) || 0])) } : null,
+      structures: liveStructures.slice(0, 24).map((wrapper, index) => ({
+        id: String(wrapper.cell?.transform?.ref || index),
+        label: superpositionStructureLabel(activeViewer, wrapper, index).slice(0, 128),
+      })),
+      alignment: {
+        available: Boolean(activeStructureAlignmentControl),
+        aligned: Boolean(activeStructureAlignmentControl?.isAligned?.()),
+        mode: activeStructureAlignmentControl?.mode?.() || null,
+      },
       layers: allLayers.slice(0, 24),
       truncated: allLayers.length > 24,
       note: 'Spin/rock move the camera. Wiggle is a procedural display effect, not molecular dynamics or normal modes.'
@@ -20705,6 +20717,9 @@ SOFTWARE.
   let activeSdfCollectionPoseSetter = null;
   let activeStructurePoseSetter = null;
   let activeStructureAlignmentControl = null;
+  let activeDynamicSceneAlignBar = null;
+  let activeDynamicSceneSuperpositionDisposer = null;
+  let dynamicSceneSuperpositionFrame = 0;
   let activeSuperpositionPanel = null;
   let activeTrajectoryPlaybackControl = null;
   let trajectoryPlaybackIntent = 0;
@@ -20742,30 +20757,105 @@ SOFTWARE.
     return `${BURETTE_SUPERPOSITION_TAG_PREFIX}${String(poseRef || '')}`;
   }
 
-  function superpositionStructureEntries(viewer, prepared) {
-    const visibility = activeDockingSceneVisibilityState;
-    if (!visibility || visibility.viewer !== viewer || !dockingSceneVisibilityStateStillLoaded(viewer, visibility)) {
-      throw new Error('Load all structures together before superposition.');
+  function liveSuperpositionRootStructures(viewer) {
+    const structures = viewer?.plugin?.managers?.structure?.hierarchy?.current?.structures;
+    if (!Array.isArray(structures)) return [];
+    return structures.filter(wrapper => {
+      const ref = wrapper?.cell?.transform?.ref;
+      const data = wrapper?.cell?.obj?.data;
+      if (!ref || !data) return false;
+      const tags = wrapper.cell.transform.tags || [];
+      if (tags.some(tag => typeof tag === 'string' && tag.startsWith('burette-trajectory-comparison-v1:'))) return false;
+      return true;
+    });
+  }
+
+  function superpositionStructureLabel(viewer, wrapper, fallbackIndex, explicitLabel) {
+    if (typeof explicitLabel === 'string' && explicitLabel.trim()) return explicitLabel.trim();
+    const data = viewer?.plugin?.state?.data;
+    const rootRef = data?.tree?.root?.ref;
+    if (data && rootRef && wrapper?.cell) {
+      let cell = wrapper.cell;
+      let top = null;
+      let guard = 0;
+      while (cell && guard++ < 24) {
+        const parent = cell.transform?.parent;
+        if (!parent || parent === cell.transform?.ref) break;
+        if (parent === rootRef) {
+          top = cell;
+          break;
+        }
+        cell = data.cells.get(parent);
+      }
+      const topLabel = String(top?.obj?.label || top?.transform?.params?.label || '').trim();
+      if (topLabel && !/^(data|raw data|download)$/iu.test(topLabel)) return topLabel;
     }
+    const cellLabel = String(wrapper?.cell?.obj?.label || '').trim();
+    if (cellLabel && !/^(structure|model\s*\d*|assembly\s*\d*)$/iu.test(cellLabel)) return cellLabel;
+    if (fallbackIndex === 0 && typeof activeConfig?.label === 'string' && activeConfig.label.trim()) return activeConfig.label.trim();
+    return `Structure ${fallbackIndex + 1}`;
+  }
+
+  function superpositionStructureFormat(label, explicitFormat) {
+    const direct = normalizeFormat(explicitFormat);
+    if (direct) return direct;
+    const match = /\.([a-z0-9]+)$/iu.exec(String(label || '').trim());
+    return match ? normalizeFormat(match[1]) : '';
+  }
+
+  function superpositionStructureEntries(viewer, prepared) {
     const facade = superpositionFacade();
-    const structuresByPose = dockingSceneStructuresByPose(viewer, visibility.poseRefs);
-    return (prepared.poses || []).map((pose, poseIndex) => {
-      const wrapper = structuresByPose[poseIndex]?.[0];
+    const visibility = activeDockingSceneVisibilityState;
+    const entries = [];
+    const seenRefs = new Set();
+    if (visibility && visibility.viewer === viewer && dockingSceneVisibilityStateStillLoaded(viewer, visibility)) {
+      const structuresByPose = dockingSceneStructuresByPose(viewer, visibility.poseRefs);
+      for (let poseIndex = 0; poseIndex < (prepared?.poses || []).length; poseIndex += 1) {
+        const pose = prepared.poses[poseIndex];
+        const wrapper = structuresByPose[poseIndex]?.[0];
+        const root = wrapper?.cell?.obj?.data;
+        const poseRef = visibility.poseRefs[poseIndex]?.[0] || wrapper?.cell?.transform?.ref;
+        if (!wrapper || !root || !poseRef) throw new Error(`Mol* did not expose ${pose?.label || `structure ${poseIndex + 1}`}.`);
+        seenRefs.add(poseRef);
+        const index = entries.length;
+        entries.push({
+          id: String(index),
+          poseIndex: index,
+          preparedPoseIndex: poseIndex,
+          poseRef,
+          label: superpositionStructureLabel(viewer, wrapper, index, pose?.label),
+          format: superpositionStructureFormat(pose?.label, pose?.format),
+          wrapper,
+          root,
+          chains: facade.polymerChains(root),
+          canUseSifts: facade.hasSifts(root),
+        });
+      }
+    }
+    for (const wrapper of liveSuperpositionRootStructures(viewer)) {
+      const poseRef = wrapper?.cell?.transform?.ref;
       const root = wrapper?.cell?.obj?.data;
-      const poseRef = visibility.poseRefs[poseIndex]?.[0] || wrapper?.cell?.transform?.ref;
-      if (!wrapper || !root || !poseRef) throw new Error(`Mol* did not expose ${pose?.label || `structure ${poseIndex + 1}`}.`);
-      return {
-        id: String(poseIndex),
-        poseIndex,
+      if (!poseRef || !root || seenRefs.has(poseRef)) continue;
+      seenRefs.add(poseRef);
+      const index = entries.length;
+      const label = superpositionStructureLabel(viewer, wrapper, index);
+      entries.push({
+        id: String(index),
+        poseIndex: index,
+        preparedPoseIndex: null,
         poseRef,
-        label: pose?.label || `Structure ${poseIndex + 1}`,
-        format: normalizeFormat(pose?.format),
+        label,
+        format: superpositionStructureFormat(label, index === 0 ? activeConfig?.format : ''),
         wrapper,
         root,
         chains: facade.polymerChains(root),
         canUseSifts: facade.hasSifts(root),
-      };
-    });
+      });
+    }
+    if (entries.length < 2) {
+      throw new Error('Load all structures together before superposition.');
+    }
+    return entries;
   }
 
   function superpositionEntry(entries, id) {
@@ -20824,21 +20914,35 @@ SOFTWARE.
     const selected = selectedSuperpositionEntries(entries, request);
     const method = String(request.method || 'auto');
     const pdbPairingMethod = method === 'auto' || method === 'atoms' || method === 'sequence' || method === 'binding-site';
-    const canUsePdbPairing = selected.ordered.every(entry => entry.format === 'pdb' || entry.format === 'pdbqt');
+    const canUsePdbPairing = selected.ordered.every(entry => (
+      (entry.format === 'pdb' || entry.format === 'pdbqt')
+      && Number.isInteger(entry.preparedPoseIndex)
+      && Boolean(prepared?.poses?.[entry.preparedPoseIndex])
+    ));
     if (pdbPairingMethod && canUsePdbPairing) {
       const chainIds = {};
+      const entryByPreparedPoseIndex = new Map();
       for (const entry of selected.ordered) {
         const chain = selectedSuperpositionChain(entry, request.chains?.[entry.id]);
-        chainIds[entry.poseIndex] = chain.authChainId || chain.labelChainId || '';
+        chainIds[entry.preparedPoseIndex] = chain.authChainId || chain.labelChainId || '';
+        entryByPreparedPoseIndex.set(entry.preparedPoseIndex, entry);
       }
-      return alignStructureSceneEntries(prepared, {
+      const plan = alignStructureSceneEntries(prepared, {
         method,
-        referenceIndex: selected.reference.poseIndex,
-        movingIndices: selected.moving.map(entry => entry.poseIndex),
+        referenceIndex: selected.reference.preparedPoseIndex,
+        movingIndices: selected.moving.map(entry => entry.preparedPoseIndex),
         chainIds,
       });
+      return {
+        ...plan,
+        referenceIndex: selected.reference.poseIndex,
+        pairs: (plan.pairs || []).map(pair => ({
+          ...pair,
+          poseIndex: entryByPreparedPoseIndex.get(pair.poseIndex)?.poseIndex ?? pair.poseIndex,
+        })),
+      };
     }
-    if (pdbPairingMethod && method !== 'auto') {
+    if (method === 'binding-site') {
       throw new Error(`${STRUCTURE_ALIGNMENT_MODE_LABELS[method] || method} currently needs PDB or PDBQT structures.`);
     }
     if (method === 'selected-atoms') {
@@ -20856,9 +20960,10 @@ SOFTWARE.
       const chain = selectedSuperpositionChain(entry, request.chains?.[entry.id]);
       return { root: entry.root, loci: chain.loci };
     });
+    const alignSequences = method === 'atoms' ? false : method === 'sequence' ? true : request.alignSequences !== false;
     const transforms = method === 'tm-align'
       ? facade.alignWithTM(nativeEntries)
-      : facade.alignChains(nativeEntries, { alignSequences: request.alignSequences !== false, traceOnly: true });
+      : facade.alignChains(nativeEntries, { alignSequences, traceOnly: true });
     return normalizeNativeSuperpositionResult(method === 'auto' ? 'auto-native' : method, selected, transforms);
   }
 
@@ -21052,6 +21157,7 @@ SOFTWARE.
   }
 
   function createStructureSuperpositionController(viewer, prepared, alignButton) {
+    let dynamic = false;
     let entries = [];
     let result = null;
     let panel = null;
@@ -21103,8 +21209,12 @@ SOFTWARE.
 
     const entriesStillLoaded = () => {
       const cells = viewer?.plugin?.state?.data?.cells;
-      return entries.length === prepared.poses.length
-        && entries.every(entry => cells?.has?.(entry.poseRef));
+      const liveRefs = liveSuperpositionRootStructures(viewer).map(wrapper => wrapper.cell?.transform?.ref).filter(Boolean);
+      const expectedCount = Math.max(Array.isArray(prepared?.poses) ? prepared.poses.length : 0, liveRefs.length);
+      return entries.length > 1
+        && entries.length === expectedCount
+        && entries.every(entry => cells?.has?.(entry.poseRef))
+        && liveRefs.every(ref => entries.some(entry => entry.poseRef === ref));
     };
 
     const ensureEntries = () => entriesStillLoaded() ? Promise.resolve(entries) : refreshEntries();
@@ -21274,14 +21384,102 @@ SOFTWARE.
       open,
       apply,
       reset,
+      refresh: () => refreshEntries().catch(() => []),
       restoreAfterSceneReload,
       destroy,
       contextActions,
+      isDynamic: () => dynamic,
+      markDynamic: () => { dynamic = true; },
       isAligned: () => Boolean(result),
       mode: () => result?.method || null,
       snapshot: () => result ? structuredClone(result) : null,
       restoreMetadata: value => { result = value || null; sync(); },
     };
+  }
+
+  function disposeDynamicSceneSuperposition() {
+    if (dynamicSceneSuperpositionFrame) {
+      window.cancelAnimationFrame(dynamicSceneSuperpositionFrame);
+      dynamicSceneSuperpositionFrame = 0;
+    }
+    if (activeDynamicSceneSuperpositionDisposer) {
+      activeDynamicSceneSuperpositionDisposer();
+      activeDynamicSceneSuperpositionDisposer = null;
+    }
+    if (activeDynamicSceneAlignBar) {
+      activeDynamicSceneAlignBar.remove();
+      activeDynamicSceneAlignBar = null;
+    }
+    if (activeStructureAlignmentControl?.isDynamic?.()) {
+      activeStructureAlignmentControl.destroy?.();
+      activeStructureAlignmentControl = null;
+    }
+  }
+
+  function syncDynamicSceneSuperposition(viewer) {
+    if (!viewer?.plugin || viewer !== activeViewer || window.molstar?.BuretteSuperposition?.version !== 1) return;
+    const live = liveSuperpositionRootStructures(viewer);
+    if (activeStructureAlignmentControl && !activeStructureAlignmentControl.isDynamic?.()) {
+      if (live.length >= 2) void activeStructureAlignmentControl.refresh?.();
+      return;
+    }
+    if (live.length < 2) {
+      disposeDynamicSceneSuperposition();
+      return;
+    }
+    const facade = superpositionFacade();
+    const polymerCount = live.filter(wrapper => facade.polymerChains(wrapper.cell.obj.data).length > 0).length;
+    if (!activeDynamicSceneAlignBar) {
+      const bar = document.createElement('div');
+      bar.className = 'buret-scene-align-bar';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Structure superposition');
+      const count = document.createElement('span');
+      count.className = 'buret-scene-align-count';
+      const align = document.createElement('button');
+      align.type = 'button';
+      align.className = 'buret-docking-pose-align';
+      align.dataset.buretAction = 'scene-align';
+      align.textContent = 'Align';
+      const optionsButton = document.createElement('button');
+      optionsButton.type = 'button';
+      optionsButton.className = 'buret-scene-align-options';
+      optionsButton.dataset.buretAction = 'scene-align-options';
+      optionsButton.textContent = 'Options';
+      optionsButton.title = 'Choose reference, moving structures, and alignment method';
+      optionsButton.setAttribute('aria-label', 'Alignment options');
+      bar.append(count, align, optionsButton);
+      document.body.appendChild(bar);
+      const isolateDisposer = installDockingPoseInteractionIsolation(bar);
+      const control = createStructureSuperpositionController(viewer, activeMolstarPrepared || { poses: [] }, align);
+      control.markDynamic();
+      activeStructureAlignmentControl = control;
+      align.addEventListener('click', () => {
+        void (control.isAligned() ? control.reset() : control.apply({ method: 'auto' })).catch(() => {});
+      });
+      optionsButton.addEventListener('click', () => {
+        void control.open().catch(error => {
+          setStatus(`[web] Could not open alignment options.\n\n${error?.message || String(error)}`, 'error');
+        });
+      });
+      const sub = viewer.plugin.state?.data?.events?.changed?.subscribe?.(() => {
+        if (dynamicSceneSuperpositionFrame) return;
+        dynamicSceneSuperpositionFrame = window.requestAnimationFrame(() => {
+          dynamicSceneSuperpositionFrame = 0;
+          syncDynamicSceneSuperposition(viewer);
+        });
+      });
+      activeDynamicSceneAlignBar = bar;
+      activeDynamicSceneSuperpositionDisposer = () => {
+        isolateDisposer?.();
+        sub?.unsubscribe?.();
+      };
+    }
+    const countEl = activeDynamicSceneAlignBar.querySelector('.buret-scene-align-count');
+    const alignEl = activeDynamicSceneAlignBar.querySelector('[data-buret-action="scene-align"]');
+    if (countEl) countEl.textContent = `${live.length} structures`;
+    if (alignEl) alignEl.hidden = polymerCount < 2;
+    void activeStructureAlignmentControl?.refresh?.();
   }
 
   function isDockingPoseKeyboardTarget(target) {
@@ -22741,6 +22939,7 @@ SOFTWARE.
   function installDockingPoseControls(viewer, prepared) {
     document.querySelector('.buret-docking-poses')?.remove();
     syncSceneTreeClearance(null);
+    disposeDynamicSceneSuperposition();
     activeStructureAlignmentControl?.destroy?.();
     if (dockingPoseKeydownDisposer) {
       dockingPoseKeydownDisposer();
@@ -22755,11 +22954,15 @@ SOFTWARE.
     activeStructureAlignmentControl = null;
     activeTrajectoryPlaybackControl = null;
     document.body.classList.remove('buret-docking-pose-controls-active');
-    if (!prepared) return;
+    if (!prepared) {
+      syncDynamicSceneSuperposition(viewer);
+      return;
+    }
     const overlayAvailable = structureOverlayAvailable(prepared);
     const overlayToggleAvailable = structureOverlayToggleAvailable(prepared);
     if (prepared.poseCount <= 1 && !overlayAvailable) {
       if (prepared.poseCount === 1) notifyDockingPoseChanged(0, prepared);
+      syncDynamicSceneSuperposition(viewer);
       return;
     }
     document.body.classList.add('buret-docking-pose-controls-active');
@@ -24342,7 +24545,7 @@ SOFTWARE.
 
   function isMolstarContextMenuTarget(target) {
     if (!(target instanceof Element)) return false;
-    if (target.closest('#buret-toolbar, .buret-docking-poses, .buret-molecule-context-menu')) return false;
+    if (target.closest('#buret-toolbar, .buret-docking-poses, .buret-scene-align-bar, .buret-molecule-context-menu')) return false;
     if (target.closest('button, input, select, textarea, [contenteditable="true"]')) return false;
     if (target.closest('.msp-viewport-controls, .msp-viewport-top-left-controls, .msp-selection-viewport-controls')) return false;
     return !!target.closest('.msp-plugin .msp-viewport, .msp-plugin .msp-viewport-host, .msp-plugin canvas');

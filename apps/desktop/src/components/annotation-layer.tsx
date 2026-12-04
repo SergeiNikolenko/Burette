@@ -22,15 +22,35 @@ const COMPOSER_WIDTH = 320;
 type Draft = { key: number; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null };
 type Phase = { kind: "idle" } | { kind: "sending" } | { kind: "done"; message: string } | { kind: "error"; message: string };
 
-export function AnnotateToggle({ className }: { className?: string }) {
+export function shouldCompactAnnotateToggle({
+  viewportWidth,
+  sidebarLayoutWidth,
+  tabCount,
+  nativeWorkspaceChrome,
+}: {
+  viewportWidth: number;
+  sidebarLayoutWidth: number;
+  tabCount: number;
+  nativeWorkspaceChrome: boolean;
+}) {
+  if (viewportWidth <= 640) return true;
+  if (tabCount <= 1) return false;
+  const leadingReserve = Math.max(nativeWorkspaceChrome ? 48 : 112, sidebarLayoutWidth + 8);
+  const expandedTrailingReserve = 160;
+  const topbarInternalReserve = 96;
+  const availableForTabs = Math.max(0, viewportWidth - leadingReserve - expandedTrailingReserve - topbarInternalReserve);
+  return availableForTabs / tabCount < 180;
+}
+
+export function AnnotateToggle({ className, compact = false }: { className?: string; compact?: boolean }) {
   const active = useAnnotationStore((state) => state.active);
   const toggle = useAnnotationStore((state) => state.toggle);
   if (!window.BuretteMcpWorkspace) return null;
   return (
     <ShortcutTooltip label={active ? "Click anywhere to annotate, or click and drag to select a region. Hold Space to click through the webpage." : "Annotate this page"} shortcut={active ? undefined : formatAccelerator("CmdOrCtrl+.")}>
-      <button type="button" className={`annotate-toggle ${className ?? ""}`} data-active={active || undefined} data-annotate-ignore="" aria-pressed={active}
+      <button type="button" className={`annotate-toggle ${className ?? ""}`} data-active={active || undefined} data-compact={compact || undefined} data-annotate-ignore="" aria-pressed={active}
         aria-label="Annotate" onMouseDown={(event) => event.preventDefault()} onClick={toggle}>
-        <Annotate size={18} aria-hidden />
+        <Annotate size={16} aria-hidden />
         <span>Annotate</span>
       </button>
     </ShortcutTooltip>

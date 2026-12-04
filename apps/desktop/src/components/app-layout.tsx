@@ -39,7 +39,7 @@ import { buildThemeStyle, resolveThemeMode, useSystemThemeMode } from "../lib/th
 import { isHostedKetcherWidget, isHostedMcpWidget } from "../lib/hosted-mcp-widget";
 import { HostedKetcherViewSwitch } from "./hosted-ketcher-view-switch";
 import { isWebDemoHeroEmbed } from "../lib/web-demo-workspace";
-import { AnnotateToggle, AnnotationLayer } from "./annotation-layer";
+import { AnnotateToggle, AnnotationLayer, shouldCompactAnnotateToggle } from "./annotation-layer";
 import { isAgentPluginSurface } from "../lib/native-mcp-workspace";
 import { OnboardingHost } from "./onboarding";
 
@@ -330,6 +330,16 @@ function WorkspaceAppLayout({
       : "calc(92px / var(--window-zoom, 1) + 100px)";
   const fullViewTabId = useWorkspacePanesStore(store => store.fullViewTabId);
   const fullViewGroup = state.tabs.find(tab => tab.id === fullViewTabId)?.pane;
+  const topbarGroup = fullViewGroup ?? "main";
+  const visibleTopbarTabCount = state.tabs.filter(
+    (tab) => (tab.pane ?? "main") === topbarGroup && tab.location.kind !== "settings",
+  ).length;
+  const compactAnnotate = shouldCompactAnnotateToggle({
+    viewportWidth,
+    sidebarLayoutWidth,
+    tabCount: visibleTopbarTabCount,
+    nativeWorkspaceChrome: Boolean(window.BuretteMcpWorkspace && nativeWorkspaceChrome),
+  });
   // The agent plugin surfaces (native widget and browser agent shell) have no
   // bottom dock: its Jobs/compute tabs are excluded there. Annotate mode sends
   // to the agent chat, so only these surfaces have it.
@@ -512,7 +522,7 @@ function WorkspaceAppLayout({
           ) : null}
           <div className="chrome-trailing-controls" ref={trailingControlsRef} data-tauri-drag-region>
             {!hostedMcpWidget ? <ActivityIndicator state={layoutState} actions={actions} /> : null}
-            {!hostedMcpWidget && pluginSurface ? <AnnotateToggle className="chrome-button dock-toggle-button" /> : null}
+            {!hostedMcpWidget && pluginSurface ? <AnnotateToggle compact={compactAnnotate} className="chrome-button dock-toggle-button" /> : null}
             <FullViewExitButton />
             <RightDockToggle open={state.rightDockOpen} toggle={() => actions.toggleDock("right")} />
           </div>
