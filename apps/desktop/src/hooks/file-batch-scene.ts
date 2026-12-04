@@ -21,7 +21,7 @@ export async function createFileBatchScene(path: string, signal: AbortSignal) {
   const document = native
     ? await invoke<ViewerDocument>("open_text_structure", { request: { title, extension, text: source.content }, preferences })
     : await (await import("../lib/browser-dev-documents")).openBrowserDevTextDocument(
-      `scene-${crypto.randomUUID()}.${extension}`, extension, source.content, preferences);
+      basename(path) || `scene.${extension}`, extension, source.content, preferences, undefined, `scene-${crypto.randomUUID()}`);
   try {
     signal.throwIfAborted();
     if (document.renderer !== "molstar") throw new Error("This file could not be opened in a 3D scene.");

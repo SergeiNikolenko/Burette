@@ -69,9 +69,10 @@ assert.match(viewer, /referenceId: moving\.id, movingIds: references\.map\(refer
 assert.match(viewer, /\), 'TM-align'\]/);
 assert.doesNotMatch(viewer, /transformPdbCoordinates/);
 assert.match(viewer, /function liveSuperpositionRootStructures\(viewer\)/);
-assert.match(viewer, /function syncDynamicSceneSuperposition\(viewer\)/);
-assert.match(viewer, /buret-scene-align-bar/);
-assert.match(viewer, /window\.BuretteSceneFiles\.append\(viewer, action[\s\S]*?syncDynamicSceneSuperposition\(viewer\)/);
+assert.match(viewer, /function syncDynamicSceneControls\(viewer\)/);
+assert.match(viewer, /liveDynamicScene: true/);
+assert.match(viewer, /buret-docking-pose-align-options/);
+assert.match(viewer, /window\.BuretteSceneFiles\.append\(viewer, action[\s\S]*?syncDynamicSceneControls\(viewer\)/);
 assert.match(runtimeProfiles, /superposition-panel\.js/g);
 assert.match(browserDevDocuments, /viewerAsset\("superposition-panel\.js"\)/);
 assert.match(agentShellServer, /'superposition-panel\.js'/);

@@ -2862,6 +2862,19 @@ body.burette-mobile-host .buret-docking-poses button {
   flex: 1 1 0;
   height: 30px;
 }
+.buret-docking-pose-toggles > button.buret-docking-pose-align-options {
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.buret-docking-pose-toggles > button.buret-docking-pose-align-options svg {
+  width: 14px;
+  height: 14px;
+}
 .buret-docking-poses-collapsed .buret-docking-pose-main > *:not(.buret-docking-pose-animation-button),
 .buret-docking-poses-collapsed .buret-docking-pose-toggles,
 .buret-docking-poses-collapsed .buret-docking-pose-files,
@@ -3400,95 +3413,6 @@ body.burette-mobile-host .buret-docking-poses button {
 }
 .buret-docking-poses-frames.buret-docking-poses-compact.buret-docking-poses-animation-open .buret-docking-pose-animation {
   max-height: 140px;
-}
-.buret-scene-align-bar {
-  position: fixed;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  z-index: 44;
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  width: auto;
-  max-width: calc(100vw - 24px);
-  height: 36px;
-  padding: 4px 5px 4px 12px;
-  box-sizing: border-box;
-  border: 1px solid var(--buret-toolbar-border);
-  border-radius: 999px;
-  background: var(--buret-toolbar-background);
-  color: var(--buret-toolbar-color);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 2px 8px rgb(0 0 0 / 4%);
-  font: 400 13px/1 ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
-body.buret-theme-dark .buret-scene-align-bar {
-  box-shadow: 0 4px 14px rgb(0 0 0 / 32%);
-}
-body.buret-docking-pose-controls-active .buret-scene-align-bar {
-  bottom: 62px;
-}
-.buret-scene-align-count {
-  color: var(--buret-molstar-muted-text);
-  font-size: 12px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  padding-right: 2px;
-}
-.buret-scene-align-bar button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--buret-toolbar-color);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out;
-}
-.buret-scene-align-bar button:hover:not(:disabled) {
-  background: var(--buret-toolbar-hover);
-}
-.buret-scene-align-bar button.buret-docking-pose-align {
-  background: var(--buret-toolbar-color);
-  color: var(--buret-toolbar-background);
-}
-.buret-scene-align-bar button.buret-docking-pose-align:hover:not(:disabled) {
-  opacity: 0.9;
-}
-.buret-scene-align-bar button.buret-docking-pose-align.active {
-  background: color-mix(in srgb, #0285ff 14%, var(--buret-toolbar-background));
-  color: #0169cc;
-}
-body.buret-theme-dark .buret-scene-align-bar button.buret-docking-pose-align.active {
-  background: color-mix(in srgb, #0285ff 22%, var(--buret-toolbar-background));
-  color: #67b4ff;
-}
-.buret-scene-align-bar button.buret-scene-align-options {
-  font-weight: 400;
-  color: var(--buret-molstar-muted-text);
-}
-.buret-scene-align-bar button.buret-scene-align-options:hover:not(:disabled) {
-  color: var(--buret-toolbar-color);
-}
-.buret-scene-align-bar button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.buret-scene-align-bar [hidden] {
-  display: none !important;
 }
 .buret-superposition-panel {
   position: fixed;
