@@ -85,6 +85,7 @@ export default defineConfig({
       "plugins/burette-agent/scripts/mvs-schema-validator.mjs",
     ],
     options: { typeAware: true, typeCheck: true },
+    rules: { "typescript/ban-ts-comment": "error" },
   },
   test: {
     include: [vpContractTest],

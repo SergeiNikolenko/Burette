@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    "**/dist/**",
+    "**/target/**",
+    "PreviewExtension/Web/**",
+    "plugins/burette-agent/browser-shell-dist/**",
+    "plugins/burette-agent/preview-web/**",
+    "plugins/burette-agent/mcp/lib/server-chunk-*.mjs",
+    "plugins/burette-agent/scripts/mvs-schema-validator.mjs"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "vite.config.ts"]
+    },
+    "apps/desktop": {
+      "entry": ["src/main.tsx", "vite.config.ts", "src/workers/*.ts"]
+    },
+    "packages/burette": {
+      "entry": ["bin/burette.mjs", "index.mjs"]
+    }
+  }
+}

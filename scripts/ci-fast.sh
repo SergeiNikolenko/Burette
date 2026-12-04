@@ -21,6 +21,8 @@ bun install --frozen-lockfile --ignore-scripts
 
 if [[ "$SCOPE" == "all" || "$SCOPE" == "js" ]]; then
   bun run check:js
+  bun run check:hygiene
+  bun test tests/test-diff-hygiene.test.ts
   # The native bundle build is skipped for version-only native diffs, so the
   # release version gate also runs here.
   bun run check:release
