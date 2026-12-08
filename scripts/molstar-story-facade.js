@@ -6,33 +6,83 @@ import { installAutomaticStoryPresentation } from './molstar-story-presentation.
 export const BuretteStory = {
   install: installAutomaticStoryPresentation,
   async automatic(plugin) {
-    // This explicit MVS reference carries a residue selection, not a bespoke
-    // representation. Unmarked stories never gain unsolicited surroundings.
-    const environment = Array.from(plugin.state.data.cells.values()).find(cell =>
-      cell.transform.tags?.includes('mvs-ref:burette-environment') && cell.obj?.data?.elementCount > 0);
-    const parent = environment && plugin.helpers.substructureParent.get(environment.obj.data);
-    // Auto replaces authored components. Bind loci to the surviving structure,
-    // not to the component which syncPreset is about to remove.
-    const loci = parent?.obj?.data
-      ? StructureElement.Loci.remap(StructureElement.Loci.all(environment.obj.data), parent.obj.data)
-      : undefined;
+    // Collect explicit semantic MVS selections across all loaded structures
+    // before Auto replaces authored components. Unmarked stories never gain
+    // unsolicited surroundings.
+    const collectTagged = tag => {
+      const matched = [];
+      for (const cell of plugin.state.data.cells.values()) {
+        if (!cell.transform.tags?.includes(tag) || !(cell.obj?.data?.elementCount > 0)) continue;
+        const parent = plugin.helpers.substructureParent.get(cell.obj.data);
+        if (!parent?.obj?.data) continue;
+        const loci = StructureElement.Loci.remap(StructureElement.Loci.all(cell.obj.data), parent.obj.data);
+        if (!StructureElement.Loci.isEmpty(loci)) matched.push({ parentRef: parent.transform.ref, loci });
+      }
+      return matched;
+    };
+    const environments = collectTagged('mvs-ref:burette-environment');
+    const targets = collectTagged('mvs-ref:burette-focus-target');
+    const surfaces = collectTagged('mvs-ref:burette-surface');
     const provider = plugin.builders.structure.representation.resolveProvider('preset-structure-representation-auto');
     if (!provider) throw new Error('The standard Mol* Auto preset is unavailable.');
     await plugin.managers.structure.component.applyPreset(
       plugin.managers.structure.hierarchy.selection.structures, provider);
-    if (loci && !StructureElement.Loci.isEmpty(loci)) {
-      // The marker already IS the computed residue environment. Focusing it
-      // expands another 5 Å around every residue and highlights unrelated atoms.
-      // Use the standard component/representation builders on that exact set.
+    const options = plugin.managers.structure.component.state.options;
+    // Render exact curated environment residues with Mol*'s click-to-focus
+    // surroundings geometry and native non-covalent interactions.
+    for (const [index, entry] of environments.entries()) {
       const component = await plugin.builders.structure.tryCreateComponentFromExpression(
-        parent.transform.ref,
-        StructureElement.Bundle.toExpression(StructureElement.Bundle.fromLoci(loci)),
-        'burette-story-environment',
+        entry.parentRef,
+        StructureElement.Bundle.toExpression(StructureElement.Bundle.fromLoci(entry.loci)),
+        index === 0 ? 'burette-story-environment' : `burette-story-environment-${index}`,
         { label: 'Residue environment', tags: ['burette-story-environment'] });
       if (component) {
-        const options = plugin.managers.structure.component.state.options;
         await plugin.builders.structure.representation.addRepresentation(component, {
-          type: 'ball-and-stick', typeParams: { ignoreLight: options.ignoreLight },
+          type: 'ball-and-stick',
+          size: 'physical',
+          typeParams: {
+            sizeFactor: 0.16,
+            excludeTypes: ['hydrogen-bond', 'metal-coordination'],
+            ignoreLight: options.ignoreLight,
+          },
+        });
+        await plugin.builders.structure.representation.addRepresentation(component, {
+          type: 'interactions',
+          typeParams: { ignoreLight: options.ignoreLight },
+        });
+      }
+    }
+    for (const [index, entry] of targets.entries()) {
+      const component = await plugin.builders.structure.tryCreateComponentFromExpression(
+        entry.parentRef,
+        StructureElement.Bundle.toExpression(StructureElement.Bundle.fromLoci(entry.loci)),
+        index === 0 ? 'burette-story-focus-target' : `burette-story-focus-target-${index}`,
+        { label: 'Focus target', tags: ['burette-story-focus-target'] });
+      if (component) {
+        await plugin.builders.structure.representation.addRepresentation(component, {
+          type: 'ball-and-stick',
+          size: 'physical',
+          typeParams: {
+            sizeFactor: 0.22,
+            sizeAspectRatio: 0.73,
+            adjustCylinderLength: true,
+            excludeTypes: ['hydrogen-bond', 'metal-coordination'],
+            ignoreLight: options.ignoreLight,
+          },
+        });
+      }
+    }
+    for (const [index, entry] of surfaces.entries()) {
+      const component = await plugin.builders.structure.tryCreateComponentFromExpression(
+        entry.parentRef,
+        StructureElement.Bundle.toExpression(StructureElement.Bundle.fromLoci(entry.loci)),
+        index === 0 ? 'burette-story-surface' : `burette-story-surface-${index}`,
+        { label: 'Context surface', tags: ['burette-story-surface'] });
+      if (component) {
+        await plugin.builders.structure.representation.addRepresentation(component, {
+          type: 'molecular-surface',
+          size: 'physical',
+          typeParams: { alpha: 0.2, ignoreLight: options.ignoreLight },
         });
       }
     }

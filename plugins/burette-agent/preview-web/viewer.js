@@ -4189,8 +4189,9 @@
   }
 
   async function replaceMolecularDocument({ config, bytes, snapshot }) {
-    if (!activeViewer || !['pdb', 'mmcif'].includes(config?.format) || !(bytes instanceof Uint8Array) || bytes.byteLength > 16 * 1024 * 1024) {
-      throw new Error('A ready viewer and bounded PDB/mmCIF document are required.');
+    const replaceableFormats = new Set(['pdb', 'ent', 'pdbqt', 'pqr', 'mmcif', 'cif', 'gro', 'mol2', 'sdf', 'sd', 'mol', 'xyz', 'mvsj', 'mvsx']);
+    if (!activeViewer || !replaceableFormats.has(String(config?.format || '').toLowerCase()) || !(bytes instanceof Uint8Array) || bytes.byteLength > 16 * 1024 * 1024) {
+      throw new Error('A ready viewer and bounded molecular document are required.');
     }
     const plugin = activeViewer.plugin;
     activeConfig = { ...config, theme: (activeConfig || {}).theme || config.theme };
@@ -19226,6 +19227,16 @@ SOFTWARE.
           changed = true;
         }
       }
+    }
+    // MVS distance measurements, tubes, clash spheres and custom shapes live on
+    // shape-representation-3d cells with top-level ignoreLight rather than
+    // structure components; keep them flat-shaded in Illustrative appearance.
+    for (const cell of plugin.state.data.cells.values()) {
+      if (!String(cell.transform.transformer.id || '').endsWith('shape-representation-3d')) continue;
+      const params = cell.transform.params;
+      if (!params || !('ignoreLight' in params) || params.ignoreLight === ignoreLight) continue;
+      update.to(cell).update(old => ({ ...old, ignoreLight }));
+      changed = true;
     }
     if (changed) await update.commit();
   }

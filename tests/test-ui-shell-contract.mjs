@@ -6003,6 +6003,8 @@ assert.match(previewViewer, /root\.__buretStoryDragCleanup = initDockingPoseCont
 assert.match(previewViewer, /installHoverNameMarquee\(current, currentName, currentNameText\)/);
 assert.match(previewViewer, /const name = createMarqueeRowName\(button, storyStepListLabel\(entry\.name, entry\.index\)\)/);
 assert.match(previewViewer, /if \(!textEl \|\| textEl\.textContent === nextText\) return;/);
+assert.match(previewViewer, /endsWith\('shape-representation-3d'\)[\s\S]*?ignoreLight/);
+assert.match(previewViewer, /'mvsj', 'mvsx'/);
 assert.match(previewRuntimeCss, /\.buret-docking-pose-file:hover \.buret-docking-pose-file-name-text[\s\S]*?@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.buret-docking-pose-file:hover \.buret-docking-pose-file-name-text[\s\S]*?transition: none;/);
 // Hover previews text only; scene selection requires an explicit click.
 assert.match(previewViewer, /button\.addEventListener\('pointerenter', event => \{\s*if \(event\.pointerType === 'touch'\) return;\s*scheduleMolstarStoryDetails\(button\);\s*\}\)/);
