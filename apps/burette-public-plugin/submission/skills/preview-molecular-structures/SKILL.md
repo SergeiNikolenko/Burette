@@ -1,6 +1,6 @@
 ---
 name: preview-molecular-structures
-description: Preview supported molecular attachments, interactive 2D molecule grids, or an explicit public PDB ID in Burette's interactive viewer, or use Burette's bounded hosted molecular editor for transient chemical sketches.
+description: Preview supported molecular attachments, interactive 2D molecule grids, or an explicit public PDB ID in Burette's interactive viewer, or use the bounded hosted Burette molecular editor for transient chemical sketches.
 ---
 
 # Preview molecular structures
@@ -16,9 +16,13 @@ Use Burette for bounded molecular inspection, interactive molecule grids, and tr
   table as an interactive 2D molecule grid and filterable property table. Pass
   bounded inline `molecules` (`smiles`, optional `name`, optional scalar `properties`),
   inline `content` with `format` (`csv`, `tsv`, `smiles`, `sdf`, or `dwar`), or one
-  authorized `gridFile` attachment.
+  authorized `gridFile` attachment. When working from a local TSV/CSV/SMI/SDF file in
+  a host without remote attachment URLs, extract the bounded rows (up to 500 molecules
+  or 3 MiB) and pass them inline via `molecules` or `content` after cloud-processing
+  consent for private data.
 - Use `preview_pdb_structure` only when the user explicitly names a
-  four-character PDB ID or clearly asks to open that public PDB entry.
+  four-character PDB ID or clearly asks to open that public PDB entry. A PDB
+  entry the user picked with an `@Burette` mention counts as named.
 - Use `render_molecular_scene` when the user asks to select or focus a typed
   chain, residue range, or component; clear a selection; reset the camera; or
   hide/show polymers, ligands, ions, or water. Pass the same PDB ID or authorized
@@ -28,7 +32,7 @@ Use Burette for bounded molecular inspection, interactive molecule grids, and tr
   unnecessary. Do not split opening, selecting, focusing, and hiding waters
   across multiple cards.
 - Use `open_molecular_editor` when the user asks to draw or edit a small chemical
-  structure in the hosted widget. Seed only bounded inline KET, MOL, RXN, or
+  structure in the hosted Burette molecular editor. Seed only bounded inline KET, MOL, RXN, or
   SMILES content when it is supplied.
 - Use `control_molecular_editor` for a follow-up editor action. First use the current
   `surfaceId` and `structureRevision` from the editor snapshot; send a
@@ -63,7 +67,7 @@ Use Burette for bounded molecular inspection, interactive molecule grids, and tr
   explain the limitation without opening a preview as a substitute. Offer
   inspection separately; a PDB ID in a docking request is not an inspection request.
 - Do not claim that this public plugin edits, overwrites, or deletes molecular
-  source files. Molecular editor edits exist only in the ephemeral hosted widget relay.
+  source files. Editor edits exist only in the ephemeral hosted widget relay.
 - Do not claim local macOS app control, docking, simulation, structure
   prediction, or remote job execution. Those are outside this hosted plugin.
 - Do not treat a molecular preview as medical diagnosis, clinical advice, or
@@ -74,3 +78,23 @@ Use Burette for bounded molecular inspection, interactive molecule grids, and tr
   structure file.
 - Arbitrary residue isolation and persistent representation overpaint are not
   available in the hosted action allowlist.
+
+## Cloud transport and unavailable inputs
+
+- All tools use the hosted HTTPS service. Never install or start a local MCP,
+  run a desktop bridge, or open a localhost URL to fulfill this skill.
+- Before processing a private attachment, explain that its contents are sent
+  to Burette's hosted service. Proceed only when the user authorizes cloud
+  processing of that file. A request for local inspection is not permission
+  to upload it.
+- Use only a host-provided attachment reference with its real `file_id` and
+  `download_url`. Never invent an ID or URL, upload a file to public storage,
+  or substitute a local path, file URL, or private-network URL. If the host
+  cannot provide a downloadable attachment, explain that this input is not
+  supported in the current host and ask for an accessible attachment or PDB ID.
+- On network/service failure, report the failed operation. Do not silently
+  fall back to a local installation.
+- An expired editor surface is not recoverable from its ID. Offer to reopen
+  it from the last user-supplied structure; never claim unsaved edits survived.
+- If the host does not mount MCP Apps resources, report the returned summary
+  and explicitly say the interactive viewer has not been displayed.
