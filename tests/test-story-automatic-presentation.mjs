@@ -71,3 +71,36 @@ test('failed preset resumes drawing and does not poison later steps', async () =
   x.presentation.automatic = async () => {};
   await x.plugin.state.setSnapshot(x.snapshot);
 });
+
+test('animated story frames preserve Illustrative ignoreLight without mutating source', async () => {
+  const x = setup();
+  const animated = {
+    id: 'animated-step',
+    data: { tree: { transforms: [
+      { ref: 'mesh-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'mesh' } },
+      { ref: 'label-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'labels' } },
+      { ref: 'repr', transformer: 'ms-plugin.structure-representation-3d', params: { type: { name: 'cartoon', params: { alpha: 1 } } } },
+      { ref: 'mesh-shape', parent: 'mesh-builder', transformer: 'mvs.shape-representation-3d' },
+      { ref: 'label-shape', parent: 'label-builder', transformer: 'mvs.shape-representation-3d' },
+    ] } },
+    transition: { autoplay: true, frames: [{ durationInMs: 50, data: { tree: { transforms: [
+      { ref: 'mesh-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'mesh' } },
+      { ref: 'repr', transformer: 'ms-plugin.structure-representation-3d', params: { type: { name: 'cartoon', params: { alpha: 1 } } } },
+      { ref: 'mesh-shape', parent: 'mesh-builder', transformer: 'mvs.shape-representation-3d' },
+    ] } } }] },
+  };
+  x.plugin.managers.snapshot.state.entries.push({ snapshot: animated });
+  const before = structuredClone(animated);
+  await x.plugin.state.setSnapshot(animated);
+  const applied = x.calls.find(c => c[0] === 'snapshot')[1];
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'repr').params.type.params.ignoreLight, true);
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'label-shape').params, undefined);
+  assert.equal(applied.transition.frames[0].data.tree.transforms.find(t => t.ref === 'repr').params.type.params.ignoreLight, true);
+  assert.equal(applied.transition.frames[0].data.tree.transforms.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
+  assert.deepEqual(animated, before);
+  x.calls.length = 0;
+  x.settings.appearance = 'default';
+  await x.plugin.state.setSnapshot(animated);
+  assert.equal(x.calls.find(c => c[0] === 'snapshot')[1], animated);
+});
