@@ -22888,6 +22888,43 @@ SOFTWARE.
   // Re-rendering on every step would close the open scene list and drop the
   // panel the user dragged into place, so an unchanged list is updated in place
   // and only a different set of steps rebuilds it.
+  function installHoverNameMarquee(trigger, container, textEl) {
+    const measure = () => {
+      const overflow = Math.max(0, textEl.scrollWidth - container.clientWidth);
+      container.style.setProperty('--buret-marquee-shift', `${overflow}px`);
+      container.style.setProperty('--buret-marquee-duration', `${Math.max(0.45, overflow / 34).toFixed(2)}s`);
+    };
+    container.__buretMeasureMarquee = measure;
+    trigger.addEventListener('pointerenter', measure);
+    trigger.addEventListener('focus', measure);
+  }
+
+  function updateHoverNameMarqueeText(trigger, container, textEl, nextText) {
+    if (!textEl || textEl.textContent === nextText) return;
+    textEl.textContent = nextText;
+    if (!container) return;
+    const active = Boolean(trigger && (trigger.matches?.(':hover') || trigger.ownerDocument?.activeElement === trigger));
+    if (active && typeof container.__buretMeasureMarquee === 'function') container.__buretMeasureMarquee();
+    else container.style.setProperty('--buret-marquee-shift', '0px');
+  }
+
+  function createMarqueeRowName(trigger, label) {
+    const name = document.createElement('span');
+    name.className = 'buret-docking-pose-file-name';
+    const nameText = document.createElement('span');
+    nameText.className = 'buret-docking-pose-file-name-text';
+    nameText.textContent = label;
+    name.append(nameText);
+    installHoverNameMarquee(trigger, name, nameText);
+    return name;
+  }
+
+  function storyStepListLabel(name, index) {
+    const text = String(name || '');
+    const stripped = text.replace(new RegExp(`^\\s*0?${index + 1}[.)]\\s+`), '');
+    return stripped || text;
+  }
+
   function updateMolstarStoryControls(root, entries, isPlaying) {
     const buttons = Array.from(root.querySelectorAll('.buret-docking-pose-file'));
     if (buttons.length !== entries.length) return false;
@@ -22895,7 +22932,8 @@ SOFTWARE.
     const currentEntry = entries.find(entry => entry.current) || entries[0];
     const currentName = root.querySelector('.buret-docking-pose-current-text');
     const currentIndex = root.querySelector('.buret-docking-pose-current-index');
-    if (currentName) currentName.textContent = currentEntry?.name || 'Story';
+    const currentButton = root.querySelector('.buret-docking-pose-current');
+    updateHoverNameMarqueeText(currentButton, currentName?.parentElement, currentName, currentEntry?.name || 'Story');
     if (currentIndex) currentIndex.textContent = `${(currentEntry?.index ?? 0) + 1}/${entries.length}`;
     const play = root.querySelector('[data-buret-story-play]');
     if (play) {
@@ -22908,8 +22946,8 @@ SOFTWARE.
       button.__buretStoryEntry = entry;
       button.classList.toggle('active', entry.current);
       button.setAttribute('aria-selected', entry.current ? 'true' : 'false');
-      const name = button.querySelector('.buret-docking-pose-file-name');
-      if (name) name.textContent = entry.name;
+      const name = button.querySelector('.buret-docking-pose-file-name-text') || button.querySelector('.buret-docking-pose-file-name');
+      updateHoverNameMarqueeText(button, button.querySelector('.buret-docking-pose-file-name'), name, storyStepListLabel(entry.name, entry.index));
     });
     return true;
   }
@@ -22964,6 +23002,7 @@ SOFTWARE.
     currentIndex.className = 'buret-docking-pose-current-index';
     currentIndex.textContent = `${(currentEntry?.index ?? 0) + 1}/${entries.length}`;
     current.append(currentName, currentIndex);
+    installHoverNameMarquee(current, currentName, currentNameText);
     const next = document.createElement('button');
     next.type = 'button';
     next.className = 'buret-docking-pose-next';
@@ -23002,9 +23041,7 @@ SOFTWARE.
       const number = document.createElement('span');
       number.className = 'buret-docking-pose-file-number';
       number.textContent = String(entry.index + 1).padStart(2, '0');
-      const name = document.createElement('span');
-      name.className = 'buret-docking-pose-file-name';
-      name.textContent = entry.name;
+      const name = createMarqueeRowName(button, storyStepListLabel(entry.name, entry.index));
       button.append(number, name);
       button.addEventListener('pointerenter', event => {
         if (event.pointerType === 'touch') return;
@@ -23203,15 +23240,7 @@ SOFTWARE.
       label.append(currentName, currentIndex);
       // How far the name has to travel to show its tail. Measured on enter rather than
       // on render: it depends on the current segment and on the toolbar's width.
-      const measureNameMarquee = () => {
-        const overflow = Math.max(0, currentNameText.scrollWidth - currentName.clientWidth);
-        currentName.style.setProperty('--buret-marquee-shift', `${overflow}px`);
-        // Constant reading speed rather than a constant duration, so a long tail does
-        // not race past. Slow enough to read, at roughly 34px per second.
-        currentName.style.setProperty('--buret-marquee-duration', `${Math.max(0.45, overflow / 34).toFixed(2)}s`);
-      };
-      label.addEventListener('pointerenter', measureNameMarquee);
-      label.addEventListener('focus', measureNameMarquee);
+      installHoverNameMarquee(label, currentName, currentNameText);
     }
     const fileList = hasFileList ? document.createElement('div') : null;
     const fileButtons = [];
@@ -23375,9 +23404,7 @@ SOFTWARE.
         swatch.className = 'buret-docking-pose-swatch';
         swatch.setAttribute('aria-hidden', 'true');
         swatch.style.background = sceneTreeColorHex(dockingPoseSetColor(poseGroups.indexOf(group), 0, 1));
-        const name = document.createElement('span');
-        name.className = 'buret-docking-pose-file-name';
-        name.textContent = group.label;
+        const name = createMarqueeRowName(show, group.label);
         const count = document.createElement('span');
         count.className = 'buret-docking-pose-file-meta';
         show.append(swatch, name, count);
@@ -23391,9 +23418,7 @@ SOFTWARE.
           button.type = 'button';
           button.className = 'atlas-menu-item buret-docking-pose-file buret-docking-pose-group-pose';
           button.setAttribute('role', 'menuitemradio');
-          const poseName = document.createElement('span');
-          poseName.className = 'buret-docking-pose-file-name';
-          poseName.textContent = pose.label;
+          const poseName = createMarqueeRowName(button, pose.label);
           button.append(poseName);
           if (pose.score) {
             const score = document.createElement('span');
@@ -23429,9 +23454,7 @@ SOFTWARE.
         const number = document.createElement('span');
         number.className = 'buret-docking-pose-file-number';
         number.textContent = String(index + 1).padStart(2, '0');
-        const name = document.createElement('span');
-        name.className = 'buret-docking-pose-file-name';
-        name.textContent = entryLabel;
+        const name = createMarqueeRowName(button, entryLabel);
         button.append(number, name);
         if (hasTrajectorySegments) {
           const frameCount = document.createElement('span');

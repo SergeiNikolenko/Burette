@@ -6000,6 +6000,10 @@ assert.match(previewViewer, /root\.className = 'buret-docking-poses buret-dockin
 assert.match(previewViewer, /if \(document\.querySelector\('\.buret-docking-poses:not\(\.buret-molstar-story\)'\)\) return;/);
 assert.match(previewViewer, /previousRoot && updateMolstarStoryControls\(previousRoot, entries, story\.isPlaying\)\) return/);
 assert.match(previewViewer, /root\.__buretStoryDragCleanup = initDockingPoseControlsDrag\(root\)/);
+assert.match(previewViewer, /installHoverNameMarquee\(current, currentName, currentNameText\)/);
+assert.match(previewViewer, /const name = createMarqueeRowName\(button, storyStepListLabel\(entry\.name, entry\.index\)\)/);
+assert.match(previewViewer, /if \(!textEl \|\| textEl\.textContent === nextText\) return;/);
+assert.match(previewRuntimeCss, /\.buret-docking-pose-file:hover \.buret-docking-pose-file-name-text[\s\S]*?@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.buret-docking-pose-file:hover \.buret-docking-pose-file-name-text[\s\S]*?transition: none;/);
 // Hover previews text only; scene selection requires an explicit click.
 assert.match(previewViewer, /button\.addEventListener\('pointerenter', event => \{\s*if \(event\.pointerType === 'touch'\) return;\s*scheduleMolstarStoryDetails\(button\);\s*\}\)/);
 assert.doesNotMatch(previewViewer, /scheduleMolstarStoryPreview|molstarStoryPreviewTimer/);
