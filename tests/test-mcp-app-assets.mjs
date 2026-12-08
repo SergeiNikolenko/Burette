@@ -9,16 +9,21 @@ import { readMcpAppAsset } from '../scripts/mcp-app-assets.mjs';
 test('packaged assets use an exact manifest and bounded chunks, never arbitrary paths', async () => {
   const root = await mkdtemp(join(tmpdir(), 'burette-assets-test-'));
   try {
-    const bytes = Buffer.alloc(200 * 1024, 42);
+  const bytes = Buffer.alloc(200 * 1024, 42);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const manifest = { assets: { 'app.js': { sha256, packedBytes: bytes.length } } };
     await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest));
     await writeFile(join(root, `${sha256}.gz`), bytes);
-    assert.deepEqual(await readMcpAppAsset({ manifest: true }, root), { manifest });
+  assert.deepEqual(await readMcpAppAsset({ manifest: true }, root), { manifest, batchMaxBytes: 512 * 1024, maxChunkBytes: 512 * 1024 });
     const first = await readMcpAppAsset({ path: 'app.js' }, root);
     const second = await readMcpAppAsset({ path: 'app.js', offset: first.nextOffset }, root);
     assert.deepEqual(Buffer.concat([first, second].map(part => Buffer.from(part.dataBase64, 'base64'))), bytes);
-    assert.equal(first.nextOffset, 192 * 1024);
+  assert.equal(first.nextOffset, 192 * 1024);
+  const single = await readMcpAppAsset({ path: 'app.js', chunkBytes: 512 * 1024 }, root);
+  assert.equal(single.nextOffset, null);
+  assert.deepEqual(Buffer.from(single.dataBase64, 'base64'), bytes);
+  const batch = await readMcpAppAsset({ paths: ['app.js'] }, root);
+  assert.deepEqual(Buffer.from(batch.items['app.js'], 'base64'), bytes);
     assert.equal(second.nextOffset, null);
     for (const path of ['../manifest.json', '/etc/passwd', 'constructor', '__proto__']) {
       await assert.rejects(readMcpAppAsset({ path }, root), /Unknown/);

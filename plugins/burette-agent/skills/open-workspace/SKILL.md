@@ -62,8 +62,12 @@ names the placement and size; the bottom dock needs the side pane
 (`set_display_mode` `fullscreen`) when the inline card is too short.
 `burette.get_context` also accepts a native `sessionId` as `viewerSessionId`.
 
-1. Open once per task, then keep the same native workspace. For subsequent
-   files call `control_inline_viewer` with its `sessionId` and
+1. Open once per task, then keep the same native workspace. When iterating on
+   or replacing the currently active structure or MVSX Story, call
+   `control_inline_viewer` with its `sessionId` and
+   `action: { type: "replace_file", path: "/absolute/updated-file.mvsx" }`
+   so the active tab updates in-place without opening a new card or extra tab.
+   For distinct additional files in side-by-side tabs, call
    `action: { type: "open_files", paths: ["/absolute/new-file.pdb"] }`.
    The public control call authorizes and snapshots new files before opening
    internal tabs; duplicates focus the existing file. The whole session remains

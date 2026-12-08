@@ -13,13 +13,9 @@ contract for the Mol* version bundled with Burette.
    `primitive`, `volume_representation`, or `interpolate`.
 3. Follow the returned parent constraints, parameter types, defaults, and
    descriptions exactly.
-4. Validate a multi-state Story with `burette.validate_story`. It rejects
-   single-state scenes (`kind: "single"`), so they have no preflight check.
+4. Validate the complete MVSJ or MVSX with `burette.validate_story`.
 5. Open the result and perform visual QA; schema validity does not prove that a
    selector matches atoms or that a camera communicates the intended evidence.
-   After opening, observe the session and confirm `viewerAgent.ready` with no
-   load error in `viewerAgent.lastMessage`. A failed load leaves a blank pane;
-   fix the file and reopen it in a new session instead of reporting success.
 
 The scene overview reports the installed MolViewSpec version and these node
 families:
@@ -82,11 +78,33 @@ families:
 
 ### Camera, focus, primitives, and volume
 
-- Use `focus` for component-relative framing and `camera` for a reproducible
-  explicit view. Keep the molecular evidence visible after labels and panels
-  are added.
+- Prefer explicit root-level `camera` (`position`, `target`, `up`) computed from
+  3D atom geometry over default `focus` (`direction: [0,0,-1]`) so back-facing
+  interfaces, glycans, and measurements are unobstructed and uncropped.
+- Use Burette component refs in Automatic mode rather than custom per-step
+  representation styles:
+  - `ref: "burette-environment"` renders curated key residues (typically 6–12)
+    in click-focus surroundings geometry plus native Mol* non-covalent
+    `interactions`.
+  - `ref: "burette-focus-target"` adds click-focus target emphasis to 1–4
+    focal/hotspot residues.
+  - `ref: "burette-surface"` adds a translucent (`alpha: 0.2`) molecular context
+    surface to a target chain.
+- Put `label_background_color` on the parent `primitives` node, never on child
+  `distance_measurement` or `label` primitives (Mol* raises `FormatError`).
+- Anchor every `distance_measurement` endpoint on a visibly rendered atom
+  (`burette-environment` sticks, ligand, ion, or glycan). Scale `label_size` to
+  camera distance (~`0.035–0.045 × distance`) and offset labels outside the
+  silhouette toward the camera.
+- For MVS `animation` tracks (`interpolate` on `transform` etc.), pass
+  `frame_time_ms: 50` (20 FPS) to keep frame counts compact (~30–50 frames) and
+  load times fast. Burette preserves flat Illustrative shading across mesh
+  primitives and every animated transition frame.
 - Use primitives for explanation, measurement, and spatial context. Do not draw
   an interaction or distance that was not calculated from the loaded model.
+- When revising an already-open Story in the native Burette viewer, update it
+  in-place via `burette.control_inline_viewer` `{ type: "replace_file", path }`
+  instead of opening duplicate viewer cards.
 - State contour level, units, sign convention, and source for volume
   representations. A visually persuasive isosurface is not by itself a
   quantitative conclusion.

@@ -13,14 +13,49 @@ scene tree per snapshot.
 
 ## Workflow
 
-For Burette docking Stories, keep the viewer on standard Automatic representation
-and preserve its chosen Appearance. Do not author a second docking-specific
-color/opacity style, residue labels, or distance primitives by default. When a
-step has an explicit nonempty residue selection, give its MVS component
-`ref: "burette-environment"`; Burette uses the stock Mol* focus/surroundings
-behavior for it. Keep computed contacts and scores in the description. Steps
-without that selection must not acquire an invented environment. Verify the
-first step and forward/back after loading, not only the toolbar's Auto label.
+Keep the viewer on standard Automatic representation and preserve its chosen
+Appearance (`Illustrative` flat shading applies automatically to polymers,
+ligands, MVS primitives/distance measurements, and animated transition frames).
+
+### Burette Engine Refs, Cameras & Packaging
+
+- **Click-focus residue highlight + native contacts:** Curate only the key
+  interface residues (typically 6–12 residues, never the whole protein) and give
+  that component `ref: "burette-environment"`. Burette renders those exact
+  residues in Mol*'s click-to-focus surroundings geometry and automatically
+  computes and renders native non-covalent `interactions` (H-bonds, salt
+  bridges, hydrophobic contacts, π-stacking). Do not draw artificial contact
+  rods when native engine interactions cover the interface. Steps without a
+  curated selection must not invent one.
+- **Focal accent & context surface:** Optionally tag 1–4 focal/hotspot residues
+  with `ref: "burette-focus-target"` for click-focus target emphasis, and tag a
+  target/receptor chain with `ref: "burette-surface"` for a translucent
+  (`alpha: 0.2`) molecular surface showing steric volume.
+- **Multi-structure overlays & engine animations:** Overlay independent models
+  in one snapshot using multiple `download -> parse -> structure` branches that
+  share a coordinate frame (each branch can carry its own `burette-environment`
+  and `burette-focus-target`). For `animation` + `interpolate` tracks (such as
+  `transform` translations/rotations), set `frame_time_ms: 50` (20 FPS) instead
+  of the 60 FPS default to cut compiled frames ~3× and speed up loading.
+- **Explicit unobstructed cameras:** Prefer root-level `camera` (`position`,
+  `target`, `up`) computed from 3D coordinates over default `focus` (which looks
+  down `-Z` and often hides back-facing interfaces or crops asymmetric
+  complexes). Check that no foreground helices block the key seam, measurement
+  line, or labels.
+- **Anchored measurements & readable 3D labels:** Every `distance_measurement`
+  endpoint must sit on a visible atom (sticks via `burette-environment`,
+  ligands, ions, or glycans — never floating mid-air next to a cartoon ribbon).
+  Put `label_background_color` on the parent `primitives` node (Mol* rejects it
+  on child primitives with `FormatError`). Scale `label_size` to camera distance
+  (~`0.035–0.045 × distance` in Å, e.g. `4.5–5.0` at ~`125 Å` overview vs
+  `1.5–2.0` at ~`40 Å` close-up) and place labels outside the molecular
+  silhouette shifted toward the camera so helices never slice through text.
+- **Compact archives & in-place updates:** Strip hydrogens when not required and
+  package binder-only overlay files instead of duplicating the receptor PDB so
+  `.mvsx` archives stay small and open fast. When iterating on a Story that is
+  already open in the native Burette pane, replace it in-place with
+  `burette.control_inline_viewer` `action: { type: "replace_file", path }`
+  instead of opening a new viewer card every time.
 
 1. Call `burette.list_story_templates`. Reuse the closest installed scaffold
    when its scientific purpose matches; otherwise write a short storyboard
@@ -46,12 +81,16 @@ first step and forward/back after loading, not only the toolbar's Auto label.
 7. Call `burette.validate_story` on the resulting file.
 8. Open it with `burette.open_workspace`, open the returned Browser URL when
    required, and wait for workspace readiness.
+   In the native Codex plugin, open once with `burette.open_viewer` and use
+   `control_inline_viewer` `{ type: "replace_file", path }` for follow-up revisions.
 9. Call `burette.observe_story`. Confirm the title, step count, current key,
    description, and playback state.
 10. Exercise `burette.control_story` with at least `next` and `previous`; use
    `goto`, `play`, and `pause` when the user asked for them.
 11. Run Browser visual QA on the first step and one transitioned step. A valid
    JSON file alone does not prove that structures, labels, or resources render.
+   Confirm no cropped chains, no occluded or microscopic labels, no floating
+   distance endpoints, and clean Illustrative shading across steps and animations.
 
 ## Documentation boundary
 

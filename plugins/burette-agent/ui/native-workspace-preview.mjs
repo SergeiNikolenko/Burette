@@ -10,22 +10,34 @@ function startPreview(installTooltipLayout) {
   window.Worker = bridge.Worker;
   window.BuretteNativeFirstFrame = async viewer => {
     const canvas = viewer.plugin.canvas3d;
+    if (!canvas) return;
     await new Promise((resolve, reject) => {
       let subscription;
       let armed = false;
+      let settled = false;
       const previous = canvas.notifyDidDraw;
+      const onVisible = () => {
+        if (!document.hidden && !settled) canvas.requestDraw();
+      };
       const finish = error => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timeout);
+        document.removeEventListener?.('visibilitychange', onVisible);
         subscription?.unsubscribe();
         canvas.notifyDidDraw = previous;
         error ? reject(error) : resolve();
       };
-      const timeout = setTimeout(() => finish(new Error('The molecular scene did not finish rendering.')), 45000);
+      const timeout = setTimeout(() => {
+        if (document.hidden || (canvas.reprCount?.value ?? 0) > 0) finish();
+        else finish(new Error('The molecular scene did not finish rendering.'));
+      }, 45000);
       canvas.notifyDidDraw = true;
       subscription = canvas.didDraw.subscribe(() => {
         if (armed && !canvas.commitQueueSize.value && !canvas.camera.transition.inTransition) finish();
       });
       armed = true;
+      document.addEventListener?.('visibilitychange', onVisible);
       canvas.requestDraw();
     });
   };

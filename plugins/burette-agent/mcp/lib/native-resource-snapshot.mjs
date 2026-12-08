@@ -1,9 +1,22 @@
+import { execFile } from 'node:child_process';
 import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
+const execFileAsync = promisify(execFile);
 const snapshotPrefix = 'burette-mcp-resources-';
+
+async function cloneDirectory(sourceDir, destinationDir) {
+  if (process.platform === 'darwin') {
+    try {
+      await execFileAsync('/bin/cp', ['-cR', sourceDir, destinationDir]);
+      return;
+    } catch {}
+  }
+  await cp(sourceDir, destinationDir, { recursive: true, dereference: false });
+}
 
 // Cache versions can disappear during a plugin update while this server is
 // still serving mounted widgets. Keep one immutable generation per process.
@@ -17,7 +30,7 @@ export async function snapshotNativeResources(source) {
       readFile(join(source, 'local-viewer.html'), 'utf8'),
     ]);
     const assetRoot = join(root, 'native-workspace');
-    await cp(join(source, 'native-workspace'), assetRoot, { recursive: true, dereference: false });
+    await cloneDirectory(join(source, 'native-workspace'), assetRoot);
     process.once('exit', cleanup);
     return { workspace, compact, assetRoot, dispose() {
       process.off('exit', cleanup);

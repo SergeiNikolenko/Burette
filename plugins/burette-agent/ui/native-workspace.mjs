@@ -1,6 +1,6 @@
 import { applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { createSelectionContext } from '../../../apps/burette-public-plugin/lib/hosted-context';
-import { createWorkspaceAssets } from './native-workspace-assets.mjs';
+import { createWorkspaceAssets, LAZY_WORKER_PREFIX } from './native-workspace-assets.mjs';
 import { prepareWorkspaceFrame } from './native-workspace-frame.mjs';
 import { createWorkspaceTransport } from './native-workspace-transport.mjs';
 import { createWorkspaceAgent } from './native-workspace-agent.mjs';
@@ -162,9 +162,83 @@ export async function startNativeWorkspace(app, initialResult) {
   const workers = new Set();
   const NativeFetch = window.fetch;
   const NativeWorker = window.Worker;
-  class WorkspaceWorker extends NativeWorker {
-    constructor(...args) { super(...args); workers.add(this); }
-    terminate() { workers.delete(this); super.terminate(); }
+  class LazyWorkspaceWorker {
+    constructor(resourcePath, options) {
+      this._queue = [];
+      this._listeners = [];
+      this._terminated = false;
+      this._real = null;
+      this._onmessage = null;
+      this._onerror = null;
+      this._onmessageerror = null;
+      workers.add(this);
+      void assets.asset(resourcePath).then(blobUrl => {
+        if (this._terminated || lifetime.closed) return;
+        const real = new NativeWorker(blobUrl, options);
+        this._real = real;
+        if (this._onmessage) real.onmessage = this._onmessage;
+        if (this._onerror) real.onerror = this._onerror;
+        if (this._onmessageerror) real.onmessageerror = this._onmessageerror;
+        for (const [type, fn, opts] of this._listeners) real.addEventListener(type, fn, opts);
+        this._listeners.length = 0;
+        for (const [msg, transfer] of this._queue) {
+          if (transfer !== undefined) real.postMessage(msg, transfer);
+          else real.postMessage(msg);
+        }
+        this._queue.length = 0;
+      }, error => {
+        if (this._terminated) return;
+        const event = typeof ErrorEvent === 'function' ? new ErrorEvent('error', { message: error?.message || String(error), error }) : { type: 'error', message: error?.message || String(error), error };
+        this._onerror?.(event);
+        for (const [type, fn] of this._listeners) if (type === 'error') {
+          if (typeof fn === 'function') fn.call(this, event);
+          else fn?.handleEvent?.(event);
+        }
+      });
+    }
+    get onmessage() { return this._real ? this._real.onmessage : this._onmessage; }
+    set onmessage(fn) { this._onmessage = fn; if (this._real) this._real.onmessage = fn; }
+    get onerror() { return this._real ? this._real.onerror : this._onerror; }
+    set onerror(fn) { this._onerror = fn; if (this._real) this._real.onerror = fn; }
+    get onmessageerror() { return this._real ? this._real.onmessageerror : this._onmessageerror; }
+    set onmessageerror(fn) { this._onmessageerror = fn; if (this._real) this._real.onmessageerror = fn; }
+    postMessage(message, transfer) {
+      if (this._terminated) return;
+      if (this._real) {
+        if (transfer !== undefined) this._real.postMessage(message, transfer);
+        else this._real.postMessage(message);
+      } else this._queue.push([message, transfer]);
+    }
+    addEventListener(type, listener, options) {
+      if (this._real) this._real.addEventListener(type, listener, options);
+      else this._listeners.push([type, listener, options]);
+    }
+    removeEventListener(type, listener, options) {
+      if (this._real) this._real.removeEventListener(type, listener, options);
+      else this._listeners = this._listeners.filter(([t, fn]) => t !== type || fn !== listener);
+    }
+    dispatchEvent(event) { return this._real ? this._real.dispatchEvent(event) : false; }
+    terminate() {
+      this._terminated = true;
+      this._queue.length = 0;
+      this._listeners.length = 0;
+      workers.delete(this);
+      this._real?.terminate();
+      this._real = null;
+    }
+  }
+  class WorkspaceWorker {
+    constructor(scriptURL, options) {
+      const href = scriptURL instanceof URL ? scriptURL.href : String(scriptURL);
+      if (href.startsWith(LAZY_WORKER_PREFIX) && assets) {
+        return new LazyWorkspaceWorker(href.slice(LAZY_WORKER_PREFIX.length), options);
+      }
+      const real = new NativeWorker(scriptURL, options);
+      workers.add(real);
+      const origTerminate = real.terminate.bind(real);
+      real.terminate = () => { workers.delete(real); origTerminate(); };
+      return real;
+    }
   }
   let retrying = false;
   function cleanupAttempt() {
@@ -180,7 +254,7 @@ export async function startNativeWorkspace(app, initialResult) {
     transport?.dispose();
     assets?.dispose();
     gridSelections.clear();
-    for (const link of document.head?.querySelectorAll?.('link[data-burette-workspace-style]') ?? []) link.remove();
+      for (const node of document.head?.querySelectorAll?.('[data-burette-workspace-style]') ?? []) node.remove();
     if (window.fetch !== NativeFetch) window.fetch = NativeFetch;
     if (window.Worker !== NativeWorker) window.Worker = NativeWorker;
   }
@@ -297,14 +371,19 @@ export async function startNativeWorkspace(app, initialResult) {
       // Host entrypoints (sidebar app, thread tab, file viewer) already own
       // their placement and should not be collapsed back to inline.
       const requestedMode = result.structuredContent?.requestedDisplayMode;
-      if (!entrypoint && (requestedMode === 'fullscreen' || requestedMode === 'inline') && placement.mode !== requestedMode && placement.getSnapshot()?.available !== false) {
-        await placement.set(requestedMode);
-      }
+      const placementPromise = (!entrypoint && (requestedMode === 'fullscreen' || requestedMode === 'inline') && placement.mode !== requestedMode && placement.getSnapshot()?.available !== false)
+        ? placement.set(requestedMode)
+        : Promise.resolve();
+      const [manifestReply, loadedCheckpoint] = await Promise.all([
+        exchange({ asset: { manifest: true } }),
+        createWorkspaceCheckpoint({ exchange, sessionId: session.sessionId }),
+        placementPromise,
+      ]);
       if (lifetime.closed) return;
-      const { manifest } = await exchange({ asset: { manifest: true } });
+      const { manifest, batchMaxBytes = 0, maxChunkBytes = 192 * 1024 } = manifestReply;
       showWorkspaceOpening(status);
-      assets = createWorkspaceAssets({ manifest, exchange, isClosed: () => lifetime.closed });
-      checkpoint = await createWorkspaceCheckpoint({ exchange, sessionId: session.sessionId });
+      assets = createWorkspaceAssets({ manifest, batchMaxBytes, maxChunkBytes, exchange, isClosed: () => lifetime.closed });
+      checkpoint = loadedCheckpoint;
       const descriptor = { ...result.structuredContent, ...(checkpoint.restored ? { view: 'auto' } : {}), documents: mounted.documents || result.structuredContent.documents };
       emptyWorkspace = descriptor.documents.length === 0 && descriptor.view !== 'ketcher';
       const agent = createWorkspaceAgent({ displayMode: () => placement.mode });
@@ -313,6 +392,7 @@ export async function startNativeWorkspace(app, initialResult) {
         setDisplayMode: placement.set,
         decorateState: state => checkpoint.update(agent.decorate(state)),
         agent,
+        sourceChunkBytes: maxChunkBytes,
         // Added files follow the requested view, defaulting to the opener's.
         prepareOpen(paths, view = result.structuredContent?.view === 'xyzrender' ? 'xyzrender' : 'auto') {
           const workspace = window.BuretteMcpWorkspace;
@@ -338,7 +418,17 @@ export async function startNativeWorkspace(app, initialResult) {
       const resolvedTheme = resolveHostTheme(app.getHostContext()?.theme);
       document.documentElement.dataset.theme = resolvedTheme;
       document.documentElement.style.colorScheme = resolvedTheme;
-      for (const path of manifest.styles) {
+      // Prefetch 3D viewer runtime and the primary document in parallel with shell boot.
+      if (!emptyWorkspace && !['ketcher', 'xyzrender'].includes(descriptor.view)) {
+        const viewerRuntime = manifest.assets
+          ? ['runtime/viewer.html', 'runtime/molstar.css', 'runtime/viewer-runtime.css', 'runtime/viewer-shell.js', 'runtime/burette-agent.js', 'runtime/trajectory-smoothing.js', 'runtime/molstar-preset-preview-controller.js', 'runtime/superposition-panel.js', 'runtime/native-viewer-menus.js', 'runtime/viewer.js', 'runtime/molstar.js'].filter(p => Object.hasOwn(manifest.assets, p))
+          : [];
+        assets.prefetchBatch?.([...manifest.styles, ...viewerRuntime]);
+        if (descriptor.documents[0] && typeof transport.source === 'function') void transport.source(descriptor.documents[0]).catch(() => {});
+      } else {
+        assets.prefetchBatch?.(manifest.styles);
+      }
+      const stylesPromise = Promise.all(manifest.styles.map(async path => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.dataset.buretteWorkspaceStyle = path;
@@ -348,11 +438,13 @@ export async function startNativeWorkspace(app, initialResult) {
           link.onerror = () => reject(new Error(`Could not load workspace styles: ${path}`));
           document.head.appendChild(link);
         });
-      }
+      }));
+      const entryPromise = assets.importModule(manifest.entry);
+      await Promise.all([stylesPromise, entryPromise]);
       if (lifetime.closed) return;
-      await assets.importModule(manifest.entry);
       runtimeLoaded = true;
       if (!lifetime.closed) reveal();
+      void assets.hydrateDeferredStyles?.().catch(() => {});
     } catch (error) {
       if (lifetime.closed) return;
       fail(`Burette could not load: ${error.message}`);

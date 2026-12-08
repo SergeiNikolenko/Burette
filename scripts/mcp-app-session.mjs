@@ -7,7 +7,7 @@ import { localFileAction } from './local-file-actions.mjs';
 import { mcpFileActionPath } from './mcp-app-file-actions.mjs';
 import { renderNativeWorkspaceXyz } from './native-workspace-xyzrender.mjs';
 import { readMcpAppAsset } from './mcp-app-assets.mjs';
-import { snapshotMcpDocuments, appendMcpDocuments } from './mcp-app-documents.mjs';
+import { snapshotMcpDocuments, appendMcpDocuments, replaceMcpDocument } from './mcp-app-documents.mjs';
 import { captureToolResult } from './mcp-app-capture.mjs';
 import { mcpAppCheckpoint } from './mcp-app-checkpoint.mjs';
 import { completeMcpAction, enqueueMcpAction, pendingMcpActions, readMcpAction, withMcpAdmission } from './mcp-app-action-log.mjs';
@@ -19,8 +19,8 @@ const root = join(tmpdir(), 'burette-mcp-app');
 const maxStateBytes = 64 * 1024;
 const apiVersion = 'burette-mcp-app/v1';
 const actions = new Set(['focus_ligand', 'select_residues', 'focus_selection', 'reset_camera', 'clear_selection', 'set_display_mode', 'set_molstar_style', 'hide_components', 'show_components', 'color_by_chain', 'set_scene_motion', 'set_scene_wiggle', 'rotate_camera', 'observe_scene', 'capture_scene', 'activate_tab', 'close_tab', 'close_other_tabs', 'close_all_tabs', 'move_tab']);
-const workspaceActions = new Set(['query_atoms', 'query_groups', 'named_selection', 'select_atoms', 'measure_geometry', 'list_scene_layers', 'patch_scene_layers', 'open_ketcher', 'control_ketcher', 'open_files', 'open_docking_view', 'story_observe', 'story_control', 'manage_tabs', 'set_workspace_panel', 'set_xyzrender_view']);
-const workspaceShellActions = new Set(['activate_tab', 'close_tab', 'close_other_tabs', 'close_all_tabs', 'move_tab', 'set_display_mode', 'open_ketcher', 'open_files', 'open_docking_view', 'manage_tabs', 'set_workspace_panel']);
+const workspaceActions = new Set(['query_atoms', 'query_groups', 'named_selection', 'select_atoms', 'measure_geometry', 'list_scene_layers', 'patch_scene_layers', 'open_ketcher', 'control_ketcher', 'open_files', 'replace_file', 'open_docking_view', 'story_observe', 'story_control', 'manage_tabs', 'set_workspace_panel', 'set_xyzrender_view']);
+const workspaceShellActions = new Set(['activate_tab', 'close_tab', 'close_other_tabs', 'close_all_tabs', 'move_tab', 'set_display_mode', 'open_ketcher', 'open_files', 'replace_file', 'open_docking_view', 'manage_tabs', 'set_workspace_panel']);
 
 async function writeJson(path, value) {
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -222,6 +222,14 @@ export async function runMcpAppOperation(input, { assetRoot } = {}) {
         session = appended.session;
         input = { ...input, action: { ...input.action, paths: appended.paths } };
       }
+      if (session.workspace && input.action.type === 'replace_file') {
+        if (typeof input.action.path !== 'string' || !input.action.path.trim()) throw new Error('replace_file requires an absolute path.');
+        const previousPath = state.activeDocument?.path || null;
+        const shellDocumentId = state.activeDocument?.id || null;
+        const replaced = await replaceMcpDocument(sessionDir, input.action.path.trim(), shellDocumentId, previousPath);
+        session = replaced.session;
+        input = { ...input, action: { ...input.action, path: replaced.document.path, documentId: replaced.document.id, previousPath, shellDocumentId } };
+      }
       return { actionId: randomUUID(), action: input.action, documentId: state.activeDocument?.id, status: 'queued', queuedAt: process.hrtime.bigint().toString() };
     });
     const deadline = Date.now() + waitMs;
@@ -277,7 +285,8 @@ export async function runMcpAppOperation(input, { assetRoot } = {}) {
     const descriptor = sourceDocument || session;
     const offset = input.offset ?? 0;
     if (!Number.isInteger(offset) || offset < 0 || offset >= descriptor.byteCount) throw new Error('Invalid source offset.');
-    const end = Math.min(offset + 192 * 1024, descriptor.byteCount);
+    const chunkSize = Number.isInteger(input.chunkBytes) ? Math.max(64 * 1024, Math.min(512 * 1024, input.chunkBytes)) : 192 * 1024;
+    const end = Math.min(offset + chunkSize, descriptor.byteCount);
     const bytes = Buffer.alloc(end - offset);
     const source = await open(join(sessionDir, sourceDocument && sourceDocument.id !== session.documents[0].id ? `source-${sourceDocument.id}` : 'source'), 'r');
     try {

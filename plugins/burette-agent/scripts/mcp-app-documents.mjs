@@ -79,3 +79,53 @@ export async function appendMcpDocuments(sessionDir, files, { allowClosedPanel =
     await unlink(lockPath);
   }
 }
+
+// Replace an existing document snapshot in place so iterative edits refresh
+// the active Burette pane without spawning a new session or duplicate tab.
+export async function replaceMcpDocument(sessionDir, filePath, documentId, activePath) {
+  const lockPath = join(sessionDir, 'documents.lock');
+  const deadline = Date.now() + 5000;
+  let lock;
+  while (!lock) {
+    try { lock = await open(lockPath, 'wx', 0o600); }
+    catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      if (Date.now() >= deadline) throw new Error('Another document update is already in progress.');
+      await delay(25);
+    }
+  }
+  try {
+    if (await stat(join(sessionDir, 'closed.json')).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; })) {
+      throw new Error('Viewer is closed.');
+    }
+    const session = JSON.parse(await readFile(join(sessionDir, 'session.json'), 'utf8'));
+    if (!session.workspace) throw new Error('In-place file replacement requires the full native workspace.');
+    const targetIndex = session.documents.findIndex(item => (documentId && item.id === documentId) || (activePath && item.path === activePath));
+    const idx = targetIndex >= 0 ? targetIndex : 0;
+    const target = session.documents[idx];
+    if (!target) throw new Error('No open document to replace.');
+    const others = session.documents.filter((_, i) => i !== idx);
+    const { snapshots } = await snapshotMcpDocuments([filePath], true, others);
+    const fresh = snapshots[0];
+    if (!fresh) throw new Error('Target file is already open in another tab.');
+    const updatedDoc = { ...fresh.document, id: target.id };
+    const sourceName = idx === 0 ? 'source' : `source-${target.id}`;
+    const tmpSource = join(sessionDir, `${sourceName}-${randomUUID()}.tmp`);
+    await writeFile(tmpSource, fresh.bytes, { mode: 0o600 });
+    await rename(tmpSource, join(sessionDir, sourceName));
+    session.documents[idx] = updatedDoc;
+    if (idx === 0) {
+      session.label = updatedDoc.label;
+      session.format = updatedDoc.format;
+      session.byteCount = updatedDoc.byteCount;
+      session.sha256 = updatedDoc.sha256;
+    }
+    const temporary = join(sessionDir, `session-${randomUUID()}.tmp`);
+    await writeFile(temporary, JSON.stringify(session), { mode: 0o600 });
+    await rename(temporary, join(sessionDir, 'session.json'));
+    return { session, document: updatedDoc };
+  } finally {
+    await lock.close();
+    await unlink(lockPath);
+  }
+}

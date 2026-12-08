@@ -4,10 +4,18 @@ const json = (value, status = 200) => Response.json(value, { status });
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+function decodeBase64(base64) {
+  if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 // Longest wait for the observation to show a finished tab or file action.
 const settleTimeouts = { open_files: 10000, focus: 6000, open_file: 6000 };
 
-export function createWorkspaceTransport({ descriptor, assets, exchange, isClosed, observe, setDisplayMode, decorateState = value => value, agent = null, prepareOpen = () => {} }) {
+export function createWorkspaceTransport({ descriptor, assets, exchange, isClosed, observe, setDisplayMode, decorateState = value => value, agent = null, prepareOpen = () => {}, sourceChunkBytes = 192 * 1024 }) {
   const originals = window.fetch.bind(window);
   const downloads = createWorkspaceDownloads();
   const startupIds = new Set();
@@ -38,19 +46,25 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
   }
   async function readSource(item) {
     const bytes = new Uint8Array(item.byteCount);
-    let offset = 0;
-    do {
-      if (isClosed()) throw new Error('Workspace is closed.');
-      const part = await exchange({ source: true, documentId: item.id, offset });
-      if (isClosed() || part.closed) throw new Error('Workspace is closed.');
-      const chunk = Uint8Array.from(atob(part.dataBase64), c => c.charCodeAt(0));
-      if (chunk.length > 192 * 1024 || !chunk.length || offset + chunk.length > bytes.length) throw new Error('Invalid document chunk size.');
-      bytes.set(chunk, offset);
-      const end = offset + chunk.length;
-      if (part.nextOffset != null && part.nextOffset !== end) throw new Error('Invalid document continuation.');
-      if (part.nextOffset == null && end !== item.byteCount) throw new Error('Incomplete document source.');
-      offset = part.nextOffset;
-    } while (offset != null);
+    const chunkSize = sourceChunkBytes;
+    const totalChunks = Math.ceil(item.byteCount / chunkSize);
+    let nextIdx = 0;
+    const concurrency = Math.min(totalChunks, 8);
+    await Promise.all(Array.from({ length: concurrency }, async () => {
+      while (nextIdx < totalChunks) {
+        const idx = nextIdx++;
+        const offset = idx * chunkSize;
+        if (isClosed()) throw new Error('Workspace is closed.');
+        const req = chunkSize !== 192 * 1024 ? { source: true, documentId: item.id, offset, chunkBytes: chunkSize } : { source: true, documentId: item.id, offset };
+        const part = await exchange(req);
+        if (isClosed() || part.closed) throw new Error('Workspace is closed.');
+        const chunk = decodeBase64(part.dataBase64);
+        const expectedEnd = Math.min(offset + chunkSize, item.byteCount);
+        if (chunk.length !== expectedEnd - offset) throw new Error('Invalid document chunk size.');
+        bytes.set(chunk, offset);
+        if ((part.nextOffset ?? null) !== (expectedEnd < item.byteCount ? expectedEnd : null)) throw new Error('Invalid document continuation.');
+      }
+    }));
     const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(value => value.toString(16).padStart(2, '0')).join('');
     if (digest !== item.sha256) throw new Error('Document source integrity check failed.');
     return bytes;
@@ -157,6 +171,39 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
         const action = paths.length ? { ...item.action, paths } : { type: 'manage_tabs', operation: 'focus', tabId: existing.id };
         handed.set(item.actionId, action);
         queued.push({ id: item.actionId, status: 'queued', action });
+      } else if (item.action.type === 'replace_file') {
+        runLocally(item.actionId, 'replace_file', async () => {
+          const doc = descriptor.documents.find(d => d.id === item.action.documentId) || descriptor.documents[0];
+          if (!doc) throw new Error('Updated document was not found in workspace descriptor.');
+          sources.delete(doc.id);
+          const bytes = await source(doc);
+          const frames = [...document.querySelectorAll('iframe')];
+          const wins = frames.map(f => { try { return f.contentWindow; } catch { return null; } }).filter(w => w?.BuretteViewerActions);
+          const matchId = item.action.shellDocumentId || doc.id;
+          const matchPath = item.action.previousPath || doc.path;
+          const frameWin = wins.find(w => w.BuretteConfig?.documentId === matchId)
+            || wins.find(w => w.BuretteConfig?.path === matchPath || w.BuretteConfig?.sourcePath === matchPath)
+            || wins[0];
+          if (!frameWin) throw new Error('No active viewer frame available for in-place replacement.');
+          const prevCfg = frameWin.BuretteConfig || {};
+          const nextCfg = {
+            ...prevCfg,
+            documentId: prevCfg.documentId || doc.id,
+            label: doc.label,
+            path: doc.path,
+            sourcePath: doc.path,
+            sourceExtension: doc.format,
+            molstarFormat: undefined,
+            format: doc.format,
+            byteCount: doc.byteCount,
+            binary: doc.format === 'mvsx',
+            docking: null,
+            stagedEntries: [],
+          };
+          const result = await frameWin.BuretteViewerActions.run({ type: 'replace_document', config: nextCfg, bytes });
+          if (!result?.ok) throw new Error(result?.error?.message || 'In-place document replacement failed.');
+          return { status: 'completed', result: { ok: true, command: 'replace_file', documentId: doc.id, label: doc.label, path: doc.path, sha256: doc.sha256 } };
+        });
       } else if (!tabOperations[item.action.type] && !['manage_tabs', 'open_ketcher', 'open_files', 'open_docking_view', 'set_workspace_panel'].includes(item.action.type)
         && item.documentId !== state().activeDocument?.id) {
         await exchange({ completed: { actionId: item.actionId, error: 'The active document changed before execution.', result: { ok: false, error: { code: 'STALE_TARGET', message: 'Observe the active document again.' } } } });
@@ -226,7 +273,7 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
     }
     return json({ error: `This operation is not available in the native workspace: ${path}` }, 404);
   }
-  return { fetch: (input, init) => request(input, init).catch(error => json({ error: error.message }, 400)), state,
+  return { fetch: (input, init) => request(input, init).catch(error => json({ error: error.message }, 400)), state, source,
     dispose() { downloads.dispose(); latest = {}; initialAction = null; pendingStartup = null; startupIds.clear(); sources.clear(); handled.clear(); handed.clear(); },
   };
 }
