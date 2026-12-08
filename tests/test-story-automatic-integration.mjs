@@ -56,6 +56,7 @@ try {
     assert.ok(!cells.some(c => c.params?.values?.type?.name === 'label'));
     const reprs = cells.filter(c => c.transform.transformer.id === 'ms-plugin.structure-representation-3d');
     assert.ok(reprs.length > 0);
+    assert.ok(reprs.some(c => c.params?.values?.type?.name === 'interactions' && c.params?.values?.type?.params?.ignoreLight === true));
     assert.ok(reprs.filter(c => c.params.values.type.name !== 'label')
       .every(c => c.params.values.type.params.ignoreLight === true));
     assert.ok(cells.every(c => c.status !== 'error'));

@@ -12,9 +12,13 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
     const settings = presentation.settings();
     // Animated MVS tracks own additional frame trees. This adapter handles
     // ordinary Story steps; never silently flatten a scientific animation.
-    if (settings.preset !== 'automatic' || !belongsToStory(snapshot) || !snapshot.data
-      || snapshot.startAnimation || snapshot.transition?.frames?.length) {
+    if (settings.preset !== 'automatic' || !belongsToStory(snapshot) || !snapshot.data) {
       return original.call(state, snapshot);
+    }
+    if (snapshot.startAnimation || snapshot.transition?.frames?.length) {
+      const result = await original.call(state, snapshot);
+      await presentation.appearance(settings.appearance);
+      return result;
     }
     const canvas = plugin.canvas3d;
     canvas?.pause(true);
