@@ -72,6 +72,16 @@ using Burette's real WebGL2 `Illustrative` renderer and MolViewSpec Stories
      `diffusion`, `trajectory --smooth`, `orbit`) at native **16:9**
      (`1600x900` or `1920x1080`) with tight, balanced margins (`--padding 44`)
      when framing into 16:9 — never pillarbox a 16:10 canvas inside 16:9.
+7. **Interactive MolViewSpec Stories in Burette:**
+   - Use `ref: "burette-environment"` (6–12 curated interface residues) for
+     click-focus geometry + native Mol* `interactions`, optional
+     `ref: "burette-focus-target"` (1–4 focal residues), and optional
+     `ref: "burette-surface"` (translucent `alpha: 0.2` context surface).
+   - Compute explicit unobstructed `camera` (`position`, `target`, `up`) from 3D
+     atom coordinates, anchor every distance line to visible atoms, place
+     `label_background_color` on the parent `primitives` node, set
+     `frame_time_ms: 50` on MVS animations, strip hydrogens/duplicate receptors
+     for fast loading, and update open Stories in-place with `replace_file`.
 
 ## Workflow
 

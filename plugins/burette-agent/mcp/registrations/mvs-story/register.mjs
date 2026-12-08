@@ -66,7 +66,7 @@ export function registerMvsStory(server) {
 
   registerAppTool(server, "burette.create_story", {
     title: "Create MolViewSpec Story",
-    description: "Validate and write a multi-step MolViewSpec Story as MVSJ or a self-contained MVSX archive without overwriting an existing file by default.",
+    description: "Validate and write a multi-step MolViewSpec Story as MVSJ or a self-contained MVSX archive without overwriting an existing file by default. In Automatic mode, tag 6-12 curated interface residues with ref burette-environment (click-focus sticks + native interactions), optional focal residues with burette-focus-target, and a context chain with burette-surface; prefer explicit unobstructed camera, anchored distances, label_background_color on parent primitives, and frame_time_ms: 50 for animations.",
     inputSchema: {
       story: z.unknown(),
       outputPath: z.string().trim(),

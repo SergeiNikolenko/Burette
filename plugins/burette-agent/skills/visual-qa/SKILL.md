@@ -73,6 +73,14 @@ not only the shell chrome or Info/Inspector counts. A black, empty, or otherwise
 non-rendered central canvas fails QA even if the file name and molecular counts
 are correct elsewhere in the app.
 
+For MVS Stories and annotated scenes, also check the rendered frames for:
+- uncropped molecules and balanced viewport framing;
+- legible, distance-scaled 3D labels that are not sliced or occluded by helices;
+- distance measurement endpoints anchored to visible atoms (never floating in
+  empty space);
+- flat Illustrative shading on shapes, distance lines, and animated frames;
+- zero console errors and no error toast overlaid on the rendered canvas.
+
 If the central canvas is blank after typed readiness passes, run exactly one
 `reset_camera` action, observe again, and capture the view again. If it is
 still blank, report the visualization as failed with the typed state and visual

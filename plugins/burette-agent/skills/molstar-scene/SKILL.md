@@ -30,7 +30,14 @@ Use this workflow for scene operations:
 For multi-step narratives, tours, presentations, or explanations, route to
 [mvs-story](../mvs-story/SKILL.md). `load_mvs` loads a complete payload, while
 the Story workflow also creates, validates, packages, observes, and navigates
-the snapshots.
+the snapshots (including click-focus `burette-environment` + native
+`interactions`, `burette-focus-target`, `burette-surface`, multi-structure
+overlays, and Illustrative MVS animations).
+
+When updating or replacing a structure or Story already open in the native
+Burette pane, send `{ type: "replace_file", path: "/absolute/file.mvsx" }`
+through `burette.control_inline_viewer` on the existing `sessionId` instead of
+opening a new viewer card.
 
 ## Contract
 

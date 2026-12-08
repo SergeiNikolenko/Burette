@@ -99,6 +99,12 @@ Use `manage_burette_tabs` for tab strip work inside Burette:
 Do not open additional Codex Browser tabs when the user asks for additional
 Burette tabs.
 
+In the native Codex plugin (`burette.open_viewer`), keep one workspace per task:
+use `control_inline_viewer` with `{ type: "replace_file", path }` to update or
+reload the active open scene/Story in-place without opening a new card or extra
+tab, and `{ type: "open_files", paths }` only when adding distinct side-by-side
+tabs.
+
 Use `manage_burette_structure_component` instead of manually driving the
 right-click menus when the user asks to select, focus, hide/remove from view,
 restore, or open a structure part separately:
