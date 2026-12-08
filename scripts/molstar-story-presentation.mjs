@@ -1,5 +1,62 @@
 // Adapt only snapshots owned by the current MVS Story. The source snapshots
 // remain intact, so choosing another preset never destroys the authored data.
+function applyIllustrativeTree(tree) {
+  const transforms = tree?.transforms;
+  if (!Array.isArray(transforms)) return tree;
+  const meshParents = new Set();
+  for (const transform of transforms) {
+    if (transform?.transformer === 'mvs.mvs-build-primitive-shape' && transform.params?.kind === 'mesh') {
+      meshParents.add(transform.ref);
+    }
+  }
+  let changed = false;
+  const nextTransforms = transforms.map(transform => {
+    if (transform?.transformer === 'ms-plugin.structure-representation-3d'
+      && transform.params?.type && transform.params.type.name !== 'label') {
+      if (transform.params.type.params?.ignoreLight === true) return transform;
+      changed = true;
+      return {
+        ...transform,
+        params: {
+          ...transform.params,
+          type: { ...transform.params.type, params: { ...(transform.params.type.params || {}), ignoreLight: true } },
+        },
+      };
+    }
+    if (String(transform?.transformer || '').endsWith('shape-representation-3d') && meshParents.has(transform.parent)) {
+      if (transform.params?.ignoreLight === true) return transform;
+      changed = true;
+      return { ...transform, params: { ...(transform.params || {}), ignoreLight: true } };
+    }
+    return transform;
+  });
+  return changed ? { ...tree, transforms: nextTransforms } : tree;
+}
+
+function withIllustrativeTransition(snapshot) {
+  const frames = snapshot.transition?.frames;
+  let changed = false;
+  const nextTree = snapshot.data?.tree ? applyIllustrativeTree(snapshot.data.tree) : snapshot.data?.tree;
+  const nextData = nextTree !== snapshot.data?.tree ? (changed = true, { ...snapshot.data, tree: nextTree }) : snapshot.data;
+  let nextTransition = snapshot.transition;
+  if (Array.isArray(frames) && frames.length) {
+    let framesChanged = false;
+    const nextFrames = frames.map(frame => {
+      const tree = frame?.data?.tree;
+      if (!tree) return frame;
+      const updatedTree = applyIllustrativeTree(tree);
+      if (updatedTree === tree) return frame;
+      framesChanged = true;
+      return { ...frame, data: { ...frame.data, tree: updatedTree } };
+    });
+    if (framesChanged) {
+      changed = true;
+      nextTransition = { ...snapshot.transition, frames: nextFrames };
+    }
+  }
+  return changed ? { ...snapshot, data: nextData, transition: nextTransition } : snapshot;
+}
+
 export function installAutomaticStoryPresentation(plugin, presentation) {
   const state = plugin.state;
   const original = state.setSnapshot;
@@ -16,7 +73,10 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
       return original.call(state, snapshot);
     }
     if (snapshot.startAnimation || snapshot.transition?.frames?.length) {
-      const result = await original.call(state, snapshot);
+      const prepared = settings.appearance === 'illustrative'
+        ? withIllustrativeTransition(snapshot)
+        : snapshot;
+      const result = await original.call(state, prepared);
       await presentation.appearance(settings.appearance);
       return result;
     }
