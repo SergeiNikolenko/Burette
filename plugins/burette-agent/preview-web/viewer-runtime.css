@@ -2982,6 +2982,36 @@ body.burette-mobile-host .buret-docking-poses button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.buret-docking-poses .buret-docking-pose-file-name-text {
+  min-width: 0;
+}
+.buret-docking-pose-file-name-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: bottom;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: transform 200ms ease-out;
+}
+.buret-docking-pose-file:hover .buret-docking-pose-file-name-text,
+.buret-docking-pose-file:focus-visible .buret-docking-pose-file-name-text,
+.buret-docking-pose-group-show:hover .buret-docking-pose-file-name-text,
+.buret-docking-pose-group-show:focus-visible .buret-docking-pose-file-name-text {
+  max-width: none;
+  text-overflow: clip;
+  transform: translateX(calc(var(--buret-marquee-shift, 0px) * -1));
+  transition: transform var(--buret-marquee-duration, 1.6s) cubic-bezier(0.4, 0, 0.2, 1) 120ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .buret-docking-pose-file-name-text,
+  .buret-docking-pose-file:hover .buret-docking-pose-file-name-text,
+  .buret-docking-pose-file:focus-visible .buret-docking-pose-file-name-text,
+  .buret-docking-pose-group-show:hover .buret-docking-pose-file-name-text,
+  .buret-docking-pose-group-show:focus-visible .buret-docking-pose-file-name-text {
+    transition: none;
+  }
+}
 .buret-docking-pose-group + .buret-docking-pose-group {
   margin-top: 2px;
 }
