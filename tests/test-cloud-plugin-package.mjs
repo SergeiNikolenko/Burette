@@ -15,12 +15,12 @@ test('built cloud ZIP resolves every declared component and contains no local ru
   assert.deepEqual(JSON.parse(read(manifest.mcpServers.replace(/^\.\//, ''))), {
     mcpServers: { burette_cloud: { url: 'https://burette-plugin.vercel.app/mcp?client=burette-cloud' } },
   });
-  for (const field of ['composerIcon', 'logo']) {
+  for (const field of ['composerIcon', 'logo', 'logoDark']) {
     assert.ok(entries.includes(manifest.interface[field].replace(/^\.\//, '')));
   }
   assert.ok(entries.includes('skills/preview-molecular-structures/SKILL.md'));
   for (const entry of entries.filter((e) => !e.endsWith('/'))) {
-    assert.match(entry, /^(\.codex-plugin\/plugin\.json|\.mcp\.json|README\.md|skills\/preview-molecular-structures\/SKILL\.md|assets\/(app-icon|composer-icon)\.png)$/);
+    assert.match(entry, /^(\.codex-plugin\/plugin\.json|\.mcp\.json|README\.md|skills\/preview-molecular-structures\/SKILL\.md|assets\/(logo|logo-dark|composer-icon)\.svg|assets\/(app-icon|composer-icon)\.png)$/);
   }
   const local = JSON.parse(readFileSync(new URL('../plugins/burette-agent/.mcp.json', import.meta.url)));
   assert.ok(local.mcpServers.burette_agent_mcp.command);

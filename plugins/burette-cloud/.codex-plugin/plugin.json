@@ -1,6 +1,6 @@
 {
   "name": "burette-cloud-viewer",
-  "version": "1.1.1",
+  "version": "1.1.3",
   "description": "Inspect public PDB entries and supported attachments in a hosted molecular viewer, and sketch molecules in the Burette molecular editor. No local server or desktop installation required.",
   "author": {
     "name": "Burette contributors",
@@ -23,7 +23,7 @@
     "shortDescription": "Explore molecular structures",
     "longDescription": "Inspect public PDB entries and supported attachments in a hosted molecular viewer, and sketch molecules in the Burette molecular editor. The molecular editor opens inline in chat, molecular structures open in the Codex side panel, and local structure files open from the file browser. No local server or desktop installation required. Attachments are processed by the hosted service, up to 3 MiB. Sketches are temporary. Local app control, docking, simulation, alignment and server-side image export are not included.",
     "developerName": "Burette",
-    "category": "Education & Research",
+    "category": "Scientific Research",
     "capabilities": [
       "Interactive",
       "Read",
@@ -39,8 +39,9 @@
       "Draw aspirin in the Burette editor"
     ],
     "brandColor": "#14A39A",
-    "composerIcon": "./assets/composer-icon.png",
-    "logo": "./assets/app-icon.png"
+    "composerIcon": "./assets/composer-icon.svg",
+    "logo": "./assets/logo.svg",
+    "logoDark": "./assets/logo-dark.svg"
   },
   "extensions": {
     "com.openai": {
@@ -100,7 +101,7 @@
         "commerce_description": "No products are sold and no payments are processed."
       },
       "publication": {
-      "release_notes": "Burette Cloud 1.1.1 adds native docking pose overlay visualization (preview_docking_poses) for pre-computed receptor and ligand pose files with simultaneous pose overlay, pose switching, pinning, and alignment, plus pose-mode actions in render_molecular_scene."
+        "release_notes": "Burette Cloud 1.1.3 adds native docking pose overlay visualization (preview_docking_poses) for pre-computed receptor and ligand pose files with simultaneous pose overlay, pose switching, pinning, and alignment, plus pose-mode actions in render_molecular_scene."
       }
     }
   }
