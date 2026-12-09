@@ -896,6 +896,7 @@ export function registerMolecularWorkspace(server) {
         sessionDir: z.string().trim().optional(),
         activePose: z.number().int().min(0).optional(),
         sceneMode: z.enum(["structureAll", "structurePoses"]).optional(),
+        poseMode: z.enum(["single", "all"]).optional(),
         waitMs: z.number().int().min(0).max(60000).optional(),
       },
       annotations: {
@@ -921,6 +922,7 @@ export function registerMolecularWorkspace(server) {
           ligandPaths: input.ligandPaths,
           activePose: input.activePose,
           sceneMode: input.sceneMode,
+          poseMode: input.poseMode,
         },
       });
       return cliToolResult("open_burette_docking_view", result);

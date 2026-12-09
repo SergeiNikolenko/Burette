@@ -4507,8 +4507,12 @@
   }
 
   function readSdfPoseMode(config) {
+    const requestedDockingMode = config?.docking?.poseMode === 'all' || config?.docking?.poseMode === 'single'
+      ? config.docking.poseMode
+      : null;
     const sceneMode = dockingSceneMode(config);
     if (sceneMode) {
+      if (requestedDockingMode) return requestedDockingMode;
       const storageKey = poseModeStorageKey(config);
       try {
         const stored = window.localStorage?.getItem(storageKey);
@@ -4517,6 +4521,15 @@
       } catch (_) {
         return 'single';
       }
+    }
+    if (config?.docking) {
+      if (requestedDockingMode) return requestedDockingMode;
+      const storageKey = poseModeStorageKey(config);
+      try {
+        const stored = window.localStorage?.getItem(storageKey);
+        if (stored === 'all' || stored === 'single') return stored;
+      } catch (_) {}
+      return 'single';
     }
     const format = normalizeFormat(config?.molstarFormat || config?.format);
     if (format !== 'sdf' && format !== 'xyz') return 'single';
@@ -4535,6 +4548,12 @@
       if (documentId) return `buret.structureScene.poseMode.${documentId}`;
       const fallback = `${config?.label || 'scene'}:${window.location.pathname}:${window.location.search}`;
       return `buret.structureScene.poseMode.fallback-${stableTextHash(fallback)}`;
+    }
+    if (config?.docking) {
+      const documentId = String(config?.documentId || '').trim();
+      if (documentId) return `buret.docking.poseMode.${documentId}`;
+      const fallback = `${config?.label || 'docking'}:${window.location.pathname}:${window.location.search}`;
+      return `buret.docking.poseMode.fallback-${stableTextHash(fallback)}`;
     }
     const format = normalizeFormat(config?.molstarFormat || config?.format);
     const fallbackKey = format === 'xyz' ? XYZ_FRAME_MODE_STORAGE_KEY : SDF_POSE_MODE_STORAGE_KEY;

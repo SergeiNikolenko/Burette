@@ -1513,6 +1513,7 @@ fn open_md_trajectory_with_source<R: Runtime>(
         ligand_paths: vec![trajectory_source.path.clone()],
         active_pose: None,
         scene_mode: None,
+        pose_mode: None,
         synthetic_topology: topology_source.synthetic,
     };
     let runtime = create_docking_runtime(
@@ -1521,6 +1522,7 @@ fn open_md_trajectory_with_source<R: Runtime>(
         &title,
         topology_source,
         vec![trajectory_source],
+        None,
         None,
         None,
         preferences,
@@ -1589,6 +1591,8 @@ pub(crate) struct DockingDocumentRequest {
     ligand_paths: Vec<String>,
     active_pose: Option<usize>,
     scene_mode: Option<String>,
+    #[serde(default)]
+    pose_mode: Option<String>,
     /// Set when `receptor_path` points at a topology Burette derived from the
     /// trajectory rather than one the user supplied. Never sent by the frontend,
     /// which is why it defaults.
@@ -1632,6 +1636,11 @@ pub(crate) fn open_docking_document<R: Runtime>(
         && ligands
             .iter()
             .all(|ligand| is_coordinate_trajectory_format(&ligand.format));
+    let pose_mode = if is_trajectory {
+        None
+    } else {
+        normalized_docking_pose_mode(request.pose_mode.as_deref())
+    };
     let title = if is_trajectory {
         format!(
             "Trajectory: {} + {} segment{}",
@@ -1664,6 +1673,7 @@ pub(crate) fn open_docking_document<R: Runtime>(
         ligand_paths: ligands.iter().map(|ligand| ligand.path.clone()).collect(),
         active_pose: request.active_pose,
         scene_mode: scene_mode.map(str::to_string),
+        pose_mode: pose_mode.map(str::to_string),
         synthetic_topology: false,
     };
     let runtime = create_docking_runtime(
@@ -1674,6 +1684,7 @@ pub(crate) fn open_docking_document<R: Runtime>(
         ligands,
         request.active_pose,
         scene_mode,
+        pose_mode,
         preferences,
     )?;
     Ok(ViewerDocument {
@@ -1717,6 +1728,14 @@ fn normalized_docking_scene_mode(value: Option<&str>) -> Option<&'static str> {
     match value {
         Some("structureAll") => Some("structureAll"),
         Some("structurePoses") => Some("structurePoses"),
+        _ => None,
+    }
+}
+
+fn normalized_docking_pose_mode(value: Option<&str>) -> Option<&'static str> {
+    match value {
+        Some("all") => Some("all"),
+        Some("single") => Some("single"),
         _ => None,
     }
 }
@@ -2483,6 +2502,7 @@ pub(crate) mod document_open_tests {
                 ligand_paths: vec![trr.to_string_lossy().to_string()],
                 active_pose: None,
                 scene_mode: None,
+                pose_mode: None,
                 synthetic_topology: false,
             },
             &preferences,
@@ -2500,6 +2520,47 @@ pub(crate) mod document_open_tests {
         let gro_json = serde_json::to_string(&gro.canonicalize_simplified().unwrap()).unwrap();
         assert!(config.contains(gro_json.trim_matches('"')));
         assert!(!config.contains("\"format\":\"tpr\""));
+        remove_runtime_artifacts(&document.runtime_path);
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn open_docking_document_persists_explicit_pose_mode() {
+        let app = mock_app_with_grid_registry();
+        let preferences = viewer_preferences();
+        let directory = std::env::temp_dir().join(format!(
+            "burette-docking-pose-mode-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).expect("temp directory should be created");
+        let receptor = directory.join("rec.pdb");
+        let ligand = directory.join("lig.sdf");
+        fs::write(
+            &receptor,
+            "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\nEND\n",
+        )
+        .expect("receptor should be written");
+        fs::write(&ligand, "lig\n  test\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n")
+            .expect("ligand should be written");
+        let document = open_docking_document(
+            app.handle(),
+            DockingDocumentRequest {
+                receptor_path: receptor.to_string_lossy().to_string(),
+                ligand_paths: vec![ligand.to_string_lossy().to_string()],
+                active_pose: Some(0),
+                scene_mode: None,
+                pose_mode: Some("all".to_string()),
+                synthetic_topology: false,
+            },
+            &preferences,
+        )
+        .expect("docking document should open with explicit poseMode");
+        let runtime_dir = Path::new(&document.runtime_path)
+            .parent()
+            .expect("runtime should have a parent");
+        let config = fs::read_to_string(runtime_dir.join("preview-config.js"))
+            .expect("preview config should be written");
+        assert!(config.contains("\"poseMode\":\"all\""));
         remove_runtime_artifacts(&document.runtime_path);
         let _ = fs::remove_dir_all(directory);
     }

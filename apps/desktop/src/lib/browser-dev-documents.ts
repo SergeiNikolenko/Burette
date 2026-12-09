@@ -20,7 +20,7 @@ import { validatePdbMolecule } from "./pdb-chemistry";
 import { previewBackgroundStyle, viewerThemePreference } from "./theme";
 import { previewThemeTokens, previewViewerDefaults } from "./preview-defaults";
 import { INTERACTION_DIAGRAM_PAGE, canMapInteractions } from "./interaction-diagram";
-import type { DockingDocumentRequest, DockingSceneMode, OpenDocumentsResult, ViewerDocument, ViewerPreferences, ViewerReloadOptions, XyzrenderControls } from "../types";
+import type { DockingDocumentRequest, DockingPoseMode, DockingSceneMode, OpenDocumentsResult, ViewerDocument, ViewerPreferences, ViewerReloadOptions, XyzrenderControls } from "../types";
 import previewFormatRegistry from "../../../../config/preview-formats.json";
 
 type FormatInfo = {
@@ -305,7 +305,7 @@ export async function openBrowserDevDockingDocument(
   receptorPath: string,
   ligandPaths: string[],
   preferences: ViewerPreferences,
-  options: { activePose?: number | null; sceneMode?: DockingSceneMode | null } = {},
+  options: { activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null } = {},
 ): Promise<ViewerDocument> {
   const receptor = await readBrowserDevDockingPayload(receptorPath);
   const ligands = await Promise.all(Array.from(new Set(ligandPaths)).map(readBrowserDevDockingPayload));
@@ -363,6 +363,7 @@ export async function openBrowserDevDockingDocument(
     docking: {
       activePose: options.activePose ?? null,
       sceneMode: effectiveSceneMode,
+      poseMode: hasCoordinateTrajectory ? null : (options.poseMode ?? null),
       receptor: dockingConfigSource(receptor),
       ligands: dockingLigands.map(dockingConfigSource),
     },
@@ -401,7 +402,7 @@ export async function openBrowserDevDockingDocument(
       ligandPaths: ligands.map((ligand) => ligand.path),
       activePose: options.activePose ?? null,
       sceneMode: effectiveSceneMode,
-      poseMode: effectiveSceneMode === "structureAll" ? "all" : "single",
+      poseMode: hasCoordinateTrajectory ? "single" : (options.poseMode ?? (effectiveSceneMode === "structureAll" ? "all" : "single")),
     } satisfies DockingDocumentRequest,
   };
 }
