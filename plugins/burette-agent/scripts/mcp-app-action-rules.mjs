@@ -49,6 +49,21 @@ export function validateMcpAppAction(action) {
   }
   // Paths are checked when the files are snapshotted.
   if (action.type === 'open_files' && action.view !== undefined && !['auto', 'xyzrender'].includes(action.view)) fail('open_files view must be auto or xyzrender.');
+  if (action.type === 'open_docking_view') {
+    if (typeof action.receptorPath !== 'string' || !action.receptorPath.trim()) fail('open_docking_view requires a non-empty receptorPath.');
+    if (!Array.isArray(action.ligandPaths) || !action.ligandPaths.length || action.ligandPaths.some(path => typeof path !== 'string' || !path.trim())) fail('open_docking_view requires at least one non-empty ligandPaths entry.');
+    if (action.activePose !== undefined && (!Number.isInteger(action.activePose) || action.activePose < 0)) fail('open_docking_view activePose must be a non-negative integer.');
+    if (action.sceneMode !== undefined && !['structureAll', 'structurePoses'].includes(action.sceneMode)) fail('open_docking_view sceneMode must be structureAll or structurePoses.');
+    if (action.poseMode !== undefined && !['single', 'all'].includes(action.poseMode)) fail('open_docking_view poseMode must be single or all.');
+  }
+  if (action.type === 'set_sdf_pose_mode' && !['single', 'all'].includes(action.mode)) fail('set_sdf_pose_mode mode must be single or all.');
+  if (action.type === 'set_sdf_pose_index') {
+    if (action.sourceRecordId === undefined && (!Number.isInteger(action.index) || action.index < 0)) fail('set_sdf_pose_index requires a non-negative integer index.');
+    if (action.keepPoseMode !== undefined && typeof action.keepPoseMode !== 'boolean') fail('set_sdf_pose_index keepPoseMode must be a boolean.');
+  }
+  if (action.type === 'set_sdf_context_style' && !['line', 'ball-and-stick', 'cartoon', 'spacefill', 'molecular-surface', 'blob-surface', 'match'].includes(String(action.style || '').toLowerCase())) fail('set_sdf_context_style style must be line, ball-and-stick, cartoon, spacefill, molecular-surface, blob-surface, or match.');
+  if (action.type === 'set_sdf_context_opacity' && (typeof action.opacity !== 'number' || !Number.isFinite(action.opacity) || action.opacity < 0.04 || action.opacity > 1)) fail('set_sdf_context_opacity opacity must be a number from 0.04 to 1.');
+  if (action.type === 'set_sdf_context_color' && !['gray', 'colored'].includes(action.color)) fail('set_sdf_context_color color must be gray or colored.');
   if (action.type === 'set_workspace_panel' && (!['right', 'bottom'].includes(action.area) || typeof action.open !== 'boolean' || (action.documentId !== undefined && (typeof action.documentId !== 'string' || action.documentId.length > 256)))) {
     fail('Panel action requires right/bottom area, boolean open and an optional observed documentId.');
   }
@@ -62,7 +77,7 @@ export function validateMcpAppAction(action) {
 
 /** Explains why a workspace-only action cannot run in the compact inline viewer. */
 export function compactViewerActionError(type) {
-  return `${type} is not available in the compact inline viewer: it shows one PDB/mmCIF document without tabs, file additions, Ketcher, Story, docking, panels or xyzrender. Open a native workspace with burette_open_viewer (file plus additionalFiles, up to 8 files) and control that session instead.`;
+  return `${type} is not available in the compact inline viewer: it shows one PDB/mmCIF document without tabs, file additions, Ketcher, Story, docking, panels or xyzrender. Open a native workspace with burette_open_viewer (file plus additionalFiles or dockingSets, up to 32 files) and control that session instead.`;
 }
 
 /** Bounded open-time notes for documents that xyzrender cannot render. */

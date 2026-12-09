@@ -180,9 +180,10 @@ localhost server. Keep its `sessionId` for `observe_inline_viewer` and
 `control_inline_viewer`. Browser and desktop opening are explicit alternatives.
 
 The native opener supports structure and collection tabs with optional `additionalFiles`
-(up to seven extra files, 16 MiB total); do not open separate viewers per file.
-Use `view: "ketcher"` for a seeded sketch and `view: "docking"` for a receptor
-plus ligands; open self-contained `.mvsx` files for Stories. Read
+(up to 32 unique files, 32 MiB total, 16 MiB per file); do not open separate viewers per file.
+Use `view: "ketcher"` for a seeded sketch, `view: "docking"` with `poseMode: "all"` for a receptor
+plus ligand poses (separate files or multi-pose SDF), and `dockingSets` to open 2–8 docking complexes
+as separate tabs in one pane without merging poses into a flat PDB; open self-contained `.mvsx` files for Stories or >8 complexes. Read
 [open-workspace](../open-workspace/SKILL.md) for those native workflows.
 The interactive workspace omits Compute/Tools menus, Chemical Space, folding
 and Jobs panels. Bounded geometric analysis is available through the autonomous

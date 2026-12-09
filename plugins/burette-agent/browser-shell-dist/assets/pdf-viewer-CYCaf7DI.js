@@ -1,0 +1,1 @@
+import{a as e}from"./document-page-EPj_Vaty.js";export{e as PdfResourceContent};

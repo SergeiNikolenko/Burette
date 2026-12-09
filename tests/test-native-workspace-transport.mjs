@@ -182,3 +182,28 @@ test('agent-owned actions run once locally and carry the view choice for added f
   assert.equal(executions.length, 1);
   assert.deepEqual(opened[0], [['/authorized/new.xyz'], 'xyzrender']);
 });
+
+test('native transport dispatches multi-target dockingSets sequentially and forwards poseMode', async () => {
+  const dockingDescriptor = {
+    view: 'docking',
+    documents: [document],
+    dockingSets: [
+      { receptor: '/t1/rec.pdb', ligands: ['/t1/poses.sdf'], poseMode: 'all' },
+      { receptor: '/t2/rec.pdb', ligands: ['/t2/a.sdf', '/t2/b.sdf'], poseMode: 'all', activePose: 1 },
+    ],
+  };
+  const observed = [];
+  const bridge = transport({ descriptor: dockingDescriptor, observe: s => observed.push(s), exchange: async () => ({}) });
+  const firstPoll = (await (await bridge.fetch(actionsUrl)).json()).actions;
+  assert.equal(firstPoll.length, 1);
+  assert.deepEqual(firstPoll[0].action, { type: 'open_docking_view', receptorPath: '/t1/rec.pdb', ligandPaths: ['/t1/poses.sdf'], poseMode: 'all' });
+  assert.equal(bridge.state().ready, false);
+  await bridge.fetch(actionsUrl, { method: 'PUT', body: JSON.stringify({ actions: [{ id: firstPoll[0].id, status: 'completed', result: { ok: true } }] }) });
+  const secondPoll = (await (await bridge.fetch(actionsUrl)).json()).actions;
+  assert.equal(secondPoll.length, 1);
+  assert.deepEqual(secondPoll[0].action, { type: 'open_docking_view', receptorPath: '/t2/rec.pdb', ligandPaths: ['/t2/a.sdf', '/t2/b.sdf'], poseMode: 'all', activePose: 1 });
+  assert.equal(bridge.state().ready, false);
+  await bridge.fetch(actionsUrl, { method: 'PUT', body: JSON.stringify({ actions: [{ id: secondPoll[0].id, status: 'completed', result: { ok: true } }] }) });
+  await bridge.fetch('/__burette/agent-session/observe.json', { method: 'PUT', body: JSON.stringify({ activeDocument: { path: 'burette-docking://2', ready: true }, tabs: [] }) });
+  assert.equal(bridge.state().ready, true);
+});

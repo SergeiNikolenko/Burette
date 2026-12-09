@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -301,7 +301,7 @@ test('native workspace authorizes each source and binds queued actions to the ob
   try {
     const file = new URL('../samples/structures/proteins/1htb.pdb', import.meta.url).pathname;
     const secondFile = new URL('../samples/mini.pdb', import.meta.url).pathname;
-    await assert.rejects(run({ operation: 'open', file, additionalFiles: Array(8).fill(file) }), /at most 8/u);
+    await assert.rejects(run({ operation: 'open', file, additionalFiles: Array(32).fill(file) }), /at most 32/u);
     session = await run({ operation: 'open', file, additionalFiles: [file, secondFile] });
     assert.equal(session.documents.length, 2);
     const [first, second] = session.documents;
@@ -439,4 +439,56 @@ test('recentMcpDocuments falls back to desktop recent structures and skips unsup
     { path: validSdf, label: 'ligand.sdf', format: 'sdf' },
     { path: validPdb, label: 'protein.pdb', format: 'pdb' },
   ]);
+});
+
+test('native workspace supports dockingSets, initial poseMode, open_docking_view auto-authorization, and pose controls', async t => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'burette-docking-sets-test-')));
+  const sessions = [];
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+    await Promise.all(sessions.map(id => rm(join(tmpdir(), 'burette-mcp-app', id), { recursive: true, force: true })));
+  });
+  const pdb = await readFile(new URL('../samples/mini.pdb', import.meta.url));
+  const sdf = await readFile(new URL('../samples/mini.sdf', import.meta.url));
+  const rec1 = join(dir, 't1_rec.pdb');
+  const lig1a = join(dir, 't1_lig_a.sdf');
+  const lig1b = join(dir, 't1_lig_b.sdf');
+  const rec2 = join(dir, 't2_rec.pdb');
+  const lig2 = join(dir, 't2_lig.sdf');
+  const rec3 = join(dir, 't3_rec.pdb');
+  const lig3 = join(dir, 't3_lig.sdf');
+  await Promise.all([
+    writeFile(rec1, pdb), writeFile(lig1a, sdf), writeFile(lig1b, sdf),
+    writeFile(rec2, pdb), writeFile(lig2, sdf), writeFile(rec3, pdb), writeFile(lig3, sdf),
+  ]);
+
+  const multi = await run({
+    operation: 'open',
+    workspace: true,
+    dockingSets: [
+      { receptor: rec1, ligands: [lig1a, lig1b], poseMode: 'all' },
+      { receptor: rec2, ligands: [lig2], poseMode: 'single', activePose: 0 },
+    ],
+  });
+  sessions.push(multi.sessionId);
+  assert.equal(multi.view, 'docking');
+  assert.equal(multi.documents.length, 5);
+  assert.deepEqual(multi.dockingSets, [
+    { receptor: rec1, ligands: [lig1a, lig1b], poseMode: 'all' },
+    { receptor: rec2, ligands: [lig2], poseMode: 'single', activePose: 0 },
+  ]);
+
+  const exchange = input => run({ operation: 'exchange', sessionId: multi.sessionId, token: multi.token, ...input });
+  await exchange({ state: { ready: true, capabilities: { addFiles: true }, tabs: [{ id: 'tab-1', kind: 'file' }], activeDocument: { id: 'dock-1', path: 'burette-docking://1', ready: true } } });
+  const addedDock = await run({ operation: 'act', sessionId: multi.sessionId, action: { type: 'open_docking_view', receptorPath: rec3, ligandPaths: [lig3], poseMode: 'all' } });
+  assert.equal(addedDock.status, 'queued');
+  const polled = await exchange({});
+  assert.equal(polled.documents.length, 7);
+  assert.deepEqual(polled.actions[0].action, { type: 'open_docking_view', receptorPath: rec3, ligandPaths: [lig3], poseMode: 'all' });
+  await exchange({ completed: { actionId: addedDock.actionId, result: { ok: true } } });
+
+  const poseToggle = await run({ operation: 'act', sessionId: multi.sessionId, action: { type: 'set_sdf_pose_mode', mode: 'all' } });
+  assert.equal(poseToggle.status, 'queued');
+  await assert.rejects(run({ operation: 'act', sessionId: multi.sessionId, action: { type: 'set_sdf_pose_mode', mode: 'invalid' } }), /single or all/u);
+  await assert.rejects(run({ operation: 'act', sessionId: multi.sessionId, action: { type: 'open_docking_view', receptorPath: rec3, ligandPaths: [lig3], poseMode: 'bogus' } }), /single or all/u);
 });

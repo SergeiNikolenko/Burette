@@ -14,7 +14,7 @@ async function fixture(t) {
     if (session) await rm(join(tmpdir(), 'burette-mcp-app', session.sessionId), { recursive: true, force: true });
   });
   const content = await readFile(new URL('../samples/mini.pdb', import.meta.url));
-  const paths = await Promise.all(Array.from({ length: 9 }, async (_, i) => {
+  const paths = await Promise.all(Array.from({ length: 33 }, async (_, i) => {
     const path = join(root, `${i}.pdb`);
     await writeFile(path, content);
     return path;
@@ -68,10 +68,10 @@ test('invalid batches and over-limit additions do not change the session catalog
   const before = await f.catalog();
   await assert.rejects(f.act([f.paths[1], join(f.root, 'missing.pdb')]), /ENOENT/u);
   assert.deepEqual(await f.catalog(), before);
-  await assert.rejects(f.act([]), /between 1 and 8/u);
-  await f.act(f.paths.slice(1, 8));
+  await assert.rejects(f.act([]), /between 1 and 32/u);
+  await f.act(f.paths.slice(1, 32));
   const full = await f.catalog();
-  await assert.rejects(f.act([f.paths[8]]), /at most 8/u);
+  await assert.rejects(f.act([f.paths[32]]), /at most 32/u);
   assert.deepEqual(await f.catalog(), full);
   const names = await readdir(join(tmpdir(), 'burette-mcp-app', f.session.sessionId));
   assert.equal(names.includes('documents.lock'), false);

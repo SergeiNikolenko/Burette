@@ -31,13 +31,31 @@ export async function openMcpSession(root, input, create) {
   // Host entrypoints (a thread tab or the sidebar app) open with no arguments,
   // so a workspace may start empty and receive files later.
   const empty = input.empty === true;
-  if (empty && (!input.workspace || input.file != null || structure != null || input.additionalFiles?.length || !['auto', 'ketcher'].includes(effectiveView))) {
+  const dockingSets = input.dockingSets;
+  if (empty && (!input.workspace || input.file != null || structure != null || dockingSets != null || input.additionalFiles?.length || !['auto', 'ketcher'].includes(effectiveView))) {
     fail('INVALID_OPEN_REQUEST', 'An empty workspace takes no files, structure or unsupported view.');
   }
-  const paths = structure == null && !empty ? [input.file, ...(input.additionalFiles || [])] : [];
+  if (dockingSets != null) {
+    if (!input.workspace || input.file != null || structure != null || input.additionalFiles?.length || !Array.isArray(dockingSets) || !dockingSets.length || dockingSets.length > 8) {
+      fail('INVALID_OPEN_REQUEST', 'dockingSets requires 1 to 8 receptor+ligand sets and cannot be combined with file, structure, or additionalFiles.');
+    }
+    for (const set of dockingSets) {
+      if (!set || typeof set !== 'object' || typeof set.receptor !== 'string' || !set.receptor || set.receptor.length > 4096
+        || !Array.isArray(set.ligands) || !set.ligands.length || set.ligands.some(p => typeof p !== 'string' || !p || p.length > 4096)) {
+        fail('INVALID_OPEN_REQUEST', 'Each dockingSets entry requires a receptor path and at least one ligand path.');
+      }
+    }
+  }
+  const paths = dockingSets != null
+    ? dockingSets.flatMap(set => [set.receptor, ...set.ligands])
+    : structure == null && !empty ? [input.file, ...(input.additionalFiles || [])] : [];
   if (paths.some(path => typeof path !== 'string' || !path || path.length > 4096)) fail('INVALID_OPEN_REQUEST', 'Provide nonempty file paths of at most 4096 characters.');
   const fingerprint = createHash('sha256').update(JSON.stringify({ paths: paths.map(path => resolve(path)),
     structure: structure == null ? null : { format: structure.format, content: structure.content },
+    ...(dockingSets != null ? { dockingSets: dockingSets.map(set => ({ receptor: resolve(set.receptor), ligands: set.ligands.map(p => resolve(p)), poseMode: set.poseMode ?? null, sceneMode: set.sceneMode ?? null, activePose: set.activePose ?? null })) } : {}),
+    ...(input.poseMode != null ? { poseMode: input.poseMode } : {}),
+    ...(input.sceneMode != null ? { sceneMode: input.sceneMode } : {}),
+    ...(input.activePose != null ? { activePose: input.activePose } : {}),
     workspace: !!input.workspace, empty, view: input.view || 'auto', displayMode: input.displayMode || 'inline' })).digest('hex');
   const sessionId = key?.toLowerCase() || randomUUID(), dir = join(root, sessionId);
   await mkdir(root, { recursive: true, mode: 0o700 });

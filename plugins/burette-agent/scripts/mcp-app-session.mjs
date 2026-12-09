@@ -7,7 +7,7 @@ import { localFileAction } from './local-file-actions.mjs';
 import { mcpFileActionPath } from './mcp-app-file-actions.mjs';
 import { renderNativeWorkspaceXyz } from './native-workspace-xyzrender.mjs';
 import { readMcpAppAsset } from './mcp-app-assets.mjs';
-import { snapshotMcpDocuments, appendMcpDocuments, replaceMcpDocument } from './mcp-app-documents.mjs';
+import { MAX_WORKSPACE_FILES, snapshotMcpDocuments, appendMcpDocuments, replaceMcpDocument } from './mcp-app-documents.mjs';
 import { captureToolResult } from './mcp-app-capture.mjs';
 import { mcpAppCheckpoint } from './mcp-app-checkpoint.mjs';
 import { completeMcpAction, enqueueMcpAction, pendingMcpActions, readMcpAction, withMcpAdmission } from './mcp-app-action-log.mjs';
@@ -19,7 +19,7 @@ const root = join(tmpdir(), 'burette-mcp-app');
 const maxStateBytes = 64 * 1024;
 const apiVersion = 'burette-mcp-app/v1';
 const actions = new Set(['focus_ligand', 'select_residues', 'focus_selection', 'reset_camera', 'clear_selection', 'set_display_mode', 'set_molstar_style', 'hide_components', 'show_components', 'color_by_chain', 'set_scene_motion', 'set_scene_wiggle', 'rotate_camera', 'observe_scene', 'capture_scene', 'activate_tab', 'close_tab', 'close_other_tabs', 'close_all_tabs', 'move_tab']);
-const workspaceActions = new Set(['query_atoms', 'query_groups', 'named_selection', 'select_atoms', 'measure_geometry', 'list_scene_layers', 'patch_scene_layers', 'open_ketcher', 'control_ketcher', 'open_files', 'replace_file', 'open_docking_view', 'story_observe', 'story_control', 'manage_tabs', 'set_workspace_panel', 'set_xyzrender_view']);
+const workspaceActions = new Set(['query_atoms', 'query_groups', 'named_selection', 'select_atoms', 'measure_geometry', 'list_scene_layers', 'patch_scene_layers', 'open_ketcher', 'control_ketcher', 'open_files', 'replace_file', 'open_docking_view', 'set_sdf_pose_mode', 'set_sdf_pose_index', 'set_sdf_context_style', 'set_sdf_context_opacity', 'set_sdf_context_color', 'story_observe', 'story_control', 'manage_tabs', 'set_workspace_panel', 'set_xyzrender_view']);
 const workspaceShellActions = new Set(['activate_tab', 'close_tab', 'close_other_tabs', 'close_all_tabs', 'move_tab', 'set_display_mode', 'open_ketcher', 'open_files', 'replace_file', 'open_docking_view', 'manage_tabs', 'set_workspace_panel']);
 
 async function writeJson(path, value) {
@@ -130,10 +130,21 @@ export async function recentMcpDocuments(limit = 8, options = {}) {
 // The CLI owns this transport. MCP only forwards bounded operations to it.
 export async function runMcpAppOperation(input, { assetRoot } = {}) {
   if (input.operation === 'open') {
-    const normalizedView = input.view === 'editor' ? 'ketcher' : input.view;
+    const normalizedView = input.dockingSets != null ? 'docking' : (input.view === 'editor' ? 'ketcher' : input.view);
     if (normalizedView != null && !['auto', 'ketcher', 'docking', 'xyzrender'].includes(normalizedView)) throw new Error('Unknown native workspace view.');
     if (input.displayMode != null && !['inline', 'fullscreen'].includes(input.displayMode)) throw new Error('Display mode must be inline or fullscreen.');
-    if (input.additionalFiles != null && (!Array.isArray(input.additionalFiles) || input.additionalFiles.length > 7)) throw new Error('A native workspace supports at most 8 files.');
+    if (input.additionalFiles != null && (!Array.isArray(input.additionalFiles) || input.additionalFiles.length > MAX_WORKSPACE_FILES - 1)) throw new Error(`A native workspace supports at most ${MAX_WORKSPACE_FILES} files.`);
+    if (input.poseMode != null && !['single', 'all'].includes(input.poseMode)) throw new Error('poseMode must be single or all.');
+    if (input.sceneMode != null && !['structureAll', 'structurePoses'].includes(input.sceneMode)) throw new Error('sceneMode must be structureAll or structurePoses.');
+    if (input.activePose != null && (!Number.isInteger(input.activePose) || input.activePose < 0)) throw new Error('activePose must be a non-negative integer.');
+    if (input.dockingSets != null) {
+      if (!Array.isArray(input.dockingSets) || !input.dockingSets.length || input.dockingSets.length > 8) throw new Error('dockingSets must contain between 1 and 8 entries.');
+      for (const set of input.dockingSets) {
+        if (set?.poseMode != null && !['single', 'all'].includes(set.poseMode)) throw new Error('dockingSets poseMode must be single or all.');
+        if (set?.sceneMode != null && !['structureAll', 'structurePoses'].includes(set.sceneMode)) throw new Error('dockingSets sceneMode must be structureAll or structurePoses.');
+        if (set?.activePose != null && (!Number.isInteger(set.activePose) || set.activePose < 0)) throw new Error('dockingSets activePose must be a non-negative integer.');
+      }
+    }
     if (input.entrypoint != null && !['file', 'thread', 'global'].includes(input.entrypoint)) throw new Error('Unknown host entrypoint.');
     return openMcpSession(input.autonomous ? molecularSessionRoot : root, input, async (sessionId, sessionDir) => {
       let sourceFile = input.file;
@@ -141,12 +152,29 @@ export async function runMcpAppOperation(input, { assetRoot } = {}) {
         sourceFile = join(sessionDir, `sketch.${input.structure.format}`);
         await writeFile(sourceFile, input.structure.content, { mode: 0o600, flag: 'wx' });
       }
-      const { snapshots } = input.empty ? { snapshots: [] } : await snapshotMcpDocuments([sourceFile, ...(input.additionalFiles || [])], input.autonomous ? false : input.workspace);
-      if (normalizedView === 'docking' && snapshots.length < 2) throw new Error('Docking requires a receptor and at least one ligand file.');
+      const rawFiles = input.dockingSets != null
+        ? input.dockingSets.flatMap(set => [set.receptor, ...set.ligands])
+        : [sourceFile, ...(input.additionalFiles || [])];
+      const { snapshots } = input.empty ? { snapshots: [] } : await snapshotMcpDocuments(rawFiles, input.autonomous ? false : input.workspace);
+      if (normalizedView === 'docking' && input.dockingSets == null && snapshots.length < 2) throw new Error('Docking requires a receptor and at least one ligand file.');
       if (normalizedView === 'ketcher' && snapshots.length > 0 && !['mol', 'sdf', 'sd', 'smi', 'smiles', 'ket', 'rxn'].includes(snapshots[0].document.format)) throw new Error('The molecular editor requires MOL, SDF, SMILES, KET or RXN input.');
+      let resolvedDockingSets;
+      if (input.dockingSets != null) {
+        resolvedDockingSets = await Promise.all(input.dockingSets.map(async set => {
+          const receptor = await realpath(set.receptor);
+          const ligands = await Promise.all(set.ligands.map(path => realpath(path)));
+          const poseMode = set.poseMode ?? input.poseMode;
+          const sceneMode = set.sceneMode ?? input.sceneMode;
+          const activePose = set.activePose ?? input.activePose;
+          return { receptor, ligands, ...(poseMode != null ? { poseMode } : {}), ...(sceneMode != null ? { sceneMode } : {}), ...(activePose != null ? { activePose } : {}) };
+        }));
+      }
+      const dockingOptions = normalizedView === 'docking' && resolvedDockingSets == null
+        ? { ...(input.poseMode != null ? { poseMode: input.poseMode } : {}), ...(input.sceneMode != null ? { sceneMode: input.sceneMode } : {}), ...(input.activePose != null ? { activePose: input.activePose } : {}) }
+        : null;
       await mkdir(join(sessionDir, 'actions'), { mode: 0o700 });
       const { label, format, byteCount, sha256 } = snapshots[0]?.document ?? { label: 'Burette', format: null, byteCount: 0, sha256: null };
-      const session = { apiVersion, sessionId, token: randomUUID(), label, format, byteCount, sha256, documents: snapshots.map(item => item.document), requestedDisplayMode: input.displayMode || 'inline', ...(input.workspace ? { workspace: true, view: normalizedView || 'auto' } : {}), ...(input.entrypoint ? { entrypoint: input.entrypoint } : {}) };
+      const session = { apiVersion, sessionId, token: randomUUID(), label, format, byteCount, sha256, documents: snapshots.map(item => item.document), requestedDisplayMode: input.displayMode || 'inline', ...(input.workspace ? { workspace: true, view: normalizedView || 'auto' } : {}), ...(resolvedDockingSets ? { dockingSets: resolvedDockingSets } : {}), ...(dockingOptions && Object.keys(dockingOptions).length ? { dockingOptions } : {}), ...(input.entrypoint ? { entrypoint: input.entrypoint } : {}) };
       // Snapshot once; publish the session only after all its sources and state.
       for (const [index, item] of snapshots.entries()) await writeFile(join(sessionDir, index === 0 ? 'source' : `source-${item.document.id}`), item.bytes, { mode: 0o600 });
       await writeJson(join(sessionDir, 'observe.json'), { ready: false, revision: 0, displayMode: 'inline' });
@@ -194,8 +222,7 @@ export async function runMcpAppOperation(input, { assetRoot } = {}) {
     // Ketcher replays by actionId; like burette.control_ketcher, mint one when the model omits it.
     if (input.action.type === 'control_ketcher' && input.action.actionId === undefined) input = { ...input, action: { ...input.action, actionId: randomUUID() } };
     if (session.workspace) {
-      const paths = input.action.type === 'open_docking_view' ? [input.action.receptorPath, ...(input.action.ligandPaths || [])]
-        : input.action.type === 'manage_tabs' && input.action.operation === 'open_file' ? [input.action.path] : [];
+      const paths = input.action.type === 'manage_tabs' && input.action.operation === 'open_file' ? [input.action.path] : [];
       if (!Array.isArray(paths) || paths.some(path => !session.documents.some(item => item.path === path))) throw new Error('File is not authorized for this workspace.');
     }
     validateMcpAppAction(input.action);
@@ -221,6 +248,18 @@ export async function runMcpAppOperation(input, { assetRoot } = {}) {
         const appended = await appendMcpDocuments(sessionDir, input.action.paths);
         session = appended.session;
         input = { ...input, action: { ...input.action, paths: appended.paths } };
+      }
+      if (session.workspace && input.action.type === 'open_docking_view') {
+        const rawPaths = [input.action.receptorPath, ...input.action.ligandPaths];
+        const alreadyAuthorized = rawPaths.every(path => session.documents.some(item => item.path === path));
+        if (!alreadyAuthorized) {
+          if (state.capabilities?.addFiles !== true) throw new Error('File is not authorized for this workspace.');
+          const appended = await appendMcpDocuments(sessionDir, rawPaths);
+          session = appended.session;
+          const receptorPath = await realpath(input.action.receptorPath);
+          const ligandPaths = await Promise.all(input.action.ligandPaths.map(path => realpath(path)));
+          input = { ...input, action: { ...input.action, receptorPath, ligandPaths } };
+        }
       }
       if (session.workspace && input.action.type === 'replace_file') {
         if (typeof input.action.path !== 'string' || !input.action.path.trim()) throw new Error('replace_file requires an absolute path.');

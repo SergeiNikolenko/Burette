@@ -24,8 +24,8 @@ html.buret-viewer-booting body { opacity: 0 !important; }
   --buret-canvas-background: #000000;
   --buret-shell-background: #000000;
   --buret-panel-background: rgb(18, 20, 22);
-  --buret-toolbar-background: rgb(12, 13, 14);
-  --buret-toolbar-border: rgba(255, 255, 255, 0.08);
+  --buret-toolbar-background: #212121;
+  --buret-toolbar-border: rgba(255, 255, 255, 0.10);
   --buret-toolbar-hover: rgba(255, 255, 255, 0.08);
   --buret-toolbar-color: #dfdfdf;
   --buret-control-island-right: 12px;
@@ -66,6 +66,18 @@ body .msp-plugin canvas[data-buret-keyboard-camera]:focus { outline: none !impor
 body .msp-plugin canvas[data-buret-keyboard-camera]:focus-visible { outline: 2px solid var(--buret-molstar-accent) !important; outline-offset: -2px; }
 body #buret-toolbar { border-radius:18px; gap:2px; box-shadow:0 1px 4px rgb(0 0 0 / 8%); }
 body #buret-viewport-rail, body #buret-scene-tree-toggle, body .buret-docking-poses { border-radius:18px; box-shadow:0 1px 4px rgb(0 0 0 / 8%); }
+body.buret-theme-light #buret-toolbar,
+body.buret-theme-light #buret-viewport-rail,
+body.buret-theme-light #buret-scene-tree-toggle,
+body.buret-theme-light .buret-docking-poses {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 2px 8px rgb(0 0 0 / 4%);
+}
+body.buret-theme-dark #buret-toolbar,
+body.buret-theme-dark #buret-viewport-rail,
+body.buret-theme-dark #buret-scene-tree-toggle,
+body.buret-theme-dark .buret-docking-poses {
+  box-shadow: 0 4px 14px rgb(0 0 0 / 32%);
+}
 body #buret-toolbar .buret-toolbar-content { gap:2px; }
 body #buret-toolbar .buret-button:not(.atlas-button) { padding-inline:5px; }
 body #buret-toolbar .buret-molstar-preset-trigger:not(.atlas-button) { min-width:76px; padding-inline:6px; }
@@ -138,16 +150,16 @@ body.buret-theme-light {
 }
 body.buret-theme-dark {
   --buret-shell-background: var(--buret-canvas-background);
-  --buret-panel-background: rgb(18, 20, 22);
-  --buret-toolbar-background: rgb(12, 13, 14);
-  --buret-toolbar-border: rgba(255, 255, 255, 0.08);
+  --buret-panel-background: #212121;
+  --buret-toolbar-background: #212121;
+  --buret-toolbar-border: rgba(255, 255, 255, 0.10);
   --buret-toolbar-hover: rgba(255, 255, 255, 0.08);
   --buret-toolbar-color: #dfdfdf;
-  --buret-molstar-panel-background: rgb(14, 15, 17);
-  --buret-molstar-row-background: rgb(24, 26, 29);
-  --buret-molstar-field-background: rgb(32, 35, 39);
-  --buret-molstar-hover-background: rgb(48, 52, 58);
-  --buret-molstar-border: rgba(255, 255, 255, 0.08);
+  --buret-molstar-panel-background: #212121;
+  --buret-molstar-row-background: #282828;
+  --buret-molstar-field-background: #2f2f2f;
+  --buret-molstar-hover-background: #383838;
+  --buret-molstar-border: rgba(255, 255, 255, 0.10);
   --buret-molstar-text: #dfdfdf;
   --buret-molstar-muted-text: rgba(223, 223, 223, 0.65);
   --buret-molstar-accent: #AF52DE;
@@ -2850,6 +2862,19 @@ body.burette-mobile-host .buret-docking-poses button {
   flex: 1 1 0;
   height: 30px;
 }
+.buret-docking-pose-toggles > button.buret-docking-pose-align-options {
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.buret-docking-pose-toggles > button.buret-docking-pose-align-options svg {
+  width: 14px;
+  height: 14px;
+}
 .buret-docking-poses-collapsed .buret-docking-pose-main > *:not(.buret-docking-pose-animation-button),
 .buret-docking-poses-collapsed .buret-docking-pose-toggles,
 .buret-docking-poses-collapsed .buret-docking-pose-files,
@@ -2956,6 +2981,36 @@ body.burette-mobile-host .buret-docking-poses button {
   text-align: left !important;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.buret-docking-poses .buret-docking-pose-file-name-text {
+  min-width: 0;
+}
+.buret-docking-pose-file-name-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: bottom;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: transform 200ms ease-out;
+}
+.buret-docking-pose-file:hover .buret-docking-pose-file-name-text,
+.buret-docking-pose-file:focus-visible .buret-docking-pose-file-name-text,
+.buret-docking-pose-group-show:hover .buret-docking-pose-file-name-text,
+.buret-docking-pose-group-show:focus-visible .buret-docking-pose-file-name-text {
+  max-width: none;
+  text-overflow: clip;
+  transform: translateX(calc(var(--buret-marquee-shift, 0px) * -1));
+  transition: transform var(--buret-marquee-duration, 1.6s) cubic-bezier(0.4, 0, 0.2, 1) 120ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .buret-docking-pose-file-name-text,
+  .buret-docking-pose-file:hover .buret-docking-pose-file-name-text,
+  .buret-docking-pose-file:focus-visible .buret-docking-pose-file-name-text,
+  .buret-docking-pose-group-show:hover .buret-docking-pose-file-name-text,
+  .buret-docking-pose-group-show:focus-visible .buret-docking-pose-file-name-text {
+    transition: none;
+  }
 }
 .buret-docking-pose-group + .buret-docking-pose-group {
   margin-top: 2px;
@@ -3391,22 +3446,22 @@ body.burette-mobile-host .buret-docking-poses button {
 }
 .buret-superposition-panel {
   position: fixed;
-  top: 64px;
-  right: 14px;
+  top: calc(var(--buret-toolbar-safe-top, 12px) + 88px);
+  right: 62px;
   z-index: 64;
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100vw - 28px));
-  max-height: calc(100vh - 78px);
+  max-height: calc(100vh - 116px);
   border: 1px solid var(--buret-menu-border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--buret-molstar-panel-background) 94%, transparent);
+  border-radius: 14px;
+  background: var(--buret-molstar-panel-background);
   color: var(--buret-molstar-text);
   box-shadow: var(--buret-menu-shadow);
   overflow: hidden;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  font: 12px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font: 13px/1.4 ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 }
 
 .buret-superposition-panel [hidden] {
@@ -3430,9 +3485,10 @@ body.burette-mobile-host .buret-docking-poses button {
 }
 .buret-superposition-header strong {
   font-size: 13px;
+  font-weight: 500;
 }
 .buret-superposition-header span {
-  color: var(--buret-molstar-muted);
+  color: var(--buret-molstar-muted-text);
   font-size: 12px;
   letter-spacing: 0;
 }
@@ -3440,14 +3496,15 @@ body.burette-mobile-host .buret-docking-poses button {
 .buret-superposition-panel select {
   min-height: 30px;
   border: 1px solid var(--buret-menu-border);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--buret-control-fill);
   color: inherit;
   font: inherit;
 }
 .buret-superposition-panel button:not(:disabled):hover,
 .buret-superposition-panel select:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--buret-molstar-accent) 70%, var(--buret-menu-border));
+  background: var(--buret-toolbar-hover);
+  border-color: color-mix(in srgb, var(--buret-toolbar-color) 24%, var(--buret-menu-border));
 }
 .buret-superposition-panel button:disabled,
 .buret-superposition-panel select:disabled {
@@ -3476,7 +3533,7 @@ body.burette-mobile-host .buret-docking-poses button {
 .buret-superposition-field > span,
 .buret-superposition-section-title,
 .buret-superposition-moving legend {
-  color: var(--buret-molstar-muted);
+  color: var(--buret-molstar-muted-text);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
@@ -3487,9 +3544,9 @@ body.burette-mobile-host .buret-docking-poses button {
   gap: 6px;
   min-width: 0;
   margin: 0;
-  padding: 9px;
+  padding: 10px;
   border: 1px solid var(--buret-menu-border);
-  border-radius: 9px;
+  border-radius: 10px;
 }
 .buret-superposition-moving legend {
   padding: 0 4px;
@@ -3522,9 +3579,10 @@ body.burette-mobile-host .buret-docking-poses button {
   gap: 6px;
 }
 .buret-superposition-help {
-  min-height: 32px;
+  min-height: 0;
   margin: 0;
-  color: var(--buret-molstar-muted);
+  font-size: 12px;
+  color: var(--buret-molstar-muted-text);
 }
 .buret-superposition-option {
   display: flex;
@@ -3554,8 +3612,9 @@ body.burette-mobile-host .buret-docking-poses button {
 }
 .buret-superposition-result-summary span,
 .buret-superposition-result-row span {
-  color: var(--buret-molstar-muted);
+  color: var(--buret-molstar-muted-text);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .buret-superposition-warning {
   margin: 2px 0 0;
@@ -3572,8 +3631,10 @@ body.burette-mobile-host .buret-docking-poses button {
   padding: 0 12px;
 }
 .buret-superposition-apply {
-  border-color: color-mix(in srgb, var(--buret-molstar-accent) 70%, var(--buret-menu-border)) !important;
-  background: color-mix(in srgb, var(--buret-molstar-accent) 30%, var(--buret-control-fill)) !important;
+  border-color: transparent !important;
+  background: var(--buret-toolbar-color) !important;
+  color: var(--buret-toolbar-background) !important;
+  font-weight: 500;
 }
 body.burette-mobile-host .buret-superposition-panel {
   top: auto;

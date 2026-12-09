@@ -33,15 +33,14 @@ the full shared workspace; the compact resource is separate. Both use the same
 session and control tools without a localhost server or upload, but the compact
 viewer is single-document: `open_files`, tabs, molecular editor, Story, docking, panels
 and xyzrender are rejected there. Use `burette.open_viewer` for those.
-Pass up to seven `additionalFiles` to `open_viewer` (16 MiB total). Switching,
+Pass up to 31 `additionalFiles` to `open_viewer` (32 unique files / 32 MiB total, 16 MiB per file). Switching,
 closing and reordering stay in that workspace. Inspect
 `activeDocument`, `activeSurface`, and `tabs`; control tabs using `activate_tab`,
 `close_tab`, `close_other_tabs`, `close_all_tabs`, or `move_tab`, with `tabId`
 and a zero-based `toIndex` for movement. Re-observe after switching before
 sending molecular commands. Unvisited tabs stay cold; visited pages remain
 mounted until their tab closes or the host unmounts the workspace.
-Use `view: "ketcher"` to seed from the first MOL/SDF/SMILES/KET file, or
-`view: "docking"` with `file` as receptor and `additionalFiles` as ligands.
+Use `view: "ketcher"` to seed from the first MOL/SDF/SMILES/KET file. For ligand pose overlays on a receptor, never merge multiple ligand poses into one flat PDB: pass `view: "docking"` with `file` as receptor, `additionalFiles` as separate ligand pose files or a multi-pose SDF, and `poseMode: "all"` to overlay all poses immediately with the pose stepper, reference pinning, per-pose coloring, and Align/RMSD. To open 2–8 separate docking complexes as tabs in one side pane (even while awaiting mount), pass `dockingSets: [{ receptor, ligands: [...], poseMode: "all" }, ...]`. To add another docking tab to an already mounted workspace, call `control_inline_viewer` with `{ type: "open_docking_view", receptorPath, ligandPaths, poseMode: "all" }`; toggle pose overlay live with `set_sdf_pose_mode` or `set_sdf_pose_index`. For >8 complexes or custom-styled narrative scenes, author self-contained `.mvsx` files.
 For native follow-up controls, send `control_inline_viewer.action` with
 `type: "control_ketcher"`, observed `surfaceId`/`expectedRevision`
 (`chemicalEditor.surfaceId`/`structureRevision`), and the molecular editor command; all
@@ -71,7 +70,7 @@ names the placement and size; the bottom dock needs the side pane
    `action: { type: "open_files", paths: ["/absolute/new-file.pdb"] }`.
    The public control call authorizes and snapshots new files before opening
    internal tabs; duplicates focus the existing file. The whole session remains
-   bounded to 8 unique files and 16 MiB. A suspended pane must be brought back,
+   bounded to 32 unique files and 32 MiB total (16 MiB per file). A suspended pane must be brought back,
    not replaced by another opener. Only use an opener for the first file,
    an expired/closed session, or an explicitly requested separate workspace.
 2. Keep its `sessionId`; a successful open means created, not rendered.

@@ -174,7 +174,13 @@
       for (const pair of result.pairs || []) {
         const row = element('div', 'buret-superposition-result-row');
         row.append(element('strong', '', pair.movingLabel || 'Moving structure'));
-        const metrics = [`${pair.matchedCount ?? '—'} ${pair.matchedUnit || 'pairs'}`, `RMSD ${formatMetric(pair.rmsdAngstrom)} Å`];
+        const metrics = [];
+        if (pair.matchedCount != null && Number.isFinite(Number(pair.matchedCount))) {
+          metrics.push(`${pair.matchedCount} ${pair.matchedUnit || 'pairs'}`);
+        }
+        if (Number.isFinite(Number(pair.rmsdAngstrom))) {
+          metrics.push(`RMSD ${formatMetric(pair.rmsdAngstrom)} Å`);
+        }
         if (pair.tmScores) {
           metrics.push(`TM ${formatMetric(pair.tmScores.referenceNormalized, 4)} / ${formatMetric(pair.tmScores.movingNormalized, 4)}`);
         }

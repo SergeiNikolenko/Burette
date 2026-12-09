@@ -13,7 +13,7 @@ function decodeBase64(base64) {
 }
 
 // Longest wait for the observation to show a finished tab or file action.
-const settleTimeouts = { open_files: 10000, focus: 6000, open_file: 6000 };
+const settleTimeouts = { open_files: 10000, open_docking_view: 10000, focus: 6000, open_file: 6000 };
 
 export function createWorkspaceTransport({ descriptor, assets, exchange, isClosed, observe, setDisplayMode, decorateState = value => value, agent = null, prepareOpen = () => {}, sourceChunkBytes = 192 * 1024 }) {
   const originals = window.fetch.bind(window);
@@ -25,8 +25,24 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
   const handed = new Map();
   const sources = new Map();
   let latest = {};
-  let initialAction = descriptor.view === 'ketcher' ? { type: 'open_ketcher' }
-    : descriptor.view === 'docking' ? { type: 'open_docking_view', receptorPath: descriptor.documents[0].path, ligandPaths: descriptor.documents.slice(1).map(item => item.path) } : null;
+  const initialActions = descriptor.view === 'ketcher' ? [{ type: 'open_ketcher' }]
+    : Array.isArray(descriptor.dockingSets) && descriptor.dockingSets.length
+      ? descriptor.dockingSets.map(set => ({
+        type: 'open_docking_view',
+        receptorPath: set.receptor,
+        ligandPaths: set.ligands,
+        ...(set.poseMode != null ? { poseMode: set.poseMode } : {}),
+        ...(set.sceneMode != null ? { sceneMode: set.sceneMode } : {}),
+        ...(set.activePose != null ? { activePose: set.activePose } : {}),
+      }))
+      : descriptor.view === 'docking'
+        ? [{
+          type: 'open_docking_view',
+          receptorPath: descriptor.documents[0].path,
+          ligandPaths: descriptor.documents.slice(1).map(item => item.path),
+          ...(descriptor.dockingOptions || {}),
+        }]
+        : [];
   let pendingStartup;
   let seeded = descriptor.view !== 'ketcher' || !descriptor.documents?.length;
   let startupError;
@@ -36,7 +52,7 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
     return item;
   }
   function source(item) {
-    // Session snapshots are immutable and bounded to 8 files / 16 MiB total.
+    // Session snapshots are immutable and bounded to 32 files / 32 MiB total.
     // Share concurrent reads and retain verified bytes across tab revisits.
     if (!sources.has(item.id)) sources.set(item.id, readSource(item).catch(error => {
       sources.delete(item.id);
@@ -73,7 +89,7 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
     const active = latest.activeDocument?.path ? latest.activeDocument : null;
     return decorateState({ ...latest, mode: 'native-mcp-workspace', transport: 'mcp-app',
       capabilities: { addFiles: true },
-      ready: !initialAction && !pendingStartup && seeded && !startupError && Boolean(active?.ready || latest.activeSurface?.ready),
+      ready: initialActions.length === 0 && !pendingStartup && seeded && !startupError && Boolean(active?.ready || latest.activeSurface?.ready),
       ...(startupError ? { error: startupError } : {}),
       activeDocument: active ? { ...active, id: latest.viewerAgent?.documentId } : null,
       selection: latest.scene?.selection?.counts ?? null,
@@ -95,6 +111,7 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
   function settled(action) {
     const tabs = latest.tabs || [];
     if (action.type === 'open_files') return action.paths.every(path => tabs.some(tab => tab.path === path)) && state().ready;
+    if (action.type === 'open_docking_view') return Boolean(latest.activeDocument?.path?.startsWith('burette-docking://')) && state().ready;
     if (action.type !== 'manage_tabs') return true;
     if (action.operation === 'focus') return latest.activeTabId === action.tabId && state().ready;
     if (action.operation === 'open_file') return tabs.some(tab => tab.path === action.path) && state().ready;
@@ -130,11 +147,10 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
     })().catch(() => handled.delete(actionId));
   }
   async function actions() {
-    if (initialAction) {
+    if (!pendingStartup && initialActions.length > 0) {
       const id = crypto.randomUUID();
       startupIds.add(id);
-      pendingStartup = { id, action: initialAction, status: 'queued' };
-      initialAction = null;
+      pendingStartup = { id, action: initialActions.shift(), status: 'queued' };
     }
     if (!pendingStartup && !seeded && latest.chemicalEditor?.phase === 'ready') {
       seeded = true;
@@ -274,6 +290,6 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
     return json({ error: `This operation is not available in the native workspace: ${path}` }, 404);
   }
   return { fetch: (input, init) => request(input, init).catch(error => json({ error: error.message }, 400)), state, source,
-    dispose() { downloads.dispose(); latest = {}; initialAction = null; pendingStartup = null; startupIds.clear(); sources.clear(); handled.clear(); handed.clear(); },
+    dispose() { downloads.dispose(); latest = {}; initialActions.length = 0; pendingStartup = null; startupIds.clear(); sources.clear(); handled.clear(); handed.clear(); },
   };
 }

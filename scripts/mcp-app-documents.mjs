@@ -4,7 +4,9 @@ import { basename, extname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
-const maxBytes = 16 * 1024 * 1024;
+export const MAX_WORKSPACE_FILES = 32;
+const maxFileBytes = 16 * 1024 * 1024;
+const maxTotalBytes = 32 * 1024 * 1024;
 const workspaceExtensions = new Set(['.pdb', '.ent', '.pdbqt', '.pqr', '.cif', '.mmcif', '.gro', '.mol2', '.sdf', '.sd', '.mol', '.smi', '.smiles', '.csv', '.tsv', '.mvsj', '.mvsx', '.ket', '.rxn', '.xyz']);
 // gzip and BGZF copies of coordinate files open as their inner format. The
 // browser's DecompressionStream stops after the first gzip member, so BGZF
@@ -12,17 +14,17 @@ const workspaceExtensions = new Set(['.pdb', '.ent', '.pdbqt', '.pqr', '.cif', '
 const compressedStructure = /\.(pdb|ent|cif|mmcif)\.(?:gz|bgz|bgzf)$/u;
 
 function inflate(path, bytes) {
-  try { return gunzipSync(bytes, { maxOutputLength: maxBytes }); }
+  try { return gunzipSync(bytes, { maxOutputLength: maxFileBytes }); }
   catch (error) {
     throw new Error(error.code === 'ERR_BUFFER_TOO_LARGE' ? 'Decompressed structure exceeds 16 MiB.' : `Cannot decompress ${basename(path)}.`);
   }
 }
 
 export async function snapshotMcpDocuments(files, workspace, existing = []) {
-  if (!Array.isArray(files) || !files.length || files.length > 8 || files.some(file => typeof file !== 'string' || !file)) throw new Error('Provide between 1 and 8 file paths.');
+  if (!Array.isArray(files) || !files.length || files.length > MAX_WORKSPACE_FILES || files.some(file => typeof file !== 'string' || !file)) throw new Error(`Provide between 1 and ${MAX_WORKSPACE_FILES} file paths.`);
   const paths = [...new Set(await Promise.all(files.map(file => realpath(file))))];
   const additions = paths.filter(path => !existing.some(item => item.path === path));
-  if (existing.length + additions.length > 8) throw new Error('A native workspace supports at most 8 files.');
+  if (existing.length + additions.length > MAX_WORKSPACE_FILES) throw new Error(`A native workspace supports at most ${MAX_WORKSPACE_FILES} files.`);
   const snapshots = [];
   let totalBytes = existing.reduce((sum, item) => sum + item.byteCount, 0);
   for (const path of additions) {
@@ -30,10 +32,10 @@ export async function snapshotMcpDocuments(files, workspace, existing = []) {
     const extension = compressed ? `.${compressed[1]}` : extname(path).toLowerCase();
     if (!(workspace ? workspaceExtensions.has(extension) : ['.pdb', '.cif', '.mmcif'].includes(extension))) throw new Error('Unsupported native workspace file format.');
     const info = await stat(path);
-    if (!info.isFile() || info.size > maxBytes || info.size === 0) throw new Error('Structure must be a nonempty regular file of at most 16 MiB.');
+    if (!info.isFile() || info.size > maxFileBytes || info.size === 0) throw new Error('Structure must be a nonempty regular file of at most 16 MiB.');
     const bytes = compressed ? inflate(path, await readFile(path)) : await readFile(path);
     totalBytes += bytes.length;
-    if (!bytes.length || totalBytes > maxBytes) throw new Error('Native workspace sources exceed 16 MiB in total or are empty.');
+    if (!bytes.length || totalBytes > maxTotalBytes) throw new Error('Native workspace sources exceed 32 MiB in total or are empty.');
     snapshots.push({ bytes, document: { id: randomUUID(), label: basename(path), path, format: ['.cif', '.mmcif'].includes(extension) ? 'mmcif' : extension.slice(1), byteCount: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') } });
   }
   return { paths, snapshots };

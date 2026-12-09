@@ -384,7 +384,7 @@ export async function startNativeWorkspace(app, initialResult) {
       showWorkspaceOpening(status);
       assets = createWorkspaceAssets({ manifest, batchMaxBytes, maxChunkBytes, exchange, isClosed: () => lifetime.closed });
       checkpoint = loadedCheckpoint;
-      const descriptor = { ...result.structuredContent, ...(checkpoint.restored ? { view: 'auto' } : {}), documents: mounted.documents || result.structuredContent.documents };
+      const descriptor = { ...result.structuredContent, ...(checkpoint.restored ? { view: 'auto', dockingSets: undefined, dockingOptions: undefined } : {}), documents: mounted.documents || result.structuredContent.documents };
       emptyWorkspace = descriptor.documents.length === 0 && descriptor.view !== 'ketcher';
       const agent = createWorkspaceAgent({ displayMode: () => placement.mode });
       if (descriptor.view === 'xyzrender') agent.request(descriptor.documents.map(item => item.path), 'xyzrender');
