@@ -368,6 +368,7 @@ assert.equal(alignmentCommits, 1);
     groupControls: [], prepared: {}, editPoseVisibility() {}, openPickerMenu() {}, poseActions() {}, poseDots: [],
     createPoseDot: () => document.createElement('button'),
     createPosePin: () => Object.assign(document.createElement('button'), { className: 'buret-docking-pose-pin' }),
+    createMarqueeRowName: (_trigger, label) => Object.assign(document.createElement('span'), { textContent: label }),
     dockingPoseSetColor: () => 0, sceneTreeColorHex: () => '#000000',
     sceneTreeIconElement: () => document.createElement('span'), APP_ICON_DATA: {},
   });
