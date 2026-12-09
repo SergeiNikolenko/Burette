@@ -12,6 +12,7 @@ import {
 import { createSelectionContext } from "../apps/burette-public-plugin/lib/hosted-context.ts";
 import {
   deleteBrowserDevVirtualTextDocument,
+  openBrowserDevDockingDocumentFromPayloads,
   openBrowserDevMolstarContextDocument,
   openBrowserDevTextDocument,
   readBrowserDevVirtualTextDocument,
@@ -231,6 +232,38 @@ assert.deepEqual(selectionContext?.structuredContent.burette.activeSelection.ato
   { chain: "A", sequence: 12, compId: "CYS", atomName: "CA" },
 ]);
 assert.equal(createSelectionContext(null, "document-1").structuredContent.burette.activeSelection, null);
+
+const dockingStructure = parseHostedMcpStructureResult({
+  structuredContent: { fileName: "8BOM docking" },
+  _meta: {
+    structure: {
+      kind: "docking",
+      format: "pdb",
+      label: "8BOM docking",
+      data: "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\nEND\n",
+      docking: {
+        poseMode: "all",
+        activePose: 0,
+        ligands: [{
+          label: "poses.sdf",
+          format: "sdf",
+          data: "pose1\n  test\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+        }],
+      },
+    },
+  },
+});
+assert.equal(dockingStructure?.kind, "docking");
+assert.equal(dockingStructure?.docking?.poseMode, "all");
+const hostedDockingDoc = await openBrowserDevDockingDocumentFromPayloads(
+  { label: dockingStructure.label, format: dockingStructure.format, data: dockingStructure.data },
+  dockingStructure.docking.ligands,
+  defaultPreferences,
+  { label: dockingStructure.label, poseMode: dockingStructure.docking.poseMode, activePose: dockingStructure.docking.activePose },
+);
+assert.equal(hostedDockingDoc.extension, "docking");
+assert.equal(hostedDockingDoc.dockingRequest?.poseMode, "all");
+assert.match(hostedDockingDoc.runtimePath, /"poseMode":"all"/);
 
 console.log("Hosted MCP widget contract tests passed");
 await import('./test-hosted-scene-actions.mjs');

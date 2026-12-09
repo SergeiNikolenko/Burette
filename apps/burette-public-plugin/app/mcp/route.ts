@@ -9,6 +9,7 @@ import { z } from "zod/v4";
 import {
   APP_ONLY_TOOL_META,
   BURETTE_CLOUD_ICONS,
+  dockingPosesInputSchema,
   entrypointToolMeta,
   fileEntrypointInputSchema,
   fileReferenceSchema,
@@ -424,6 +425,79 @@ function createServer(): McpServer {
                 kind: prepared.summary.source === "attachment" ? "attachment" : "inline",
                 fileName: prepared.summary.fileName,
               },
+              actions: [],
+            },
+          },
+        };
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  registerAppTool(
+    server,
+    "preview_docking_poses",
+    {
+      title: "Preview docking poses",
+      description:
+        "Overlay pre-computed ligand docking poses on a receptor in Burette\'s native docking viewer with pose switching, simultaneous pose overlay (poseMode:\"all\"), reference pinning, per-pose carbon coloring, and alignment. Never merge multiple ligand poses into one flat PDB. Provide one receptor (receptorPdbId, receptorFile, or inline receptorContent) and pre-computed ligand pose(s) (ligandFile, ligandFiles, or inline multi-pose SDF ligandContent) within 3 MiB total. Visualization only: does not run docking, scoring, or MD simulations.",
+      inputSchema: dockingPosesInputSchema,
+      outputSchema: z.object(publicStructureOutputSchema),
+      annotations: RCSB_TOOL_ANNOTATIONS,
+      ...NOAUTH_TOOL_SECURITY,
+      _meta: {
+        ...viewerToolMeta("Preparing docking pose overlay…", "Docking pose overlay ready"),
+        "openai/fileParams": ["receptorFile", "ligandFile"],
+      },
+    },
+    async (input: z.infer<typeof dockingPosesInputSchema>) => {
+      try {
+        const receptor = input.receptorPdbId
+          ? await preparePdbStructure(input.receptorPdbId)
+          : input.receptorFile
+            ? await prepareAttachedStructure(input.receptorFile)
+            : prepareStructureText(input.receptorContent!, `receptor.${input.receptorFormat === "mmcif" ? "cif" : "pdb"}`, "inline");
+        const ligands = input.ligandFile
+          ? [await prepareAttachedStructure(input.ligandFile)]
+          : input.ligandFiles
+            ? await Promise.all(input.ligandFiles.map((file) => prepareAttachedStructure(file)))
+            : [prepareStructureText(input.ligandContent!, `poses.${input.ligandFormat ?? "sdf"}`, "inline")];
+        const totalBytes = receptor.summary.byteCount + ligands.reduce((sum, item) => sum + item.summary.byteCount, 0);
+        if (totalBytes > MAX_PUBLIC_STRUCTURE_BYTES) {
+          throw new StructureServiceError(
+            "STRUCTURE_TOO_LARGE",
+            `Combined receptor and ligand inputs exceed the ${MAX_PUBLIC_STRUCTURE_BYTES} byte public preview limit.`,
+          );
+        }
+        const poseMode = input.poseMode ?? "all";
+        const label = input.title ?? `Docking: ${receptor.viewer.label} + ${ligands.length} ligand${ligands.length === 1 ? "" : "s"}`;
+        const summary = {
+          ...receptor.summary,
+          fileName: label.slice(0, 255),
+          kind: "Docking pose overlay",
+          byteCount: totalBytes,
+          summaryLine: `${receptor.summary.summaryLine}; ${ligands.length} ligand source${ligands.length === 1 ? "" : "s"} (${poseMode} pose overlay)`,
+          counts: { ...receptor.summary.counts, ligandSources: ligands.length },
+        };
+        return {
+          content: [{ type: "text" as const, text: structureSummaryText(summary) }],
+          structuredContent: summary,
+          _meta: {
+            structure: {
+              ...receptor.viewer,
+              label,
+              kind: "docking",
+              docking: {
+                poseMode,
+                activePose: input.activePose ?? 0,
+                ligands: ligands.map((item) => item.viewer),
+              },
+            },
+            scene: {
+              source: input.receptorPdbId
+                ? { kind: "pdb", pdbId: input.receptorPdbId.toUpperCase() }
+                : { kind: input.receptorFile ? "attachment" : "inline", fileName: label },
               actions: [],
             },
           },

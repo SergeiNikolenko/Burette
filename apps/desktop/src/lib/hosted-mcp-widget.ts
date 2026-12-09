@@ -18,7 +18,12 @@ export type HostedMcpStructure = {
   data: string;
   format: string;
   label: string;
-  kind: "structure" | "grid";
+  kind: "structure" | "grid" | "docking";
+  docking?: {
+    poseMode: "all" | "single";
+    activePose: number | null;
+    ligands: Array<{ data: string; format: string; label: string }>;
+  };
   source: UnknownRecord | null;
   actions: UnknownRecord[];
 };
@@ -131,6 +136,36 @@ export function parseHostedMcpStructureResult(value: unknown): HostedMcpStructur
     structure?.label,
     boundedLabel(structuredContent?.fileName ?? nestedStructuredContent?.fileName, "Molecular structure"),
   );
+  if (structure?.kind === "docking") {
+    const docking = record(structure.docking);
+    const rawLigands = Array.isArray(docking?.ligands) ? docking.ligands.slice(0, 8) : [];
+    let totalBytes = byteCount;
+    const ligands: Array<{ data: string; format: string; label: string }> = [];
+    for (const [index, entry] of rawLigands.entries()) {
+      const item = record(entry);
+      const ligData = typeof item?.data === "string" ? item.data : "";
+      const ligFormat = normalizedFormat(item?.format) ?? (typeof item?.format === "string" && ["mol", "mol2", "pdbqt"].includes(item.format.trim().toLowerCase()) ? item.format.trim().toLowerCase() : null);
+      if (!ligData || !ligFormat) return null;
+      totalBytes += new TextEncoder().encode(ligData).length;
+      if (totalBytes > MAX_HOSTED_STRUCTURE_BYTES) return null;
+      ligands.push({ data: ligData, format: ligFormat, label: boundedLabel(item?.label, `Ligand ${index + 1}`) });
+    }
+    if (ligands.length === 0) return null;
+    const poseMode = docking?.poseMode === "single" ? "single" : "all";
+    const rawPose = docking?.activePose;
+    const activePose = typeof rawPose === "number" && Number.isInteger(rawPose) && rawPose >= 0 ? rawPose : null;
+    return {
+      data,
+      format,
+      label,
+      kind: "docking",
+      docking: { poseMode, activePose, ligands },
+      source: record(scene?.source),
+      actions: Array.isArray(scene?.actions)
+        ? scene.actions.slice(0, 8).map(record).filter((action): action is UnknownRecord => action !== null)
+        : [],
+    };
+  }
   const kind = structure?.kind === "grid" || HOSTED_GRID_FORMATS.has(format) ? "grid" : "structure";
   return {
     data,

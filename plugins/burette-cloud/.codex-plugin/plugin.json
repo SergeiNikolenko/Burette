@@ -1,6 +1,6 @@
 {
   "name": "burette-cloud-viewer",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Inspect public PDB entries and supported attachments in a hosted molecular viewer, and sketch molecules in the Burette molecular editor. No local server or desktop installation required.",
   "author": {
     "name": "Burette contributors",
@@ -100,7 +100,7 @@
         "commerce_description": "No products are sold and no payments are processed."
       },
       "publication": {
-        "release_notes": "Burette Cloud 1.1.0 includes Burette's own molecular editor opening inline in chat, opens molecular structures in the Codex side panel, adds a Burette workspace tab with recent PDB entries, and opens structure and sketch files from the Codex file browser. No local executable or desktop installation."
+      "release_notes": "Burette Cloud 1.1.1 adds native docking pose overlay visualization (preview_docking_poses) for pre-computed receptor and ligand pose files with simultaneous pose overlay, pose switching, pinning, and alignment, plus pose-mode actions in render_molecular_scene."
       }
     }
   }

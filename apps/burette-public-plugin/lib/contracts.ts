@@ -230,6 +230,17 @@ const setFrameActionSchema = z.object({
   frame: z.number().int().nonnegative().max(10_000),
 }).strict();
 
+const setSdfPoseModeActionSchema = z.object({
+  type: z.literal("set_sdf_pose_mode"),
+  mode: z.enum(["single", "all"]),
+}).strict();
+
+const setSdfPoseIndexActionSchema = z.object({
+  type: z.literal("set_sdf_pose_index"),
+  index: z.number().int().nonnegative().max(10_000),
+  keepPoseMode: z.boolean().optional(),
+}).strict();
+
 const playModeActionSchema = z.object({
   type: z.literal("play_mode"),
   playing: z.boolean().optional(),
@@ -243,6 +254,8 @@ export const viewerActionSchema = z.discriminatedUnion("type", [
   focusActionSchema,
   visibilityActionSchema,
   setFrameActionSchema,
+  setSdfPoseModeActionSchema,
+  setSdfPoseIndexActionSchema,
   playModeActionSchema,
   z.object({ type: z.literal("clear_selection") }).strict(),
   z.object({ type: z.literal("reset_camera") }).strict(),
@@ -314,6 +327,58 @@ export const fileEntrypointInputSchema = {
 };
 
 type Entrypoint = { type: "thread" } | { type: "global" } | { type: "file"; extensions: string[] };
+
+export const dockingPosesInputSchema = z.object({
+  receptorPdbId: z.string().trim().regex(/^[0-9][A-Za-z0-9]{3}$/u).optional()
+    .describe("Public four-character PDB ID for the receptor, for example 1HTB."),
+  receptorFile: fileReferenceSchema.optional()
+    .describe("One authorized receptor PDB, ENT, CIF, or mmCIF attachment."),
+  receptorContent: z.string().min(1).max(MAX_INLINE_GRID_CONTENT_BYTES).optional()
+    .describe("Bounded inline receptor PDB or mmCIF coordinates."),
+  receptorFormat: z.enum(["pdb", "mmcif"]).optional()
+    .describe("Format for inline receptorContent (defaults to pdb)."),
+  ligandFile: fileReferenceSchema.optional()
+    .describe("One authorized single- or multi-pose ligand SDF, SD, MOL, MOL2, or PDBQT attachment."),
+  ligandFiles: z.array(fileReferenceSchema).min(1).max(8).optional()
+    .describe("Up to 8 authorized separate ligand pose attachments to overlay on the receptor."),
+  ligandContent: z.string().min(1).max(MAX_INLINE_GRID_CONTENT_BYTES).optional()
+    .describe("Bounded inline single- or multi-pose SDF, MOL, MOL2, or PDBQT ligand coordinates."),
+  ligandFormat: z.enum(["sdf", "mol", "mol2", "pdbqt"]).optional()
+    .describe("Format for inline ligandContent (defaults to sdf)."),
+  poseMode: z.enum(["all", "single"]).optional()
+    .describe("Initial pose display mode: all (default) overlays all poses immediately; single shows one active pose with the stepper."),
+  activePose: z.number().int().nonnegative().max(10_000).optional()
+    .describe("Zero-based starting pose index."),
+  title: z.string().trim().min(1).max(PUBLIC_OUTPUT_LIMITS.fileNameChars).optional()
+    .describe("Optional title for the docking pose comparison view."),
+}).strict().superRefine((input, context) => {
+  const receptorCount = [
+    input.receptorPdbId !== undefined,
+    input.receptorFile !== undefined,
+    input.receptorContent !== undefined,
+  ].filter(Boolean).length;
+  if (receptorCount !== 1) {
+    context.addIssue({
+      code: "custom",
+      path: ["receptorFile"],
+      message: "Provide exactly one of receptorPdbId, receptorFile, or receptorContent.",
+    });
+  }
+  const ligandCount = [
+    input.ligandFile !== undefined,
+    input.ligandFiles !== undefined,
+    input.ligandContent !== undefined,
+  ].filter(Boolean).length;
+  if (ligandCount !== 1) {
+    context.addIssue({
+      code: "custom",
+      path: ["ligandFile"],
+      message: "Provide exactly one of ligandFile, ligandFiles, or ligandContent.",
+    });
+  }
+});
+
+export type DockingPosesInput = z.infer<typeof dockingPosesInputSchema>;
 
 /** Metadata for a tool the host invokes as an entrypoint, never the model. */
 export function entrypointToolMeta(resourceUri: string, entrypoint: Entrypoint) {

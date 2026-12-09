@@ -105,6 +105,21 @@ export function sanitizeViewerActions(value: unknown): UnknownRecord[] {
       actions.push({ type, frame });
       continue;
     }
+    if (type === "set_sdf_pose_mode") {
+      if (Object.keys(action ?? {}).some((key) => key !== "type" && key !== "mode")) continue;
+      const mode = action?.mode;
+      if (mode !== "single" && mode !== "all") continue;
+      actions.push({ type, mode });
+      continue;
+    }
+    if (type === "set_sdf_pose_index") {
+      if (Object.keys(action ?? {}).some((key) => !["type", "index", "keepPoseMode"].includes(key))) continue;
+      const index = Number(action?.index);
+      if (!Number.isSafeInteger(index) || index < 0 || index > 10_000) continue;
+      if (action?.keepPoseMode !== undefined && typeof action.keepPoseMode !== "boolean") continue;
+      actions.push({ type, index, ...(action?.keepPoseMode === undefined ? {} : { keepPoseMode: action.keepPoseMode }) });
+      continue;
+    }
     if (type === "play_mode") {
       if (Object.keys(action ?? {}).some((key) => !["type", "playing", "fps", "loop", "frame"].includes(key))) continue;
       const out: UnknownRecord = { type };

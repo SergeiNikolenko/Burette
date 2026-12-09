@@ -14,6 +14,9 @@ required; private files still require explicit cloud-processing authorization.
 - Preview an interactive 2D molecule grid and filterable property table from
   bounded inline SMILES/properties, inline CSV/TSV/SMILES/SDF/DWAR text, or one
   authorized attachment up to 3 MiB.
+- Preview pre-computed docking pose overlays from one receptor (PDB ID,
+  authorized attachment, or bounded inline text) and one or more ligand pose
+  files in single-pose or all-poses overlay mode (up to 3 MiB total).
 - Prepare selections, focus and component visibility changes in the MCP App.
 - Open a temporary sketch in the Burette molecular editor and apply
   revision-checked edits.
