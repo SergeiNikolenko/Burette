@@ -61,11 +61,12 @@ function parseHexColor(value: unknown): string | null {
 
 const analyticsOrigin = window.__BURETTE_HOSTED_ANALYTICS_ORIGIN__;
 if (analyticsOrigin?.startsWith("https://")) {
+  const analyticsSurface = window.__BURETTE_HOSTED_KETCHER_WIDGET__ ? "editor" : "viewer";
   inject({
     mode: "production",
     disableAutoTrack: true,
     scriptSrc: `${analyticsOrigin}/_vercel/insights/script.js`,
-    viewEndpoint: `${analyticsOrigin}/api/analytics/view`,
+    viewEndpoint: `${analyticsOrigin}/api/analytics/view?surface=${analyticsSurface}`,
   });
   pageview({ route: "/mcp/widget", path: "/mcp/widget" });
 }

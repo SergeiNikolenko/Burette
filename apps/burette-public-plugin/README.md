@@ -90,9 +90,15 @@ from the model and conversation transcript.
 
 Hosting infrastructure may retain ordinary request metadata in platform logs.
 The hosted widget also sends one anonymized Vercel Web Analytics pageview for
-the fixed path `/mcp/widget` when it loads. Automatic URL tracking is disabled,
-and the event does not contain PDB IDs, filenames, molecular content, viewer
-selection, or chat/session identifiers.
+the fixed path `/mcp/widget` when it loads, along with two-dimension custom
+events (`widget_loaded` with the edge-derived ISO country code and widget
+surface `viewer` or `editor`, plus `widget_geo` with coarse country/region when
+provided by Vercel headers). In production, executed MCP tool calls also emit
+anonymized two-dimension server-side events (`mcp_tool_call` with tool name and
+outcome bucket, and `mcp_tool_input` with tool name and canonical input format).
+Automatic URL tracking is disabled, and events never contain PDB IDs,
+filenames, molecular content, SMILES, viewer selection, raw error messages, or
+chat/session identifiers.
 The public `/web-demo/index.html` surface additionally sends privacy-safe custom
 events and Speed Insights. Events cover sessions, screen and structure views,
 stable UI controls, command categories, search-length buckets, settings changes,

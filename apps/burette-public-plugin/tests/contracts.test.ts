@@ -469,7 +469,7 @@ describe("viewer resource contract", () => {
     expect(source).toContain("await app.updateModelContext(params)");
     expect(source).toContain('from "@vercel/analytics"');
     expect(source).toContain("disableAutoTrack: true");
-    expect(source).toContain('viewEndpoint: `${analyticsOrigin}/api/analytics/view`');
+    expect(source).toContain('viewEndpoint: `${analyticsOrigin}/api/analytics/view?surface=${analyticsSurface}`');
     expect(source).toContain('route: "/mcp/widget", path: "/mcp/widget"');
     expect(source).not.toContain("pdbId");
     expect(source).not.toContain("fileName");

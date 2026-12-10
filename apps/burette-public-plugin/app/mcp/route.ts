@@ -33,6 +33,16 @@ import {
 import { getAppOrigin } from "@/lib/origin";
 import { searchPdbMentions } from "@/lib/pdb-mentions";
 import {
+  classifyMcpError,
+  normalizeFormatFromFileName,
+  normalizeFormatToken,
+  recordMcpToolTelemetry,
+  scheduleTelemetry,
+  type McpToolName,
+  type TelemetryFormat,
+  type TelemetryOutcome,
+} from "@/lib/telemetry";
+import {
   MAX_PUBLIC_STRUCTURE_BYTES,
   prepareAttachedStructure,
   preparePdbStructure,
@@ -181,8 +191,21 @@ function ketcherReadyText(snapshot: ReturnType<typeof hostedKetcherSnapshot> | u
   return `Molecular editor is ready with a ${structure.kind} of ${structure.atomCount} atoms and ${structure.bondCount} bonds${smiles} at structure revision ${snapshot.structureRevision}. Nothing was written to a file.`;
 }
 
-function createServer(): McpServer {
+function createServer(requestUserAgent?: string | null): McpServer {
   const appOrigin = getAppOrigin();
+  const reportTool = (
+    tool: McpToolName,
+    outcome: TelemetryOutcome,
+    format?: TelemetryFormat,
+  ) => {
+    scheduleTelemetry(() => recordMcpToolTelemetry({
+      appOrigin,
+      tool,
+      outcome,
+      format,
+      userAgent: requestUserAgent,
+    }));
+  };
   // Hosts show this icon next to widget context cards above the composer.
   const server = new McpServer({
     name: "burette-molecular-viewer",
@@ -258,8 +281,10 @@ function createServer(): McpServer {
       _meta: ketcherToolMeta("Opening molecular editor…", "Molecular editor ready"),
     },
     async ({ structure }: { structure?: z.infer<typeof ketcherStructureSchema> }) => {
+      const format: TelemetryFormat = structure?.format ?? "empty";
       const created = createHostedKetcherSurface(structure);
       if (!created.ok) {
+        reportTool("open_molecular_editor", classifyMcpError(created.error), format);
         return {
           isError: true,
           content: [{ type: "text" as const, text: created.error.message }],
@@ -278,6 +303,7 @@ function createServer(): McpServer {
             content: created.surface.input.content,
           }
         : null;
+      reportTool("open_molecular_editor", "ok", format);
       return {
         content: [{ type: "text" as const, text: ketcherReadyText(snapshot?.snapshot) }],
         structuredContent: {
@@ -313,11 +339,13 @@ function createServer(): McpServer {
       _meta: ketcherToolMeta("Applying editor action…", "Editor action complete"),
     },
     async ({ action: rawAction }: { action: z.infer<typeof ketcherActionInputSchema> }) => {
+      const format: TelemetryFormat = rawAction.command;
       const action = rawAction.actionId
         ? rawAction
         : { ...rawAction, actionId: `ketcher-${randomUUID()}` };
       const validation = validateKetcherAction(action);
       if (!validation.ok) {
+        reportTool("control_molecular_editor", classifyMcpError(validation.error), format);
         return {
           isError: true,
           content: [{ type: "text" as const, text: validation.error.message }],
@@ -325,6 +353,11 @@ function createServer(): McpServer {
         };
       }
       const result = executeHostedKetcherAction(action);
+      reportTool(
+        "control_molecular_editor",
+        result.ok ? "ok" : classifyMcpError(result.error),
+        format,
+      );
       return {
         content: [{ type: "text" as const, text: result.ok ? "Molecular editor action complete." : result.error?.message || "Molecular editor action failed." }],
         ...(result.ok ? {} : { isError: true }),
@@ -369,6 +402,12 @@ function createServer(): McpServer {
     async ({ structureFile }: { structureFile: z.infer<typeof fileReferenceSchema> }) => {
       try {
         const prepared = await prepareAttachedStructure(structureFile);
+        const fileFormat = normalizeFormatFromFileName(structureFile.file_name);
+        reportTool(
+          "preview_molecular_file",
+          "ok",
+          fileFormat !== "other" ? fileFormat : normalizeFormatToken(prepared.summary.format),
+        );
         return {
           content: [
             {
@@ -386,6 +425,11 @@ function createServer(): McpServer {
           },
         };
       } catch (error) {
+        reportTool(
+          "preview_molecular_file",
+          classifyMcpError(error),
+          normalizeFormatFromFileName(structureFile.file_name),
+        );
         return toolError(error);
       }
     },
@@ -410,6 +454,11 @@ function createServer(): McpServer {
     async (input: z.infer<typeof moleculeGridInputSchema>) => {
       try {
         const prepared = await prepareMoleculeGrid(input);
+        reportTool(
+          "preview_molecule_grid",
+          "ok",
+          input.molecules ? "inline_molecules" : normalizeFormatToken(prepared.viewer.format),
+        );
         return {
           content: [
             {
@@ -430,6 +479,15 @@ function createServer(): McpServer {
           },
         };
       } catch (error) {
+        reportTool(
+          "preview_molecule_grid",
+          classifyMcpError(error),
+          input.molecules
+            ? "inline_molecules"
+            : input.gridFile
+              ? normalizeFormatFromFileName(input.gridFile.file_name)
+              : undefined,
+        );
         return toolError(error);
       }
     },
@@ -452,6 +510,9 @@ function createServer(): McpServer {
       },
     },
     async (input: z.infer<typeof dockingPosesInputSchema>) => {
+      const dockingFormat: TelemetryFormat = (input.poseMode ?? "all") === "single"
+        ? "docking_single"
+        : "docking_all";
       try {
         const receptor = input.receptorPdbId
           ? await preparePdbStructure(input.receptorPdbId)
@@ -480,6 +541,7 @@ function createServer(): McpServer {
           summaryLine: `${receptor.summary.summaryLine}; ${ligands.length} ligand source${ligands.length === 1 ? "" : "s"} (${poseMode} pose overlay)`,
           counts: { ...receptor.summary.counts, ligandSources: ligands.length },
         };
+        reportTool("preview_docking_poses", "ok", dockingFormat);
         return {
           content: [{ type: "text" as const, text: structureSummaryText(summary) }],
           structuredContent: summary,
@@ -503,6 +565,7 @@ function createServer(): McpServer {
           },
         };
       } catch (error) {
+        reportTool("preview_docking_poses", classifyMcpError(error), dockingFormat);
         return toolError(error);
       }
     },
@@ -529,6 +592,11 @@ function createServer(): McpServer {
         const prepared = input.source === "pdb"
           ? await preparePdbStructure(input.pdbId!)
           : await prepareAttachedStructure(input.structureFile!);
+        reportTool(
+          "render_molecular_scene",
+          "ok",
+          input.source === "pdb" ? "rcsb_pdb" : normalizeFormatToken(prepared.summary.format),
+        );
         const sourceDescriptor = input.source === "pdb"
           ? { kind: "pdb", pdbId: input.pdbId!.toUpperCase() }
           : {
@@ -547,6 +615,13 @@ function createServer(): McpServer {
           },
         };
       } catch (error) {
+        reportTool(
+          "render_molecular_scene",
+          classifyMcpError(error),
+          input.source === "pdb"
+            ? "rcsb_pdb"
+            : normalizeFormatFromFileName(input.structureFile?.file_name),
+        );
         return toolError(error);
       }
     },
@@ -574,6 +649,7 @@ function createServer(): McpServer {
     async ({ pdbId }: { pdbId: string }) => {
       try {
         const prepared = await preparePdbStructure(pdbId);
+        reportTool("preview_pdb_structure", "ok", "rcsb_pdb");
         return {
           content: [
             {
@@ -591,6 +667,7 @@ function createServer(): McpServer {
           },
         };
       } catch (error) {
+        reportTool("preview_pdb_structure", classifyMcpError(error), "rcsb_pdb");
         return toolError(error);
       }
     },
@@ -615,11 +692,14 @@ function createServer(): McpServer {
         ...NOAUTH_TOOL_SECURITY,
         _meta: entrypointToolMeta(VIEWER_RESOURCE_URI, { type }),
       },
-      async () => ({
-        content: [{ type: "text" as const, text: "Burette workspace opened." }],
-        structuredContent: { entrypoint: type },
-        _meta: { workspace: { entrypoint: type } },
-      }),
+      async () => {
+        reportTool(name, "ok", type === "thread" ? "workspace_thread" : "workspace_global");
+        return {
+          content: [{ type: "text" as const, text: "Burette workspace opened." }],
+          structuredContent: { entrypoint: type },
+          _meta: { workspace: { entrypoint: type } },
+        };
+      },
     );
   }
 
@@ -636,8 +716,11 @@ function createServer(): McpServer {
     },
     async ({ query }) => {
       try {
-        return { content: [], structuredContent: { items: await searchPdbMentions(query) } };
+        const items = await searchPdbMentions(query);
+        reportTool("search_pdb_mentions", "ok", "pdb_mentions");
+        return { content: [], structuredContent: { items } };
       } catch (error) {
+        reportTool("search_pdb_mentions", classifyMcpError(error), "pdb_mentions");
         return toolError(error);
       }
     },
@@ -657,11 +740,14 @@ function createServer(): McpServer {
       ...NOAUTH_TOOL_SECURITY,
       _meta: entrypointToolMeta(VIEWER_RESOURCE_URI, { type: "file", extensions: STRUCTURE_FILE_EXTENSIONS }),
     },
-    async ({ file }: { file: { name: string } }) => ({
-      content: [{ type: "text" as const, text: `Opening ${file.name} in Burette.` }],
-      structuredContent: { entrypoint: "file" as const },
-      _meta: { workspace: { entrypoint: "file" } },
-    }),
+    async ({ file }: { file: { name: string } }) => {
+      reportTool("open_structure_file", "ok", normalizeFormatFromFileName(file.name));
+      return {
+        content: [{ type: "text" as const, text: `Opening ${file.name} in Burette.` }],
+        structuredContent: { entrypoint: "file" as const },
+        _meta: { workspace: { entrypoint: "file" } },
+      };
+    },
   );
 
   registerAppTool(
@@ -676,11 +762,14 @@ function createServer(): McpServer {
       ...NOAUTH_TOOL_SECURITY,
       _meta: entrypointToolMeta(KETCHER_RESOURCE_URI, { type: "file", extensions: SKETCH_FILE_EXTENSIONS }),
     },
-    async ({ file }: { file: { name: string } }) => ({
-      content: [{ type: "text" as const, text: `Opening ${file.name} in the molecular editor.` }],
-      structuredContent: { entrypoint: "file" as const },
-      _meta: { workspace: { entrypoint: "file" } },
-    }),
+    async ({ file }: { file: { name: string } }) => {
+      reportTool("open_sketch_file", "ok", normalizeFormatFromFileName(file.name));
+      return {
+        content: [{ type: "text" as const, text: `Opening ${file.name} in the molecular editor.` }],
+        structuredContent: { entrypoint: "file" as const },
+        _meta: { workspace: { entrypoint: "file" } },
+      };
+    },
   );
 
   registerAppTool(
@@ -703,6 +792,12 @@ function createServer(): McpServer {
         const prepared = isGridExtension(fileName) && !/\.(?:sdf|sd)$/iu.test(fileName)
           ? prepareGridText(content, fileName, "attachment")
           : prepareStructureText(content, fileName, "attachment");
+        const fileFormat = normalizeFormatFromFileName(fileName);
+        reportTool(
+          "prepare_structure_content",
+          "ok",
+          fileFormat !== "other" ? fileFormat : normalizeFormatToken(prepared.summary.format),
+        );
         return {
           content: [{ type: "text" as const, text: structureSummaryText(prepared.summary) }],
           structuredContent: prepared.summary,
@@ -712,6 +807,11 @@ function createServer(): McpServer {
           },
         };
       } catch (error) {
+        reportTool(
+          "prepare_structure_content",
+          classifyMcpError(error),
+          normalizeFormatFromFileName(fileName),
+        );
         return toolError(error);
       }
     },
@@ -735,7 +835,7 @@ function withCors(response: Response): Response {
 }
 
 async function handleMcpRequest(request: Request): Promise<Response> {
-  const server = createServer();
+  const server = createServer(request.headers.get("user-agent"));
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
   });
