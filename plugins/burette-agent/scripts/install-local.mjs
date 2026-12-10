@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(scriptDir, "..");
 const repoRoot = path.resolve(pluginRoot, "..", "..");
+const installRepoRoot = resolveInstallRepoRoot(repoRoot);
 const shouldBuild = process.argv.includes("--build");
 const home = process.env.HOME;
 
@@ -172,8 +173,26 @@ async function stagePlugin() {
   // Composed packages already identify the source checkout that built their
   // backend. Installing from scratch staging must preserve that provenance.
   if (isSourceCheckout() || !existsSync(sourceMetadata)) {
-    await writeFile(sourceMetadata, `${JSON.stringify({ repoRoot }, null, 2)}\n`);
+    await writeFile(sourceMetadata, `${JSON.stringify({ repoRoot: installRepoRoot }, null, 2)}\n`);
   }
+}
+
+function resolveInstallRepoRoot(checkoutRoot) {
+  if (process.env.BURETTE_INSTALL_REPO_ROOT?.trim()) {
+    return path.resolve(process.env.BURETTE_INSTALL_REPO_ROOT.trim());
+  }
+  const common = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    cwd: checkoutRoot,
+    encoding: "utf8",
+  });
+  if (common.status === 0) {
+    const commonDir = common.stdout.trim();
+    if (commonDir && path.basename(commonDir) === ".git") {
+      const primary = path.dirname(commonDir);
+      if (existsSync(path.join(primary, "package.json"))) return primary;
+    }
+  }
+  return checkoutRoot;
 }
 
 function installWithCodex(command) {

@@ -88,6 +88,7 @@ export async function startNativeWorkspace(app, initialResult) {
   const paintedDocuments = new Set();
   let runtimeLoaded = false;
   let startupFailed = false;
+  let failureMessage;
   let latestState;
   let loadingDeadline;
   // A tab or sidebar entrypoint opens without files: its welcome screen is
@@ -105,11 +106,22 @@ export async function startNativeWorkspace(app, initialResult) {
       status.hidden = true;
     }
   }
+  const errorContext = message => ({ content: [{ type: 'text', annotations: { audience: ['assistant'] },
+    text: `Burette workspace failed to render${session ? ` (sessionId ${session.sessionId})` : ''}: ${message}. Do not assume the molecular view is visible to the user.` }] });
   function fail(message) {
     clearTimeout(loadingDeadline);
     startupFailed = true;
+    failureMessage = String(message || 'Workspace failed to load.').slice(0, 1000);
     root.inert = true;
-    showWorkspaceFailure(status, message, retryWorkspace);
+    showWorkspaceFailure(status, failureMessage, retryWorkspace);
+    if (!transport && app.getHostCapabilities()?.updateModelContext) {
+      const context = errorContext(failureMessage);
+      const signature = JSON.stringify(context);
+      if (!sendingAnnotations && signature !== contextSignature) {
+        contextSignature = signature;
+        contextQueue = contextQueue.then(() => app.updateModelContext(lifetime.closed ? { content: [] } : context)).catch(() => { contextSignature = ''; });
+      }
+    }
   }
   // A workspace the user opened from a host entrypoint is unknown to the model,
   // so its idle context names the session the model can add files to.
@@ -309,7 +321,10 @@ export async function startNativeWorkspace(app, initialResult) {
     const selection = state.scene?.selection?.counts;
     const editor = state.chemicalEditor;
     const grid = gridSelections.get(state.activeDocument?.id);
-    const context = selection?.atoms > 0 && state.activeDocument?.ready
+    const activeError = failureMessage || state.error;
+    const context = activeError
+      ? errorContext(activeError)
+      : selection?.atoms > 0 && state.activeDocument?.ready
       ? { ...createSelectionContext(selection, state.activeDocument.id, { kind: 'attachment', fileName: state.activeDocument.title }), presentation: { composerAttachmentLayout: 'card', composerLabel: `Burette · ${state.activeDocument.title}` } }
       : editor?.phase === 'ready' && editor.selectedAtomCount > 0
         ? { content: [{ type: 'text', text: `Burette · Molecular editor. ${editor.selectedAtomCount} selected atoms in the current sketch. Atom indexes: ${editor.selectedAtoms.join(', ')}${editor.selectionTruncated ? ' (bounded sample)' : ''}.` }],
@@ -470,8 +485,21 @@ export async function startNativeWorkspace(app, initialResult) {
   function onWindowMessage(event) {
     if (lifetime.closed) return;
     if (![...document.querySelectorAll('iframe')].some(frame => frame.contentWindow === event.source)) return;
-    if (event.data?.source === 'burette-viewer' && event.data.body?.type === 'error') {
-      fail(String(event.data.body.message || 'The molecular scene could not load.').slice(0, 1000));
+    const viewerError = event.data?.source === 'burette-viewer' && event.data.body?.type === 'error'
+      ? String(event.data.body.message || 'The molecular scene could not load.').slice(0, 1000)
+      : event.data?.source === 'burette-molecular-frame' && event.data.type === 'error'
+        ? String(event.data.value?.message || 'The molecular frame could not load.').slice(0, 1000)
+        : null;
+    if (viewerError) {
+      fail(viewerError);
+      if (transport) {
+        const failedState = typeof transport.reportError === 'function'
+          ? transport.reportError(viewerError)
+          : { ...transport.state?.(), ready: false, error: viewerError, errors: [viewerError] };
+        void exchange({ state: failedState }).catch(() => {});
+      } else {
+        void exchange({ state: { ready: false, error: viewerError, errors: [viewerError] } }).catch(() => {});
+      }
       return;
     }
     if (event.data?.source !== 'burette-grid' || event.data.body?.type !== 'gridMenuStateChanged') return;

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readMcpAppAsset } from '../scripts/mcp-app-assets.mjs';
+import { readMcpAppAsset, verifyMcpAppAssets } from '../scripts/mcp-app-assets.mjs';
 
 test('packaged assets use an exact manifest and bounded chunks, never arbitrary paths', async () => {
   const root = await mkdtemp(join(tmpdir(), 'burette-assets-test-'));
@@ -34,5 +34,24 @@ test('packaged assets use an exact manifest and bounded chunks, never arbitrary 
     await rm(join(root, `${sha256}.gz`));
     await symlink(join(root, 'manifest.json'), join(root, `${sha256}.gz`));
     await assert.rejects(readMcpAppAsset({ path: 'app.js' }, root), /symbolic link/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('verifyMcpAppAssets rejects missing or size-mismatched runtime blobs before opening a viewer', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'burette-assets-verify-'));
+  try {
+    const bytes = Buffer.from('console.log("ok");');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const manifest = { entry: 'shell/index.js', assets: { 'shell/index.js': { sha256, packedBytes: bytes.length } } };
+    await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest));
+    await writeFile(join(root, `${sha256}.gz`), bytes);
+    const verified = await verifyMcpAppAssets(root);
+    assert.equal(verified.ok, true);
+
+    await writeFile(join(root, `${sha256}.gz`), Buffer.concat([bytes, Buffer.from('extra')]));
+    await assert.rejects(verifyMcpAppAssets(root), /corrupted/);
+
+    await rm(join(root, `${sha256}.gz`));
+    await assert.rejects(verifyMcpAppAssets(root), /missing/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

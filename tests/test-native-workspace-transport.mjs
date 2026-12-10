@@ -207,3 +207,15 @@ test('native transport dispatches multi-target dockingSets sequentially and forw
   await bridge.fetch('/__burette/agent-session/observe.json', { method: 'PUT', body: JSON.stringify({ activeDocument: { path: 'burette-docking://2', ready: true }, tabs: [] }) });
   assert.equal(bridge.state().ready, true);
 });
+
+test('reportError marks workspace non-ready and surfaces viewer iframe errors into state.error and state.errors', async () => {
+  const observed = [];
+  const bridge = transport({ descriptor, observe: s => observed.push(s), exchange: async () => ({}) });
+  await bridge.fetch('/__burette/agent-session/observe.json', { method: 'PUT', body: JSON.stringify({ activeDocument: { path, ready: true }, errors: [] }) });
+  assert.equal(bridge.state().ready, true);
+  const failed = bridge.reportError('Invalid packaged asset size.');
+  assert.equal(failed.ready, false);
+  assert.equal(failed.error, 'Invalid packaged asset size.');
+  assert.deepEqual([...failed.errors], ['Invalid packaged asset size.']);
+  assert.equal(observed.at(-1).error, 'Invalid packaged asset size.');
+});

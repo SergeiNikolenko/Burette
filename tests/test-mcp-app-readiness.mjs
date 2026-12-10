@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -31,4 +32,20 @@ test('empty/loading workspaces accept shell recovery but never molecular command
   assert.equal(stale.lifecycle.status, 'stale');
   await assert.rejects(act({ type: 'open_ketcher' }), /stale/);
   await assert.rejects(act({ type: 'capture_scene' }), /stale/);
+});
+
+test('opening a native workspace fails fast when its packaged asset snapshot is missing or corrupted', async t => {
+  const assetRoot = await mkdtemp(join(tmpdir(), 'burette-corrupt-assets-'));
+  t.after(() => rm(assetRoot, { recursive: true, force: true }));
+  const bytes = Buffer.from('console.log("viewer");');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  await writeFile(join(assetRoot, 'manifest.json'), JSON.stringify({
+    entry: 'shell/index.js',
+    assets: { 'shell/index.js': { sha256, packedBytes: bytes.length + 10 } },
+  }));
+  await writeFile(join(assetRoot, `${sha256}.gz`), bytes);
+  await assert.rejects(
+    run({ operation: 'open', file: new URL('../samples/mini.pdb', import.meta.url).pathname, workspace: true }, { assetRoot }),
+    /corrupted/,
+  );
 });

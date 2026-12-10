@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { localFileAction } from './local-file-actions.mjs';
 import { mcpFileActionPath } from './mcp-app-file-actions.mjs';
 import { renderNativeWorkspaceXyz } from './native-workspace-xyzrender.mjs';
-import { readMcpAppAsset } from './mcp-app-assets.mjs';
+import { readMcpAppAsset, verifyMcpAppAssets } from './mcp-app-assets.mjs';
 import { MAX_WORKSPACE_FILES, snapshotMcpDocuments, appendMcpDocuments, replaceMcpDocument } from './mcp-app-documents.mjs';
 import { captureToolResult } from './mcp-app-capture.mjs';
 import { mcpAppCheckpoint } from './mcp-app-checkpoint.mjs';
@@ -130,6 +130,7 @@ export async function recentMcpDocuments(limit = 8, options = {}) {
 // The CLI owns this transport. MCP only forwards bounded operations to it.
 export async function runMcpAppOperation(input, { assetRoot } = {}) {
   if (input.operation === 'open') {
+    if (assetRoot && input.workspace) await verifyMcpAppAssets(assetRoot);
     const normalizedView = input.dockingSets != null ? 'docking' : (input.view === 'editor' ? 'ketcher' : input.view);
     if (normalizedView != null && !['auto', 'ketcher', 'docking', 'xyzrender'].includes(normalizedView)) throw new Error('Unknown native workspace view.');
     if (input.displayMode != null && !['inline', 'fullscreen'].includes(input.displayMode)) throw new Error('Display mode must be inline or fullscreen.');

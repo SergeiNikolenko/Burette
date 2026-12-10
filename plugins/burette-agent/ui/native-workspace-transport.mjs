@@ -46,6 +46,7 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
   let pendingStartup;
   let seeded = descriptor.view !== 'ketcher' || !descriptor.documents?.length;
   let startupError;
+  let runtimeError;
   function documentFor(path) {
     const item = descriptor.documents.find(item => item.path === path);
     if (!item) throw new Error('File is not authorized for this workspace.');
@@ -87,14 +88,25 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
   }
   function state() {
     const active = latest.activeDocument?.path ? latest.activeDocument : null;
+    const error = startupError || runtimeError;
+    const baseErrors = Array.isArray(latest.errors) ? latest.errors : [];
+    const errors = error && !baseErrors.includes(error) ? [...baseErrors, error] : baseErrors;
     return decorateState({ ...latest, mode: 'native-mcp-workspace', transport: 'mcp-app',
       capabilities: { addFiles: true },
-      ready: initialActions.length === 0 && !pendingStartup && seeded && !startupError && Boolean(active?.ready || latest.activeSurface?.ready),
-      ...(startupError ? { error: startupError } : {}),
+      ready: initialActions.length === 0 && !pendingStartup && seeded && !error && Boolean(active?.ready || latest.activeSurface?.ready),
+      ...(error ? { error } : {}),
+      ...(errors.length || Array.isArray(latest.errors) ? { errors } : {}),
       activeDocument: active ? { ...active, id: latest.viewerAgent?.documentId } : null,
       selection: latest.scene?.selection?.counts ?? null,
       revision: latest.chemicalEditor?.structureRevision ?? 0,
     });
+  }
+  function reportError(message) {
+    const normalized = String(message || 'Workspace error.').slice(0, 1000);
+    runtimeError = normalized;
+    const current = state();
+    observe(current);
+    return current;
   }
   const tabOperations = { activate_tab: 'focus', close_tab: 'close', move_tab: 'move', close_other_tabs: 'close_others', close_all_tabs: 'close_all' };
   function remember(id) {
@@ -289,7 +301,7 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
     }
     return json({ error: `This operation is not available in the native workspace: ${path}` }, 404);
   }
-  return { fetch: (input, init) => request(input, init).catch(error => json({ error: error.message }, 400)), state, source,
-    dispose() { downloads.dispose(); latest = {}; initialActions.length = 0; pendingStartup = null; startupIds.clear(); sources.clear(); handled.clear(); handed.clear(); },
+  return { fetch: (input, init) => request(input, init).catch(error => json({ error: error.message }, 400)), state, source, reportError,
+    dispose() { downloads.dispose(); latest = {}; initialActions.length = 0; pendingStartup = null; startupError = undefined; runtimeError = undefined; startupIds.clear(); sources.clear(); handled.clear(); handed.clear(); },
   };
 }

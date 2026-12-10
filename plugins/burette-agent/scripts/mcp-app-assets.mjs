@@ -1,4 +1,4 @@
-import { open, readFile, realpath } from 'node:fs/promises';
+import { open, readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +9,13 @@ const batchMaxPaths = 64;
 const installedRoot = fileURLToPath(new URL('../assets/native-workspace/', import.meta.url));
 const sourceRoot = fileURLToPath(new URL('../plugins/burette-agent/assets/native-workspace/', import.meta.url));
 const manifestCache = new Map();
+const criticalRuntimeAssets = [
+  'runtime/viewer.js',
+  'runtime/molstar.js',
+  'runtime/viewer-shell.js',
+  'runtime/viewer-runtime.css',
+  'runtime/index.html',
+];
 
 async function loadManifest(assetsRoot) {
   const root = assetsRoot || await realpath(installedRoot).catch(() => sourceRoot);
@@ -39,6 +46,56 @@ async function readPackedRange(resolvedRoot, entry, offset, length) {
     }
     return { bytes, nextOffset: offset + read < info.size ? offset + read : null };
   } finally { await handle.close(); }
+}
+
+export async function verifyMcpAppAssets(assetsRoot) {
+  const root = assetsRoot || await realpath(installedRoot).catch(() => sourceRoot);
+  let resolvedRoot;
+  let manifest;
+  try {
+    resolvedRoot = await realpath(root);
+    manifest = JSON.parse(await readFile(join(resolvedRoot, 'manifest.json'), 'utf8'));
+  } catch (error) {
+    throw new Error(`Burette widget runtime assets are missing or unreadable (${error.message}). Reload or restart Codex to refresh the Burette plugin.`);
+  }
+  const assets = manifest?.assets;
+  if (!assets || typeof assets !== 'object') {
+    throw new Error('Burette widget asset manifest is invalid. Reload or restart Codex to refresh the Burette plugin.');
+  }
+  const candidates = new Set();
+  if (typeof manifest.entry === 'string' && Object.hasOwn(assets, manifest.entry)) candidates.add(manifest.entry);
+  if (Array.isArray(manifest.styles)) {
+    for (const stylePath of manifest.styles) {
+      if (typeof stylePath === 'string' && Object.hasOwn(assets, stylePath)) candidates.add(stylePath);
+    }
+  }
+  for (const runtimePath of criticalRuntimeAssets) {
+    if (Object.hasOwn(assets, runtimePath)) candidates.add(runtimePath);
+  }
+  if (candidates.size === 0) {
+    for (const key of Object.keys(assets).slice(0, 8)) candidates.add(key);
+  }
+  for (const assetPath of candidates) {
+    const entry = assets[assetPath];
+    if (!entry || !/^[a-f0-9]{64}$/u.test(entry.sha256)) {
+      throw new Error(`Burette widget asset manifest entry is invalid (${assetPath}). Reload or restart Codex to refresh the Burette plugin.`);
+    }
+    const expected = resolve(resolvedRoot, `${entry.sha256}.gz`);
+    let actual;
+    try {
+      actual = await realpath(expected);
+    } catch {
+      throw new Error(`Burette widget runtime asset is missing (${assetPath}). Reload or restart Codex to refresh the Burette plugin.`);
+    }
+    if (actual !== expected) {
+      throw new Error(`Burette widget runtime asset must not be a symbolic link (${assetPath}).`);
+    }
+    const info = await stat(actual);
+    if (!info.isFile() || info.size !== entry.packedBytes || info.size > 24 * 1024 * 1024) {
+      throw new Error(`Burette widget runtime asset is corrupted (${assetPath}: expected ${entry.packedBytes} bytes, found ${info.size}). Reload or restart Codex to refresh the Burette plugin.`);
+    }
+  }
+  return { ok: true, checked: candidates.size };
 }
 
 // Only build-manifest entries are addressable. Never interpret an asset request

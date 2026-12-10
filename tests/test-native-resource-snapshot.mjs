@@ -26,7 +26,8 @@ test('mounted server retains one resource generation after installer removes its
     await rm(root, { recursive: true });
     assert.equal(resources.workspace, '<html>workspace</html>');
     assert.equal(resources.compact, '<html>compact</html>');
-    assert.deepEqual(await readMcpAppAsset({ manifest: true }, resources.assetRoot), { manifest });
+    assert.ok(!resources.assetRoot.startsWith(tmpdir()), 'snapshots must live outside os.tmpdir() so OS temp cleaners never sweep live assets');
+    assert.deepEqual(await readMcpAppAsset({ manifest: true }, resources.assetRoot), { manifest, batchMaxBytes: 512 * 1024, maxChunkBytes: 512 * 1024 });
     assert.deepEqual(await readMcpAppAsset({ path: 'shell/index.js' }, resources.assetRoot), { dataBase64: packed.toString('base64'), nextOffset: null });
     resources.dispose();
     await assert.rejects(access(resources.assetRoot));

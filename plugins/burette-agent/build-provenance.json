@@ -1,7 +1,7 @@
 {
-  "pluginVersion": "0.2.88-molecular-frame.20261210",
-  "applicationSource": "/Users/nikolenko/.codex/worktrees/docking-pose-mode-main",
-  "transportSource": "/Users/nikolenko/.codex/worktrees/docking-native-plugin",
+  "pluginVersion": "0.2.89-molecular-frame.20261210",
+  "applicationSource": "origin/main",
+  "transportSource": "feat/molecular-plugin",
   "molecularFrameVersion": "49e91e5e9764",
   "nativeManifestSha256": "2e5ce6b390344295ddd028b48189f384ee36bfd1df64ebd360bcf9aa3b62a2b3",
   "previewManifestVersion": 1,
