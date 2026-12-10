@@ -364,6 +364,7 @@ describe("MCP wire contract", () => {
       "open_structure_file",
       "open_workspace_tab",
       "prepare_structure_content",
+      "preview_docking_poses",
       "preview_molecular_file",
       "preview_molecule_grid",
       "preview_pdb_structure",
@@ -445,5 +446,44 @@ describe("MCP wire contract", () => {
     expect(fromTsv.result.structuredContent.counts.molecules).toBe(1);
     expect(fromTsv.result._meta?.structure?.format).toBe("tsv");
     expect(fromTsv.result._meta?.structure?.kind).toBe("grid");
+  });
+
+  test("renders a native docking pose overlay from inline receptor and multi-pose SDF", async () => {
+    const response = await handleMcpPost(new Request("https://burette.example/mcp", {
+      method: "POST",
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        "mcp-protocol-version": LATEST_PROTOCOL_VERSION,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "preview_docking_poses",
+          arguments: {
+            title: "8BOM docking poses",
+            receptorContent: "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\nEND\n",
+            ligandContent: "pose1\n  test\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\npose2\n  test\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n    2.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\nM  END\n$$$$\n",
+            poseMode: "all",
+          },
+        },
+      }),
+    }));
+    expect(response.status).toBe(200);
+    const payload = await readSseResponse(response) as {
+      result: {
+        isError?: boolean;
+        structuredContent: { kind: string; counts: Record<string, number> };
+        _meta?: { structure?: { kind?: string; format?: string; docking?: { poseMode?: string; ligands?: Array<{ format: string }> } } };
+      };
+    };
+    expect(payload.result.isError).toBeUndefined();
+    expect(payload.result.structuredContent.kind).toBe("Docking pose overlay");
+    expect(payload.result.structuredContent.counts.ligandSources).toBe(1);
+    expect(payload.result._meta?.structure?.kind).toBe("docking");
+    expect(payload.result._meta?.structure?.docking?.poseMode).toBe("all");
+    expect(payload.result._meta?.structure?.docking?.ligands?.[0]?.format).toBe("sdf");
   });
 });

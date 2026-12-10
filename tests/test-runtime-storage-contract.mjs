@@ -91,6 +91,8 @@ assert.match(viewer, /return `\$\{SDF_CONTEXT_COLOR_STORAGE_KEY\}\.\$\{documentI
 assert.doesNotMatch(viewer, /buret\.xyzrender\.popover\.open/);
 assert.match(viewer, /return `buret\.structureScene\.poseMode\.\$\{documentId\}`/);
 assert.match(viewer, /return `buret\.structureScene\.poseMode\.fallback-\$\{stableTextHash\(fallback\)\}`/);
+assert.match(viewer, /return `buret\.docking\.poseMode\.\$\{documentId\}`/);
+assert.match(viewer, /return `buret\.docking\.poseMode\.fallback-\$\{stableTextHash\(fallback\)\}`/);
 assert.match(viewer, /return `burette\.dockingPose\.\$\{documentId\}`/);
 assert.match(viewer, /return `burette\.dockingPose\.fallback-\$\{stableTextHash\(fallback\)\}`/);
 assert.match(viewer, /return `burette\.trajectoryControl\.\$\{documentId\}`/);
@@ -132,5 +134,30 @@ for (const [theme, resolved] of [["light", "light"], ["dark", "dark"], ["auto", 
 }
 systemTheme.matches = true;
 assert.deepEqual(themeRuntime.state(), { theme: "auto", resolved: "light", canvasBackground: "auto", transparentBackground: false });
+
+const poseFunctions = ["dockingSceneMode", "readSdfPoseMode", "poseModeStorageKey"]
+  .map((name) => {
+    const match = viewer.match(new RegExp(`\n  function ${name}\\([\\s\\S]*?\n  \\}`, "u"));
+    assert.ok(match, `missing ${name}`);
+    return match[0];
+  }).join("\n");
+const storedModes = new Map([["buret.sdf.poseMode", "all"], ["buret.docking.poseMode.doc-2", "all"]]);
+const poseRuntime = new Function("window", `
+  const SDF_POSE_MODE_STORAGE_KEY = 'buret.sdf.poseMode';
+  const XYZ_FRAME_MODE_STORAGE_KEY = 'buret.xyz.frameMode';
+  const normalizeFormat = value => String(value || '').toLowerCase();
+  const stableTextHash = value => String(value).length;
+  ${poseFunctions}
+  return { read: readSdfPoseMode, key: poseModeStorageKey };
+`)({
+  location: { pathname: "/", search: "" },
+  localStorage: { getItem: (key) => storedModes.get(key) },
+});
+assert.equal(poseRuntime.key({ documentId: "doc-1", format: "pdb", docking: {} }), "buret.docking.poseMode.doc-1");
+assert.equal(poseRuntime.read({ documentId: "doc-1", format: "pdb", docking: { poseMode: "all" } }), "all");
+assert.equal(poseRuntime.read({ documentId: "doc-2", format: "pdb", docking: { poseMode: "single" } }), "single");
+assert.equal(poseRuntime.read({ documentId: "doc-2", format: "pdb", docking: {} }), "all");
+assert.equal(poseRuntime.read({ documentId: "doc-1", format: "pdb", docking: {} }), "single");
+assert.equal(poseRuntime.read({ documentId: "doc-3", format: "pdb", docking: { sceneMode: "structureAll", poseMode: "all" } }), "all");
 
 console.log("runtime storage contract tests passed");

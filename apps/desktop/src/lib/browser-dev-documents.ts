@@ -20,7 +20,7 @@ import { validatePdbMolecule } from "./pdb-chemistry";
 import { previewBackgroundStyle, viewerThemePreference } from "./theme";
 import { previewThemeTokens, previewViewerDefaults } from "./preview-defaults";
 import { INTERACTION_DIAGRAM_PAGE, canMapInteractions } from "./interaction-diagram";
-import type { DockingDocumentRequest, DockingSceneMode, OpenDocumentsResult, ViewerDocument, ViewerPreferences, ViewerReloadOptions, XyzrenderControls } from "../types";
+import type { DockingDocumentRequest, DockingPoseMode, DockingSceneMode, OpenDocumentsResult, ViewerDocument, ViewerPreferences, ViewerReloadOptions, XyzrenderControls } from "../types";
 import previewFormatRegistry from "../../../../config/preview-formats.json";
 
 type FormatInfo = {
@@ -305,10 +305,40 @@ export async function openBrowserDevDockingDocument(
   receptorPath: string,
   ligandPaths: string[],
   preferences: ViewerPreferences,
-  options: { activePose?: number | null; sceneMode?: DockingSceneMode | null } = {},
+  options: { activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null } = {},
 ): Promise<ViewerDocument> {
   const receptor = await readBrowserDevDockingPayload(receptorPath);
   const ligands = await Promise.all(Array.from(new Set(ligandPaths)).map(readBrowserDevDockingPayload));
+  return buildBrowserDevDockingDocument(receptor, ligands, preferences, options);
+}
+
+export async function openBrowserDevDockingDocumentFromPayloads(
+  receptor: { label: string; format: string; data: string },
+  ligands: Array<{ label: string; format: string; data: string }>,
+  preferences: ViewerPreferences,
+  options: { label?: string; activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null } = {},
+): Promise<ViewerDocument> {
+  const encoder = new TextEncoder();
+  const toPayload = async (entry: { label: string; format: string; data: string }, index: number): Promise<BrowserDevDockingPayload> => {
+    const ext = entry.format.toLowerCase().replace(/^\./u, "");
+    const bytes = encoder.encode(entry.data);
+    const payload = await browserDevDockingPayloadFromBytes(`burette-hosted://${index}/${entry.label}`, ext, bytes, bytes.length);
+    return { ...payload, title: entry.label };
+  };
+  return buildBrowserDevDockingDocument(
+    await toPayload(receptor, 0),
+    await Promise.all(ligands.map((entry, idx) => toPayload(entry, idx + 1))),
+    preferences,
+    options,
+  );
+}
+
+function buildBrowserDevDockingDocument(
+  receptor: BrowserDevDockingPayload,
+  ligands: BrowserDevDockingPayload[],
+  preferences: ViewerPreferences,
+  options: { label?: string; activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null } = {},
+): ViewerDocument {
   if (ligands.length === 0) throw new Error("Choose at least one ligand or pose file for docking view");
   const hasCoordinateTrajectory = ligands.some(isCoordinateTrajectoryPayload);
   const isTrajectory = ligands.every(isCoordinateTrajectoryPayload);
@@ -316,11 +346,11 @@ export async function openBrowserDevDockingDocument(
   const dockingLigands = ligands;
 
   const id = stableId(`docking:${receptor.path}:${ligands.map((ligand) => ligand.path).join("|")}`);
-  const label = isTrajectory
+  const label = options.label?.trim() || (isTrajectory
     ? `Trajectory: ${receptor.title} + ${ligands.length} segment${ligands.length === 1 ? "" : "s"}`
     : effectiveSceneMode
     ? `Mol* scene: ${receptor.title} + ${ligands.length} more structure${ligands.length === 1 ? "" : "s"}`
-    : `Docking: ${receptor.title} + ${dockingLigands.length} ligand${dockingLigands.length === 1 ? "" : "s"}`;
+    : `Docking: ${receptor.title} + ${dockingLigands.length} ligand${dockingLigands.length === 1 ? "" : "s"}`);
   const visuals = resolvePreviewVisuals(preferences);
   const sdfGridPath = ligands.find((ligand) => (
     ligand.format.molstarFormat === "sdf"
@@ -363,6 +393,7 @@ export async function openBrowserDevDockingDocument(
     docking: {
       activePose: options.activePose ?? null,
       sceneMode: effectiveSceneMode,
+      poseMode: hasCoordinateTrajectory ? null : (options.poseMode ?? null),
       receptor: dockingConfigSource(receptor),
       ligands: dockingLigands.map(dockingConfigSource),
     },
@@ -401,7 +432,7 @@ export async function openBrowserDevDockingDocument(
       ligandPaths: ligands.map((ligand) => ligand.path),
       activePose: options.activePose ?? null,
       sceneMode: effectiveSceneMode,
-      poseMode: effectiveSceneMode === "structureAll" ? "all" : "single",
+      poseMode: hasCoordinateTrajectory ? "single" : (options.poseMode ?? (effectiveSceneMode === "structureAll" ? "all" : "single")),
     } satisfies DockingDocumentRequest,
   };
 }

@@ -32,6 +32,18 @@
         "destructive_justification": "Cannot delete, overwrite, send, revoke, or perform another irreversible action."
       }
     },
+    "preview_docking_poses": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads one explicitly supplied receptor and pre-computed ligand pose files in memory to render an interactive docking pose overlay without saving or modifying files.",
+        "open_world_justification": "When receptorPdbId is provided, reads that public entry from the RCSB Protein Data Bank over the internet. Visualization only; never writes to external systems or runs docking jobs.",
+        "destructive_justification": "Cannot delete, overwrite, send, revoke, or perform another irreversible action."
+      }
+    },
     "preview_pdb_structure": {
       "annotations": {
         "readOnlyHint": true,
@@ -186,6 +198,16 @@
       "file_attachment_urls": null,
       "tools_triggered": "preview_molecule_grid",
       "expected_output": "Opens an interactive 2D molecule grid with 3 molecules (aspirin, ibuprofen, naproxen) and their pIC50 property column, returning a bounded summary without saving files.",
+      "expected_output_url": null
+    },
+    {
+      "description": "Overlay pre-computed ligand poses on a receptor without merging them into a flat PDB.",
+      "user_prompt": "Overlay the pre-computed ligand poses from the attached salicylate-series.sdf onto PDB 1CRN in Burette with all poses shown together.",
+      "file_attachment_urls": [
+        "https://burette-plugin.vercel.app/review-fixtures/salicylate-series.sdf"
+      ],
+      "tools_triggered": "preview_docking_poses",
+      "expected_output": "Opens Burette's native docking pose overlay combining PDB 1CRN with the 3 ligand poses in poseMode all, allowing pose stepping, pinning, and alignment without claiming any computed binding affinity.",
       "expected_output_url": null
     },
     {

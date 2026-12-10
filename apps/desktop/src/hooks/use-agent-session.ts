@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { withScientificExportWarning, type ScientificExportOwner } from "../lib/agent-scientific-export";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DockingSceneMode, ViewerDocument } from "../types";
+import type { DockingPoseMode, DockingSceneMode, ViewerDocument } from "../types";
 import type { OpenTextFilesResult } from "../types";
 import { isTauriRuntime, trackTauriListener } from "../lib/tauri";
 import type { DockArea } from "../lib/dock";
@@ -42,7 +42,7 @@ type OpenKetcherTab = () => void | Promise<void>;
 type OpenDockingDocument = (
   receptorPath: string,
   ligandPaths: string[],
-  options?: { activePose?: number | null; sceneMode?: DockingSceneMode | null },
+  options?: { activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null },
 ) => void | Promise<ViewerDocument | null>;
 type OpenTextDocuments = (
   paths: string[],
@@ -659,9 +659,14 @@ async function executeDesktopAgentAction(
     if (sceneMode !== undefined && sceneMode !== "structureAll" && sceneMode !== "structurePoses") {
       return agentFailure(type, "INVALID_ARGS", "open_docking_view sceneMode must be structureAll or structurePoses.");
     }
+    const poseMode = item.action.poseMode;
+    if (poseMode !== undefined && poseMode !== "single" && poseMode !== "all") {
+      return agentFailure(type, "INVALID_ARGS", "open_docking_view poseMode must be single or all.");
+    }
     const document = await openDockingDocument(receptorPath, ligandPaths, {
       activePose: activePose === undefined ? null : Number(activePose),
       sceneMode: sceneMode === undefined ? null : sceneMode,
+      poseMode: poseMode === undefined ? null : poseMode,
     });
     if (!document) {
       return agentFailure(type, "OPEN_FAILED", "The docking or trajectory view could not be opened.");

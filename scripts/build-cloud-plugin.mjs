@@ -23,8 +23,8 @@ for (const entry of ['.codex-plugin', '.mcp.json', 'skills', 'README.md']) {
   await cp(join(source, entry), join(stage, entry), { recursive: true });
 }
 await mkdir(join(stage, 'assets'));
-for (const name of ['app-icon.png', 'composer-icon.png']) {
-  await cp(join(repo, 'plugins/burette-agent/assets', name), join(stage, 'assets', name));
+for (const name of ['logo.svg', 'logo-dark.svg', 'composer-icon.svg', 'app-icon.png', 'composer-icon.png']) {
+  await cp(join(source, 'assets', name), join(stage, 'assets', name));
 }
 const zip = join(output, `burette-cloud-${manifest.version}.zip`);
 execFileSync('zip', ['-q', '-r', zip, '.codex-plugin', '.mcp.json', 'skills', 'assets', 'README.md'], { cwd: stage });

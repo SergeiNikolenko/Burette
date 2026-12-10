@@ -11,6 +11,15 @@ Use Burette for bounded molecular inspection, interactive molecule grids, and tr
 
 - Use `preview_molecular_file` when the user provides one supported molecular
   structure attachment.
+- Use `preview_docking_poses` when the user wants to inspect or overlay
+  pre-computed ligand docking poses on a receptor (never merge multiple ligand
+  poses into one flat PDB). Provide one receptor (`receptorPdbId`,
+  `receptorFile`, or bounded inline `receptorContent`) and pre-computed ligand
+  poses (`ligandFile`, `ligandFiles`, or bounded inline multi-pose SDF
+  `ligandContent`) within 3 MiB total, with `poseMode: "all"` (default) to
+  overlay all poses immediately with pose stepper, reference pinning, and
+  alignment controls. Visualization only: do not use it as a substitute for
+  running docking calculations or simulations.
 - Use `preview_molecule_grid` when the user wants to inspect multiple small
   molecules, a compound series, SAR table, docking hit list, or ligand TSV/CSV/SMILES/SDF/DWAR
   table as an interactive 2D molecule grid and filterable property table. Pass

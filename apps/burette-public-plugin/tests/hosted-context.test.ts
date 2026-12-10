@@ -25,5 +25,27 @@ describe("hosted-context playback actions", () => {
       loop: true,
     });
   });
+
+  test("sanitizes and validates pose overlay actions", () => {
+    const sanitized = sanitizeViewerActions([
+      { type: "set_sdf_pose_mode", mode: "all" },
+      { type: "set_sdf_pose_index", index: 2, keepPoseMode: true },
+      { type: "set_sdf_pose_mode", mode: "bogus" },
+      { type: "set_sdf_pose_index", index: -1 },
+    ]);
+    expect(sanitized).toEqual([
+      { type: "set_sdf_pose_mode", mode: "all" },
+      { type: "set_sdf_pose_index", index: 2, keepPoseMode: true },
+    ]);
+    expect(viewerActionSchema.parse({ type: "set_sdf_pose_mode", mode: "all" })).toEqual({
+      type: "set_sdf_pose_mode",
+      mode: "all",
+    });
+    expect(viewerActionSchema.parse({ type: "set_sdf_pose_index", index: 1, keepPoseMode: true })).toEqual({
+      type: "set_sdf_pose_index",
+      index: 1,
+      keepPoseMode: true,
+    });
+  });
 });
 

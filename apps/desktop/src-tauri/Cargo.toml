@@ -1,6 +1,6 @@
 [package]
 name = "burette"
-version = "2026.12.5"
+version = "2026.12.6"
 description = "Tauri/Rust shell for local molecular previews"
 authors = ["Burette"]
 edition = "2021"

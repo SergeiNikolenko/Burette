@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import {
   deleteBrowserDevVirtualTextDocument,
+  openBrowserDevDockingDocumentFromPayloads,
   openBrowserDevMolstarContextDocument,
   openBrowserDevTextDocument,
 } from "../lib/browser-dev-documents";
@@ -75,6 +76,7 @@ export function useHostedMcpWidget({
         && opened.format === structure.format
         && opened.kind === structure.kind
         && opened.data === structure.data
+        && JSON.stringify(opened.docking) === JSON.stringify(structure.docking)
         && JSON.stringify(opened.source) === JSON.stringify(structure.source)
         && JSON.stringify(opened.actions) === JSON.stringify(structure.actions)
       ) return;
@@ -95,6 +97,13 @@ export function useHostedMcpWidget({
               ...preferences,
               rendererMode: "grid2d",
             },
+          )
+        : structure.kind === "docking" && structure.docking
+        ? openBrowserDevDockingDocumentFromPayloads(
+            { label: structure.label, format: structure.format, data: structure.data },
+            structure.docking.ligands,
+            { ...preferences, rendererMode: "molstar" },
+            { label: structure.label, poseMode: structure.docking.poseMode, activePose: structure.docking.activePose },
           )
         : openBrowserDevMolstarContextDocument({
             label: structure.label,

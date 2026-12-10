@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Burette Cloud — Obsidian Clean">
+  <defs>
+    <linearGradient id="v11-bg" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#23252A"/>
+      <stop offset="1" stop-color="#111215"/>
+    </linearGradient>
+    <linearGradient id="v11-rim" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4A4E58"/>
+      <stop offset="1" stop-color="#272930"/>
+    </linearGradient>
+    <mask id="v11-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M5.1 12.6H15.2C17.65 12.6 19.5 10.9 19.5 8.65C19.5 6.55 17.9 4.9 15.8 4.65C15.15 2.0 12.85 0.4 10.1 0.4C7.7 0.4 5.65 1.8 4.85 3.85C2.4 4.1 0.6 6.0 0.6 8.35C0.6 10.75 2.55 12.6 5.1 12.6Z" transform="translate(37.2 42.6) scale(0.94)" fill="#000" stroke="#000" stroke-width="4.4" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14.5" fill="url(#v11-bg)" stroke="url(#v11-rim)" stroke-width="1.15"/>
+  <g mask="url(#v11-cut)">
+    
+    <g transform="translate(32 32)" fill="none" stroke="#F4F5F7" stroke-width="3.45" stroke-linecap="round">
+      <ellipse rx="17.4" ry="7.2"/>
+      <ellipse rx="17.4" ry="7.2" transform="rotate(60)"/>
+      <ellipse rx="17.4" ry="7.2" transform="rotate(-60)"/>
+      <circle r="2.65" fill="#F4F5F7" stroke="none"/>
+    </g>
+  </g>
+  <path d="M5.1 12.6H15.2C17.65 12.6 19.5 10.9 19.5 8.65C19.5 6.55 17.9 4.9 15.8 4.65C15.15 2.0 12.85 0.4 10.1 0.4C7.7 0.4 5.65 1.8 4.85 3.85C2.4 4.1 0.6 6.0 0.6 8.35C0.6 10.75 2.55 12.6 5.1 12.6Z" transform="translate(37.2 42.6) scale(0.94)" fill="#F4F5F7"/>
+</svg>

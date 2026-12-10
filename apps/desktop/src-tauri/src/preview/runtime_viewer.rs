@@ -591,6 +591,7 @@ pub(crate) fn create_docking_runtime<R: Runtime>(
     ligands: Vec<DockingRuntimeSource>,
     active_pose: Option<usize>,
     scene_mode: Option<&str>,
+    pose_mode: Option<&str>,
     preferences: &ViewerPreferences,
 ) -> Result<CreatedRuntime, String> {
     if ligands.is_empty() {
@@ -669,6 +670,7 @@ pub(crate) fn create_docking_runtime<R: Runtime>(
         "docking": {
             "activePose": active_pose,
             "sceneMode": scene_mode,
+            "poseMode": pose_mode,
             "receptor": source_config(&receptor),
             "ligands": ligands.iter().map(source_config).collect::<Vec<_>>()
         }

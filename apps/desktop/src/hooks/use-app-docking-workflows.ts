@@ -16,6 +16,7 @@ import type { StructureDragRecord } from "../lib/structure-drag";
 import { isTauriRuntime } from "../lib/tauri";
 import type {
   DockingDocumentRequest,
+  DockingPoseMode,
   DockingSceneMode,
   ViewerDocument,
   ViewerPreferences,
@@ -71,7 +72,7 @@ export function useAppDockingWorkflows({
   const openDockingDocument = useCallback(async (
     targetPath: string,
     droppedPaths: string[],
-    options: { activePose?: number | null; sceneMode?: DockingSceneMode | null; shouldApply?: () => boolean; moleculeSource?: ViewerDocument["moleculeSource"] } = {},
+    options: { activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null; shouldApply?: () => boolean; moleculeSource?: ViewerDocument["moleculeSource"] } = {},
   ) => {
     if (options.shouldApply?.() === false) return null;
     const existingDockingRequest = documents.find((document) => document.path === targetPath || document.id === targetPath)?.dockingRequest;
@@ -80,7 +81,12 @@ export function useAppDockingWorkflows({
     if (request.ligandPaths.length === 0) return null;
     request.activePose = options.activePose ?? null;
     request.sceneMode = options.sceneMode ?? request.sceneMode ?? null;
-    request.poseMode = request.sceneMode === "structureAll" ? "all" : "single";
+    const explicitPoseMode = options.poseMode ?? null;
+    request.poseMode = explicitPoseMode ?? (request.sceneMode === "structureAll" ? "all" : "single");
+    const tauriRequest: DockingDocumentRequest = {
+      ...request,
+      poseMode: explicitPoseMode,
+    };
     const isTrajectory = isTrajectoryDocumentRequest(request);
     const isStructureScene = Boolean(request.sceneMode);
     pushStatus(isTrajectory
@@ -88,10 +94,11 @@ export function useAppDockingWorkflows({
       : isStructureScene ? "Opening Molstar structure comparison..." : "Opening Molstar docking view...");
     try {
       const document = isTauriRuntime()
-        ? await invoke<ViewerDocument>("open_docking_document", { request, preferences })
+        ? await invoke<ViewerDocument>("open_docking_document", { request: tauriRequest, preferences })
         : await openBrowserDevDockingDocument(request.receptorPath, request.ligandPaths, preferences, {
             ...options,
             sceneMode: request.sceneMode,
+            poseMode: explicitPoseMode,
           });
       if (options.shouldApply?.() === false) return null;
       if (options.moleculeSource) document.moleculeSource = options.moleculeSource;

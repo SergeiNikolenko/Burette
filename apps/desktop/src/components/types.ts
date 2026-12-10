@@ -1,6 +1,6 @@
 import type { ViewerActionOptions } from "../lib/viewer-bridge";
 import type { CrystalOpenRequest } from "../lib/extensions/open-crystal";
-import type { ConformerJob, ConformerOperation, ConformerSettings, ConformerStatus, DerivedColumnJob, HoveredGridRow, DockingSceneMode, FepSetupRequest, OpenDocumentsMode, RecentStructure, TextFileDocument, ViewerDocument, ViewerPreferences, ViewerReloadOptions, XtbJob, XtbOperation, XtbRunRequest, XtbSettings, XtbStatus, DatabaseJob } from "../types";
+import type { ConformerJob, ConformerOperation, ConformerSettings, ConformerStatus, DerivedColumnJob, HoveredGridRow, DockingPoseMode, DockingSceneMode, FepSetupRequest, OpenDocumentsMode, RecentStructure, TextFileDocument, ViewerDocument, ViewerPreferences, ViewerReloadOptions, XtbJob, XtbOperation, XtbRunRequest, XtbSettings, XtbStatus, DatabaseJob } from "../types";
 import type { DatabaseQueryDraft } from "../hooks/use-app-database";
 import type { ResourceJob } from "../lib/extensions/resource-install-runner";
 import type { InstalledResource } from "../lib/extensions/resource-bundle";
@@ -289,7 +289,7 @@ export type ShellActions = {
   closeOtherTabs: (id: string) => void | Promise<void>;
   closeActiveDocument: () => void | Promise<void>;
   clearAllDocuments: () => void | Promise<void>;
-  openDockingDocument: (receptorPath: string, ligandPaths: string[], options?: { activePose?: number | null; sceneMode?: DockingSceneMode | null; shouldApply?: () => boolean; moleculeSource?: ViewerDocument["moleculeSource"] }) => void | Promise<ViewerDocument | null>;
+  openDockingDocument: (receptorPath: string, ligandPaths: string[], options?: { activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null; shouldApply?: () => boolean; moleculeSource?: ViewerDocument["moleculeSource"] }) => void | Promise<ViewerDocument | null>;
   openDockingStructureRecords: (receptorPath: string, ligandPaths: string[], records: StructureDragPayload["records"]) => void | Promise<void>;
   appendGridRecords: (targetDocumentId: string, payload: StructureDragPayload) => boolean;
   addXyzrenderSheetItems: (targetDocumentId: string, payload: StructureDragPayload) => boolean;
