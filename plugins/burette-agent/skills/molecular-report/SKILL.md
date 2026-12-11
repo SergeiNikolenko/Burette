@@ -22,6 +22,11 @@ charts, property summaries, or workflow reports.
 - `manifest.title` is required.
 - `manifest.blocks` is required.
 - A molecular report starts with a markdown `# <title>` block.
+- The first heading must match the complete title line, not just its prefix.
+- At most 100 blocks: `markdown` requires nonempty `body`; `table` and `chart`
+  require `dataset` naming an existing `snapshot.datasets` entry. Unknown block
+  types and dangling dataset references are rejected. Validation checks this
+  data contract, not scientific correctness or successful panel rendering.
 - Source paths and metric definitions must be visible in sources or notes.
 - Large raw logs belong in files, not inline payloads.
 

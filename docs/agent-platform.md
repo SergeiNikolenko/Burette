@@ -110,6 +110,8 @@ result back to the user.
 | Open workspace | `plugins/burette-agent/skills/open-workspace/SKILL.md` | Opens files in Browser, browser-shell, or desktop surfaces. |
 | Mol* scene | `plugins/burette-agent/skills/molstar-scene/SKILL.md` | Applies or reviews Mol* scene actions and MVS-like operations. |
 | MolViewSpec Story | `plugins/burette-agent/skills/mvs-story/SKILL.md` | Builds and verifies an ordered molecular explanation with complete scenes per step. |
+| Molecular editor | `plugins/burette-agent/skills/molecular-editor/SKILL.md` | Sketches and edits 2D molecules, converts XYZ/Z-matrix coordinates, and hands off to 3D optimization/rendering. |
+| Bio media | `plugins/burette-agent/skills/bio-media/SKILL.md` | Produces publication-grade molecular stills and 60fps 3D bio-videos with contrasting ligand palettes and native sky-blue waters. |
 | Molecule collection | `plugins/burette-agent/skills/molecule-collection/SKILL.md` | Handles SDF, SMILES, CSV, TSV, and grid workflows. |
 | Trajectory review | `plugins/burette-agent/skills/trajectory-review/SKILL.md` | Reviews trajectory or result-bundle artifacts. |
 | Workflow results | `plugins/burette-agent/skills/workflow-results/SKILL.md` | Intakes external workflow artifacts and maps them to Burette surfaces. |

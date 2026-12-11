@@ -1841,7 +1841,7 @@ plugins.append(
         "name": "burette",
         "source": {{"source": "local", "path": "./.codex/plugins/burette"}},
         "policy": {{"installation": "AVAILABLE", "authentication": "ON_INSTALL", "products": ["CODEX"]}},
-        "category": "Education & Research",
+        "category": "Scientific Research",
     }}
 )
 marketplace_data["plugins"] = plugins
