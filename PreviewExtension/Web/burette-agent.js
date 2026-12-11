@@ -552,7 +552,7 @@
     return { selectionId, ligands, counts: counts.counts, residuesPreview: counts.residuesPreview };
   }
 
-  function commandFocusLigand(args = {}, warnings) {
+  async function commandFocusLigand(args = {}, warnings) {
     const ligands = listLigands();
     if (!ligands.length) throw coded('SELECTION_EMPTY', 'No ligands were detected by the MVP ligand policy.');
     const selector = normalizeSelector(args.selector || args, false);
@@ -587,6 +587,13 @@
           maxSourceAtoms: args.maxSourceAtoms,
           maxTargetAtoms: args.maxTargetAtoms
         }, warnings);
+        if (result.neighborhood?.residues?.length) {
+          result.partnerResiduesDisplayed = await ensurePartnerResiduesVisible(result.neighborhood.residues, {
+            tag: 'burette-focus-pocket-partners',
+            key: 'burette-focus-pocket-partners',
+            label: 'Pocket residues'
+          });
+        }
       } catch (error) {
         const partial = {
           ok: false,
@@ -603,8 +610,36 @@
     return result;
   }
 
-  function commandContacts(args = {}, warnings) {
-    return computeContacts(args, warnings);
+  async function commandContacts(args = {}, warnings) {
+    const result = computeContacts(args, warnings);
+    if (args.show === true || args.visualize === true || args.showPartners === true) {
+      const sourceAtoms = collectAtoms(result.sourceSelector, { includePositions: false });
+      const polymerSources = new Map();
+      const sourceKeys = new Set();
+      for (const atom of sourceAtoms) {
+        const key = residueIdentity(atom);
+        sourceKeys.add(key);
+        if (isPolymerKind(atom.kind) && !polymerSources.has(key)) {
+          polymerSources.set(key, residueSummary(atom));
+        }
+      }
+      const partnerResidues = [...result.residues, ...polymerSources.values()];
+      result.partnerResiduesDisplayed = await ensurePartnerResiduesVisible(partnerResidues, {
+        tag: 'burette-contact-partners',
+        key: 'burette-contact-partners',
+        label: 'Contact partner residues'
+      });
+      if (args.show === true || args.visualize === true) {
+        const scopeKeys = new Set(sourceKeys);
+        for (const res of result.residues) scopeKeys.add(residueIdentity(res));
+        result.interactionsDisplayed = await ensureScopedInteractionsComponent(scopeKeys, {
+          tag: 'burette-contact-interactions',
+          key: 'burette-contact-interactions',
+          label: String(args.label || 'Contacts')
+        });
+      }
+    }
+    return result;
   }
 
   // Mol* resolves schemas independently of the JSON counts above. If it resolves
@@ -816,27 +851,98 @@
     const plugin = state.plugin;
     const structures = plugin?.managers?.structure?.hierarchy?.current?.structures || [];
     if (!structures.length) throw coded('NO_STRUCTURE', 'No structure is available for water-bridge analysis.');
+    const maxDistA = Number(args.maxDistanceA ?? args.radiusA ?? 3.5);
+    const legDistMax = Number.isFinite(maxDistA) && maxDistA > 0 && maxDistA <= 5.0 ? maxDistA : 3.5;
+    await removeTaggedCells([
+      'burette-water-bridge-candidates',
+      'burette-water-bridge-partners',
+      'burette-water-bridge-waters'
+    ]);
+    const analysis = analyzeWaterBridges(args, legDistMax);
+    const canScopeBundles = Boolean(
+      window.molstar?.lib?.structure?.StructureElement?.Bundle?.fromLoci
+      && typeof plugin?.builders?.structure?.tryCreateComponent === 'function'
+    );
     let representationCount = 0;
-    for (const structure of structures) {
-      const ref = structure?.cell || structure;
-      const component = await plugin.builders.structure.tryCreateComponentStatic(ref, 'all', {
-        label: String(args.label || 'Water-bridge candidates')
-      });
-      if (!component) continue;
-      await plugin.builders.structure.representation.addRepresentation(component.cell || component, {
-        type: 'interactions',
-        typeParams: {
-          bridges: { 'water-bridges': { name: 'on', params: {} } }
-        },
-        color: 'interaction-type'
-      }, { tag: 'burette-water-bridge-candidates' });
-      representationCount += 1;
+    let partnerResidueCount = 0;
+    let bridgingWaterCount = 0;
+    if (canScopeBundles) {
+      const loaded = getStructures();
+      for (const entry of loaded) {
+        const bucket = analysis.byStructure.get(entry.ref);
+        if (!bucket || !bucket.waterKeys.size || !bucket.partnerKeys.size) continue;
+        // Scope the Mol* interactions component strictly to target + bridging
+        // waters + every polar partner reachable by those waters, and render
+        // all polymer partners in ball-and-stick plus bridging waters in #4DB6FF.
+        // That guarantees no bridge or contact dash can terminate on a bare ribbon.
+        const scopeKeys = new Set([...bucket.targetKeys, ...bucket.waterKeys, ...bucket.partnerKeys]);
+        const scopeComp = await createBundleComponentForResidueKeys(entry, scopeKeys, {
+          tag: 'burette-water-bridge-candidates',
+          key: 'burette-water-bridge-candidates',
+          label: String(args.label || 'Water-bridge candidates')
+        });
+        if (!scopeComp) continue;
+        await plugin.builders.structure.representation.addRepresentation(scopeComp.cell || scopeComp, {
+          type: 'interactions',
+          typeParams: {
+            bridges: { 'water-bridges': { name: 'on', params: {} } },
+            ...(isIllustrativeActive() ? { ignoreLight: true } : {})
+          },
+          color: 'interaction-type'
+        }, { tag: 'burette-water-bridge-candidates' });
+        representationCount += 1;
+        if (bucket.polymerPartnerKeys.size) {
+          const partnerComp = await createBundleComponentForResidueKeys(entry, bucket.polymerPartnerKeys, {
+            tag: 'burette-water-bridge-partners',
+            key: 'burette-water-bridge-partners',
+            label: 'Water-bridge partner residues'
+          });
+          if (partnerComp) {
+            await plugin.builders.structure.representation.addRepresentation(partnerComp.cell || partnerComp, partnerSticksRepresentation(), {
+              tag: 'burette-water-bridge-partners'
+            });
+            partnerResidueCount += bucket.polymerPartnerKeys.size;
+          }
+        }
+        const waterComp = await createBundleComponentForResidueKeys(entry, bucket.waterKeys, {
+          tag: 'burette-water-bridge-waters',
+          key: 'burette-water-bridge-waters',
+          label: 'Bridging waters'
+        });
+        if (waterComp) {
+          await plugin.builders.structure.representation.addRepresentation(waterComp.cell || waterComp, buretteWaterRepresentation(waterComp), {
+            tag: 'burette-water-bridge-waters'
+          });
+          bridgingWaterCount += bucket.waterKeys.size;
+        }
+      }
+    } else {
+      for (const structure of structures) {
+        const ref = structure?.cell || structure;
+        const component = await plugin.builders.structure.tryCreateComponentStatic(ref, 'all', {
+          label: String(args.label || 'Water-bridge candidates')
+        });
+        if (!component) continue;
+        await plugin.builders.structure.representation.addRepresentation(component.cell || component, {
+          type: 'interactions',
+          typeParams: {
+            bridges: { 'water-bridges': { name: 'on', params: {} } }
+          },
+          color: 'interaction-type'
+        }, { tag: 'burette-water-bridge-candidates' });
+        representationCount += 1;
+      }
     }
-    if (!representationCount) throw coded('NOT_APPLICABLE', 'Mol* could not create an interaction component for this structure.');
+    if (!representationCount && !canScopeBundles) throw coded('NOT_APPLICABLE', 'Mol* could not create an interaction component for this structure.');
     warnings.push('Water bridges are geometry-derived candidates. Confirm explicit waters, altloc/occupancy, donor/acceptor assignments, and cutoffs before scientific interpretation.');
     state.sceneVersion++;
     return {
       representationCount,
+      bridgeCount: analysis.bridges.length,
+      partnerResidueCount,
+      bridgingWaterCount,
+      partnerResidues: analysis.partnerResidues,
+      bridgingWaters: analysis.bridgingWaters,
       label: 'Water-bridge candidates',
       validationRequired: true,
       provider: 'Mol* interactions water-bridges'
@@ -1797,6 +1903,268 @@
     const dy = a[1] - b[1];
     const dz = a[2] - b[2];
     return dx * dx + dy * dy + dz * dz;
+  }
+
+  const POLAR_ELEMENTS = new Set(['N', 'O', 'F', 'S']);
+
+  function isPolymerKind(kind) {
+    return kind === 'protein' || kind === 'nucleic' || kind === 'polymer';
+  }
+
+  function isIllustrativeActive() {
+    return state.plugin?.managers?.structure?.component?.state?.options?.ignoreLight === true;
+  }
+
+  function partnerSticksRepresentation() {
+    return {
+      type: 'ball-and-stick',
+      typeParams: {
+        sizeFactor: 0.16,
+        sizeAspectRatio: 0.52,
+        excludeTypes: ['hydrogen-bond', 'metal-coordination'],
+        ...(isIllustrativeActive() ? { ignoreLight: true } : {})
+      },
+      color: 'element-symbol'
+    };
+  }
+
+  function buretteWaterRepresentation(component) {
+    const structure = component?.cell?.obj?.data || component?.obj?.data || null;
+    const ignoreLight = isIllustrativeActive();
+    for (const unit of structure?.units || []) {
+      if ((unit.bonds?.edgeCount || 0) > 0) {
+        return {
+          type: 'line',
+          typeParams: {
+            alpha: 0.32,
+            sizeFactor: 0.035,
+            visuals: ['intra-bond'],
+            ...(ignoreLight ? { ignoreLight: true } : {})
+          },
+          color: 'uniform',
+          colorParams: { value: 0x4db6ff },
+          size: 'uniform',
+          sizeParams: { value: 0.03 }
+        };
+      }
+    }
+    return {
+      type: 'point',
+      typeParams: {
+        alpha: 0.70,
+        sizeFactor: 1,
+        pointSizeAttenuation: true,
+        pointStyle: 'circle',
+        ...(ignoreLight ? { ignoreLight: true } : {})
+      },
+      color: 'uniform',
+      colorParams: { value: 0x4db6ff },
+      size: 'uniform',
+      sizeParams: { value: 0.22 }
+    };
+  }
+
+  async function removeTaggedCells(tags) {
+    const data = state.plugin?.state?.data;
+    if (!data?.cells || typeof data.build !== 'function') return;
+    const tagSet = new Set(Array.isArray(tags) ? tags : [tags]);
+    const refs = [];
+    for (const cell of data.cells.values()) {
+      const cellTags = cell?.transform?.tags;
+      if (Array.isArray(cellTags) && cellTags.some(t => tagSet.has(t))) {
+        refs.push(cell.transform.ref);
+      }
+    }
+    if (!refs.length) return;
+    const update = data.build();
+    for (const ref of refs) update.delete(ref);
+    await update.commit();
+  }
+
+  function buildLociForResidueKeys(entry, structureIndex, residueKeySet) {
+    const StructureElement = window.molstar?.lib?.structure?.StructureElement;
+    if (!StructureElement?.Loci || !residueKeySet?.size) return null;
+    const structure = entry.data || entry;
+    const units = Array.isArray(structure?.units) ? structure.units : [];
+    const elements = [];
+    for (let unitIndex = 0; unitIndex < units.length; unitIndex++) {
+      const unit = units[unitIndex];
+      const unitElements = unit?.elements || [];
+      const indices = [];
+      for (let i = 0; i < unitElements.length; i++) {
+        const atom = atomRecord(entry, structureIndex, unit, unitIndex, unitElements[i], false);
+        if (atom && residueKeySet.has(residueIdentity(atom))) indices.push(i);
+      }
+      if (indices.length) elements.push({ unit, indices: Int32Array.from(indices) });
+    }
+    if (!elements.length) return null;
+    const loci = StructureElement.Loci(structure, elements);
+    return typeof StructureElement.Loci.extendToWholeResidues === 'function'
+      ? StructureElement.Loci.extendToWholeResidues(loci)
+      : loci;
+  }
+
+  async function createBundleComponentForResidueKeys(entry, residueKeySet, { tag, key, label }) {
+    const plugin = state.plugin;
+    const StructureElement = window.molstar?.lib?.structure?.StructureElement;
+    if (!plugin?.builders?.structure?.tryCreateComponent || !StructureElement?.Bundle?.fromLoci || !residueKeySet?.size) {
+      return null;
+    }
+    const allStructures = getStructures();
+    const structureIndex = Math.max(0, allStructures.findIndex(item => item.ref === entry.ref));
+    const loci = buildLociForResidueKeys(entry, structureIndex, residueKeySet);
+    if (!loci) return null;
+    const bundle = StructureElement.Bundle.fromLoci(loci);
+    const target = entry.entry?.cell || entry.entry;
+    if (!target) return null;
+    return plugin.builders.structure.tryCreateComponent(
+      target,
+      { type: { name: 'bundle', params: bundle }, nullIfEmpty: true, label },
+      key,
+      tag ? [tag] : undefined
+    );
+  }
+
+  async function ensurePartnerResiduesVisible(residues, { tag, key, label }) {
+    const plugin = state.plugin;
+    if (!plugin?.builders?.structure?.tryCreateComponent || !window.molstar?.lib?.structure?.StructureElement?.Bundle?.fromLoci) {
+      return 0;
+    }
+    await removeTaggedCells(tag);
+    const byStructure = new Map();
+    for (const residue of Array.isArray(residues) ? residues : []) {
+      if (!residue || !isPolymerKind(residue.kind)) continue;
+      const sid = String(residue.structureId || '');
+      if (!sid) continue;
+      let set = byStructure.get(sid);
+      if (!set) byStructure.set(sid, set = new Set());
+      set.add(residueIdentity(residue));
+    }
+    let displayed = 0;
+    for (const entry of getStructures()) {
+      const residueKeys = byStructure.get(String(entry.ref));
+      if (!residueKeys?.size) continue;
+      const component = await createBundleComponentForResidueKeys(entry, residueKeys, { tag, key, label });
+      if (!component) continue;
+      await plugin.builders.structure.representation.addRepresentation(component.cell || component, partnerSticksRepresentation(), { tag });
+      displayed += residueKeys.size;
+    }
+    return displayed;
+  }
+
+  async function ensureScopedInteractionsComponent(residueKeySet, { tag, key, label }) {
+    const plugin = state.plugin;
+    if (!plugin?.builders?.structure?.tryCreateComponent || !window.molstar?.lib?.structure?.StructureElement?.Bundle?.fromLoci) {
+      return 0;
+    }
+    await removeTaggedCells(tag);
+    let count = 0;
+    for (const entry of getStructures()) {
+      const component = await createBundleComponentForResidueKeys(entry, residueKeySet, { tag, key, label });
+      if (!component) continue;
+      await plugin.builders.structure.representation.addRepresentation(component.cell || component, {
+        type: 'interactions',
+        typeParams: isIllustrativeActive() ? { ignoreLight: true } : {},
+        color: 'interaction-type'
+      }, { tag });
+      count += 1;
+    }
+    return count;
+  }
+
+  function analyzeWaterBridges(args = {}, legDistMax = 3.5) {
+    const allStructures = getStructures();
+    const byStructure = new Map();
+    const bridges = [];
+    const partnerResidueMap = new Map();
+    const bridgingWaterMap = new Map();
+    const explicitSelector = args.selector ? normalizeSelector(args.selector, false) : null;
+    let scopeSelector = explicitSelector;
+    if (!scopeSelector && args.scope !== 'all') {
+      if (state.lastSelectionId && state.selections.has(state.lastSelectionId)) {
+        const lastSel = state.selections.get(state.lastSelectionId).selector;
+        const lastAtoms = collectAtoms(lastSel, { includePositions: false, maxAtoms: 4000 });
+        if (lastAtoms.some(atom => atom.kind !== 'water')) scopeSelector = lastSel;
+      }
+      if (!scopeSelector) {
+        const ligands = listLigands();
+        const smallMols = ligands.filter(l => l.category === 'small_molecule');
+        if (smallMols.length) scopeSelector = { kind: 'ligand' };
+      }
+    }
+    const maxDist2 = legDistMax * legDistMax;
+    for (const entry of allStructures) {
+      const atoms = collectAtoms(null, { includePositions: true, structureEntry: entry });
+      const waters = atoms.filter(a => a.kind === 'water' && finitePosition(a.position) && String(a.type_symbol || '').toUpperCase() !== 'H');
+      if (!waters.length) continue;
+      const polarNonWater = atoms.filter(a => a.kind !== 'water' && finitePosition(a.position) && POLAR_ELEMENTS.has(String(a.type_symbol || '').toUpperCase()));
+      if (!polarNonWater.length) continue;
+      const targetAtoms = scopeSelector
+        ? polarNonWater.filter(a => matchesSelector(a, scopeSelector))
+        : polarNonWater;
+      if (!targetAtoms.length) continue;
+      const targetResidueKeys = new Set(targetAtoms.map(residueIdentity));
+      const polarGrid = buildSpatialGrid(polarNonWater, legDistMax);
+      const targetGrid = buildSpatialGrid(targetAtoms, legDistMax);
+      const bucket = {
+        targetKeys: new Set(),
+        waterKeys: new Set(),
+        partnerKeys: new Set(),
+        polymerPartnerKeys: new Set()
+      };
+      for (const water of waters) {
+        const nearTargets = [];
+        for (const ta of nearbyAtoms(targetGrid, water.position)) {
+          const d2 = squaredDistance(water.position, ta.position);
+          if (d2 <= maxDist2) nearTargets.push({ atom: ta, dist: Math.sqrt(d2) });
+        }
+        if (!nearTargets.length) continue;
+        const nearPartners = [];
+        for (const pa of nearbyAtoms(polarGrid, water.position)) {
+          const pKey = residueIdentity(pa);
+          if (scopeSelector && targetResidueKeys.has(pKey)) continue;
+          const d2 = squaredDistance(water.position, pa.position);
+          if (d2 <= maxDist2) nearPartners.push({ atom: pa, dist: Math.sqrt(d2), key: pKey });
+        }
+        if (!nearPartners.length) continue;
+        const wKey = residueIdentity(water);
+        let linked = false;
+        for (const t of nearTargets) {
+          const tKey = residueIdentity(t.atom);
+          for (const p of nearPartners) {
+            if (p.key === tKey) continue;
+            linked = true;
+            bucket.targetKeys.add(tKey);
+            if (isPolymerKind(t.atom.kind)) bucket.polymerPartnerKeys.add(tKey);
+            bucket.waterKeys.add(wKey);
+            bucket.partnerKeys.add(p.key);
+            if (isPolymerKind(p.atom.kind)) bucket.polymerPartnerKeys.add(p.key);
+            if (!partnerResidueMap.has(p.key)) partnerResidueMap.set(p.key, residueSummary(p.atom));
+            if (!bridgingWaterMap.has(wKey)) bridgingWaterMap.set(wKey, residueSummary(water));
+          }
+        }
+        if (linked) {
+          nearTargets.sort((a, b) => a.dist - b.dist);
+          nearPartners.sort((a, b) => a.dist - b.dist);
+          const bestTarget = nearTargets[0];
+          const bestPartner = nearPartners.find(p => p.key !== residueIdentity(bestTarget.atom)) || nearPartners[0];
+          bridges.push({
+            water: residueSummary(water),
+            target: residueSummary(bestTarget.atom),
+            partner: residueSummary(bestPartner.atom),
+            targetDistanceA: Number(bestTarget.dist.toFixed(3)),
+            partnerDistanceA: Number(bestPartner.dist.toFixed(3))
+          });
+        }
+      }
+      if (bucket.waterKeys.size) byStructure.set(entry.ref, bucket);
+    }
+    return {
+      byStructure,
+      bridges,
+      partnerResidues: Array.from(partnerResidueMap.values()).sort(sortResidueLike),
+      bridgingWaters: Array.from(bridgingWaterMap.values()).sort(sortResidueLike)
+    };
   }
 
   function exactSelection() {
