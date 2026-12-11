@@ -22,7 +22,7 @@ import { ShortcutTooltip } from "@/components/shortcut-tooltip";
 
 export type SettingRow = {
   label: string;
-  description?: string;
+  description?: ReactNode;
   control: ReactNode;
   reset?: () => void;
   isModified?: boolean;
@@ -336,7 +336,7 @@ export function rangePreferenceRow(
   };
 }
 
-export function actionRow(label: string, description: string, buttonLabel: string, onClick: () => void, disabled?: boolean, confirm?: boolean): SettingRow {
+export function actionRow(label: string, description: ReactNode, buttonLabel: string, onClick: () => void, disabled?: boolean, confirm?: boolean): SettingRow {
   return {
     label,
     description,

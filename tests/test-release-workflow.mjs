@@ -130,6 +130,10 @@ try {
   const windowsPublishBlock = workflow.split('  windows-publish:\n')[1];
   assert.match(windowsPublishBlock, /environment:\s*release/);
   assert.match(windowsPublishBlock, /node scripts\/sign-release-asset\.mjs/);
+  const linuxPublishBlock = workflow.split('  linux-publish:\n')[1].split('  windows-bundles:\n')[0];
+  assert.match(linuxPublishBlock, /environment:\s*release/);
+  assert.match(linuxPublishBlock, /node scripts\/sign-release-asset\.mjs/);
+  assert.match(linuxPublishBlock, /linux\/\*\.AppImage linux\/\*\.deb linux\/\*\.rpm/);
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const seedBase64 = privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32).toString('base64');
   const pubBase64 = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');

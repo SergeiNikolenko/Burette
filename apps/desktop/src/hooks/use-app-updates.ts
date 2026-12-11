@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ask } from "@tauri-apps/plugin-dialog";
 
 import type { BuildInfo } from "../components/types";
+import { toast } from "../components/ui/toast";
 import { isTauriRuntime } from "../lib/tauri";
 import { isMacPlatform } from "../lib/platform";
 import {
@@ -41,6 +41,8 @@ export function useAppUpdates({ enabled = true, pushErrorStatus, pushStatus }: U
     preferences: loadUpdatePreferences(),
     isChecking: false,
     isInstalling: false,
+    installProgress: null,
+    installPhase: null,
     statusText: "No update check has run yet.",
     availableRelease: null,
   }));
@@ -89,6 +91,8 @@ export function useAppUpdates({ enabled = true, pushErrorStatus, pushStatus }: U
     setUpdate((previous) => ({
       ...previous,
       isInstalling: true,
+      installProgress: null,
+      installPhase: "Downloading update…",
       statusText: "Installing " + release.displayName + "... Burette will restart when the update is ready.",
     }));
     pushStatus("Installing update...");
@@ -119,6 +123,8 @@ export function useAppUpdates({ enabled = true, pushErrorStatus, pushStatus }: U
         setUpdate((previous) => ({
           ...previous,
           isInstalling: false,
+          installProgress: null,
+          installPhase: null,
           statusText: "Update restart cancelled. Your downloaded update remains staged.",
         }));
         pushStatus("Update restart cancelled");
@@ -127,36 +133,49 @@ export function useAppUpdates({ enabled = true, pushErrorStatus, pushStatus }: U
       setUpdate((previous) => ({
         ...previous,
         isInstalling: false,
+        installProgress: null,
+        installPhase: null,
         statusText: "Update install failed: " + (error instanceof Error ? error.message : String(error)),
       }));
       pushErrorStatus(error, "Update install failed");
     }
   }, [buildInfo.isBrowserDev, enabled, native, pushErrorStatus, pushStatus, update.availableRelease]);
 
+  const openUpdateReleaseFor = useCallback(async (release: UpdateRelease | null) => {
+    const url = releasePageUrl(release);
+    if (isTauriRuntime()) {
+      await invoke("open_external_url", { url });
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+    pushStatus("Opened release page");
+  }, [pushStatus]);
+
   const promptForUpdate = useCallback(async (release: UpdateRelease, automatic: boolean) => {
     if (!enabled) return;
     if (buildInfo.isBrowserDev) return;
     if (!shouldPromptForUpdate(release, automatic)) return;
     const canInstall = release.installAsset !== null;
-    const message = canInstall
-      ? "Burette " + release.tagName + " is available. Install it now and restart Burette when the update is ready?"
-      : isMacPlatform()
-        ? "Burette " + release.tagName + " is available, but this release does not include an installable app archive."
-        : "Burette " + release.tagName + " is available. Open the release page to download the installer?";
-    const accepted = isTauriRuntime()
-      ? await ask(message, {
-        title: "Update Available",
-        kind: "info",
-        okLabel: canInstall ? "Install and restart" : "Open release page",
-        cancelLabel: "Later",
-      })
-      : window.confirm(message);
-    if (accepted) {
-      await installUpdate(release);
-    } else {
-      dismissUpdate(release);
-    }
-  }, [buildInfo.isBrowserDev, enabled, installUpdate]);
+    let noticeId: string | number | null = null;
+    noticeId = toast.add({
+      type: "info",
+      title: "Update to " + release.tagName,
+      actionPlacement: "inline",
+      timeout: automatic ? 12000 : 16000,
+      actionProps: {
+        children: canInstall ? "Update" : "Release notes",
+        onClick: () => {
+          if (noticeId !== null) toast.close(noticeId);
+          if (canInstall) {
+            void installUpdate(release);
+          } else {
+            dismissUpdate(release);
+            void openUpdateReleaseFor(release);
+          }
+        },
+      },
+    });
+  }, [buildInfo.isBrowserDev, enabled, installUpdate, openUpdateReleaseFor]);
 
   const checkForUpdates = useCallback(async (automatic = false, channelOverride?: UpdatePreferences["channel"]) => {
     if (!enabled) return;
@@ -187,7 +206,7 @@ export function useAppUpdates({ enabled = true, pushErrorStatus, pushStatus }: U
       statusText: automatic ? previous.statusText : "Checking GitHub releases...",
     }));
     try {
-      const release = await requestUpdateCheck(channel);
+      const release = await requestUpdateCheck(channel, native.linuxPackage);
       setUpdate((previous) => ({
         ...previous,
         isChecking: false,
@@ -220,17 +239,11 @@ export function useAppUpdates({ enabled = true, pushErrorStatus, pushStatus }: U
       return;
     }
     try {
-      const url = releasePageUrl(update.availableRelease);
-      if (isTauriRuntime()) {
-        await invoke("open_external_url", { url });
-      } else {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
-      pushStatus("Opened release page");
+      await openUpdateReleaseFor(update.availableRelease);
     } catch (error) {
       pushErrorStatus(error, "Open release page failed");
     }
-  }, [buildInfo.isBrowserDev, enabled, pushErrorStatus, pushStatus, update.availableRelease]);
+  }, [buildInfo.isBrowserDev, enabled, openUpdateReleaseFor, pushErrorStatus, pushStatus, update.availableRelease]);
 
   useEffect(() => {
     if (!enabled || !isTauriRuntime() || native.engine !== "legacy") return undefined;
@@ -240,7 +253,14 @@ export function useAppUpdates({ enabled = true, pushErrorStatus, pushStatus }: U
       if (cancelled || !payload || payload.done) return;
       const detail = payload.detail?.trim();
       const text = detail ? payload.message + " (" + detail + ")" : payload.message;
-      setUpdate((previous) => (previous.isInstalling ? { ...previous, statusText: text } : previous));
+      const progress = typeof payload.progress === "number" && Number.isFinite(payload.progress)
+        ? Math.max(0, Math.min(1, payload.progress))
+        : null;
+      setUpdate((previous) => (
+        previous.isInstalling
+          ? { ...previous, installPhase: payload.message, installProgress: progress, statusText: text }
+          : previous
+      ));
     }).then((dispose) => {
       if (cancelled) {
         dispose();

@@ -68,4 +68,62 @@ assert.equal(
 assert.equal(installAssetFor(windowsSignedAssets, "macos")?.name, "Burette-2026.11.38.zip");
 assert.equal(installAssetFor(windowsSignedAssets, "linux"), null);
 
+const linuxSignedAssets = [
+  ...windowsSignedAssets,
+  {
+    name: "Burette_2026.11.38_amd64.AppImage",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette_2026.11.38_amd64.AppImage",
+    size: 135_000_000,
+  },
+  {
+    name: "Burette_2026.11.38_amd64.AppImage.sha256",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette_2026.11.38_amd64.AppImage.sha256",
+    size: 99,
+  },
+  {
+    name: "Burette_2026.11.38_amd64.AppImage.ed25519",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette_2026.11.38_amd64.AppImage.ed25519",
+    size: 89,
+  },
+  {
+    name: "Burette_2026.11.38_amd64.deb",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette_2026.11.38_amd64.deb",
+    size: 92_000_000,
+  },
+  {
+    name: "Burette_2026.11.38_amd64.deb.sha256",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette_2026.11.38_amd64.deb.sha256",
+    size: 94,
+  },
+  {
+    name: "Burette_2026.11.38_amd64.deb.ed25519",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette_2026.11.38_amd64.deb.ed25519",
+    size: 89,
+  },
+  {
+    name: "Burette-2026.11.38-1.x86_64.rpm",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette-2026.11.38-1.x86_64.rpm",
+    size: 95_000_000,
+  },
+  {
+    name: "Burette-2026.11.38-1.x86_64.rpm.sha256",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette-2026.11.38-1.x86_64.rpm.sha256",
+    size: 97,
+  },
+  {
+    name: "Burette-2026.11.38-1.x86_64.rpm.ed25519",
+    browser_download_url: "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.38/Burette-2026.11.38-1.x86_64.rpm.ed25519",
+    size: 89,
+  },
+];
+
+assert.equal(installAssetFor(linuxSignedAssets, "linux", "appimage")?.name, "Burette_2026.11.38_amd64.AppImage");
+assert.equal(installAssetFor(linuxSignedAssets, "linux", "deb")?.name, "Burette_2026.11.38_amd64.deb");
+assert.equal(installAssetFor(linuxSignedAssets, "linux", "rpm")?.name, "Burette-2026.11.38-1.x86_64.rpm");
+assert.equal(installAssetFor(linuxSignedAssets, "linux", null), null);
+assert.equal(
+  installAssetFor(linuxSignedAssets.filter((asset) => !asset.name.endsWith(".AppImage.ed25519")), "linux", "appimage"),
+  null,
+);
+
 console.log("update versioning tests passed");

@@ -3,6 +3,7 @@ import { compareVersions } from "./lib/semver";
 import { desktopPlatform, type DesktopPlatform } from "./lib/platform";
 
 export type UpdateChannel = "stable" | "beta";
+export type LinuxPackageFormat = "appimage" | "deb" | "rpm";
 
 export type UpdatePreferences = {
   checkAutomatically: boolean;
@@ -38,9 +39,13 @@ export type UpdateRelease = {
 
 export type UpdateState = {
   nativeUpdates?: boolean;
+  sparkleReady?: boolean;
+  linuxPackage?: LinuxPackageFormat | null;
   preferences: UpdatePreferences;
   isChecking: boolean;
   isInstalling: boolean;
+  installProgress?: number | null;
+  installPhase?: string | null;
   statusText: string;
   availableRelease: UpdateRelease | null;
 };
@@ -65,6 +70,7 @@ const RELEASES_PAGE_URL = "https://github.com/SergeiNikolenko/Burette/releases";
 const AUTOMATIC_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
 const AUTOMATIC_FAILURE_RETRY_MS = 60 * 60 * 1000;
 const STORAGE_PREFIX = "buret.update.";
+export const UPDATE_DISMISSED_EVENT = "burette:update-dismissed";
 
 export const CURRENT_VERSION = packageInfo.version;
 const CURRENT_BUILD_CHANNEL = import.meta.env.VITE_BURETTE_BUILD_CHANNEL ?? (import.meta.env.DEV ? "dev" : "release");
@@ -106,10 +112,14 @@ export function markAutomaticCheck(success: boolean) {
 
 export function shouldPromptForUpdate(release: UpdateRelease, automatic: boolean) {
   if (!automatic) return true;
+  return !isUpdateDismissed(release.tagName);
+}
+
+export function isUpdateDismissed(tagName: string) {
   try {
-    return localStorage.getItem(STORAGE_PREFIX + "dismissedVersion") !== release.tagName;
+    return localStorage.getItem(STORAGE_PREFIX + "dismissedVersion") === tagName;
   } catch (_) {
-    return true;
+    return false;
   }
 }
 
@@ -117,15 +127,24 @@ export function dismissUpdate(release: UpdateRelease) {
   try {
     localStorage.setItem(STORAGE_PREFIX + "dismissedVersion", release.tagName);
   } catch (_) {}
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(UPDATE_DISMISSED_EVENT, { detail: release.tagName }));
+  }
 }
 
 export function clearDismissedUpdate() {
   try {
     localStorage.removeItem(STORAGE_PREFIX + "dismissedVersion");
   } catch (_) {}
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(UPDATE_DISMISSED_EVENT, { detail: null }));
+  }
 }
 
-export async function checkForUpdates(channel: UpdateChannel): Promise<UpdateRelease | null> {
+export async function checkForUpdates(
+  channel: UpdateChannel,
+  linuxPackage: LinuxPackageFormat | null = null,
+): Promise<UpdateRelease | null> {
   const response = await fetch(RELEASES_URL, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -142,18 +161,22 @@ export async function checkForUpdates(channel: UpdateChannel): Promise<UpdateRel
     throw new Error("GitHub returned HTTP " + response.status + message);
   }
   const releases = await response.json() as GitHubRelease[];
-  return newestUpdate(releases, channel);
+  return newestUpdate(releases, channel, linuxPackage);
 }
 
 export function releasePageUrl(release: UpdateRelease | null) {
   return release?.htmlUrl || RELEASES_PAGE_URL;
 }
 
-function newestUpdate(releases: GitHubRelease[], channel: UpdateChannel): UpdateRelease | null {
+function newestUpdate(
+  releases: GitHubRelease[],
+  channel: UpdateChannel,
+  linuxPackage: LinuxPackageFormat | null,
+): UpdateRelease | null {
   const candidates = releases
     .filter((release) => !release.draft)
     .filter((release) => channel === "beta" || !release.prerelease)
-    .map(normalizeRelease)
+    .map((release) => normalizeRelease(release, linuxPackage))
     .filter((release): release is UpdateRelease => release !== null)
     .filter((release) => {
       const comparison = compareVersions(release.tagName, CURRENT_VERSION);
@@ -163,10 +186,13 @@ function newestUpdate(releases: GitHubRelease[], channel: UpdateChannel): Update
   return candidates[0] ?? null;
 }
 
-function normalizeRelease(release: GitHubRelease): UpdateRelease | null {
+function normalizeRelease(
+  release: GitHubRelease,
+  linuxPackage: LinuxPackageFormat | null,
+): UpdateRelease | null {
   if (!release.tag_name || !release.html_url) return null;
   const assets = Array.isArray(release.assets) ? release.assets : [];
-  const installAsset = installAssetFor(assets);
+  const installAsset = installAssetFor(assets, desktopPlatform(), linuxPackage);
   const displayName = (release.name || "").trim() || release.tag_name;
   return {
     tagName: release.tag_name,
@@ -181,6 +207,7 @@ function normalizeRelease(release: GitHubRelease): UpdateRelease | null {
 export function installAssetFor(
   assets: GitHubAsset[],
   platform: DesktopPlatform = desktopPlatform(),
+  linuxPackage: LinuxPackageFormat | null = null,
 ): UpdateAsset | null {
   if (platform === "macos") {
     const installExtensions = [".zip"];
@@ -233,6 +260,42 @@ export function installAssetFor(
         entry.digest !== null && entry.ed25519 !== null);
     const selected =
       candidates.find((entry) => /burette.*x64-setup.exe$/i.test(entry.asset.name!)) ??
+      candidates.find((entry) => /burette/i.test(entry.asset.name!)) ??
+      candidates[0];
+    if (!selected) return null;
+    return {
+      name: selected.asset.name!,
+      browserDownloadUrl: selected.asset.browser_download_url!,
+      size: Number(selected.asset.size || 0),
+      sha256AssetName: selected.digest.name!,
+      sha256BrowserDownloadUrl: selected.digest.browser_download_url!,
+      sha256Size: Number(selected.digest.size || 0),
+      ed25519AssetName: selected.ed25519.name!,
+      ed25519BrowserDownloadUrl: selected.ed25519.browser_download_url!,
+      ed25519Size: Number(selected.ed25519.size || 0),
+    };
+  }
+
+  if (platform === "linux" && linuxPackage) {
+    // Linux in-place updates match the active package kind (AppImage, deb, or rpm)
+    // and require both SHA-256 and pinned Ed25519 publisher signature sidecars.
+    const extension = linuxPackage === "appimage" ? ".appimage" : "." + linuxPackage;
+    const candidates = assets
+      .filter((asset) => asset.name && asset.browser_download_url && Number(asset.size || 0) > 0)
+      .filter((asset) => asset.name!.toLowerCase().endsWith(extension))
+      .map((asset) => ({
+        asset,
+        digest: sha256AssetFor(assets, asset.name!),
+        ed25519: ed25519AssetFor(assets, asset.name!),
+      }))
+      .filter((entry): entry is { asset: GitHubAsset; digest: GitHubAsset; ed25519: GitHubAsset } =>
+        entry.digest !== null && entry.ed25519 !== null);
+    const preferredPattern =
+      linuxPackage === "rpm"
+        ? /burette.*x86_64\.rpm$/i
+        : new RegExp("burette.*amd64\\" + extension + "$", "i");
+    const selected =
+      candidates.find((entry) => preferredPattern.test(entry.asset.name!)) ??
       candidates.find((entry) => /burette/i.test(entry.asset.name!)) ??
       candidates[0];
     if (!selected) return null;

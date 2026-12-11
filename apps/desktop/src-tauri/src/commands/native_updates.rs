@@ -14,7 +14,10 @@ pub(crate) enum Availability {
         all(target_os = "macos", feature = "sparkle-updater"),
         allow(dead_code)
     )]
-    Legacy,
+    Legacy {
+        #[serde(rename = "linuxPackage", skip_serializing_if = "Option::is_none")]
+        linux_package: Option<super::updater::LinuxPackageFormat>,
+    },
     Sparkle,
     Unavailable {
         reason: String,
@@ -48,7 +51,9 @@ pub(crate) fn initialize(app: &tauri::AppHandle) {
     let availability =
         initialize_sparkle(app).unwrap_or_else(|reason| Availability::Unavailable { reason });
     #[cfg(not(all(target_os = "macos", feature = "sparkle-updater")))]
-    let availability = Availability::Legacy;
+    let availability = Availability::Legacy {
+        linux_package: super::updater::detected_linux_package_format(),
+    };
     app.manage(availability);
 }
 
