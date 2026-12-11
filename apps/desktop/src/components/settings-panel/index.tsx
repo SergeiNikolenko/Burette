@@ -16,8 +16,11 @@ import { AgentIntegrationPanel } from "../agent-integration-panel";
 import { resetOnboarding } from "../onboarding";
 import { EditorScrollContainer } from "../editor-area/editor-scroll-container";
 import { RadixDropdownMenu } from "../radix-menu";
-import { Button } from "../ui/button";
+import { Button, ButtonStyleContext } from "../ui/button";
 import { ChevronDown } from "../ui/app-icons";
+import { Card } from "../ui/card";
+import { Spinner } from "../ui/spinner";
+import { compactUpdatePhase } from "../sidebar/update-banner";
 import type { AppSettingsSectionId, ChemicalEditorTarget, ShellActions, ShellViewState } from "../types";
 import type { MenuItemSpec } from "../menu-types";
 import {
@@ -98,10 +101,32 @@ export function SettingsPanel({ location, state, actions, extensions }: { locati
   ], [actions, openDestinationTargets, preferences.openInDefaultDestination]);
   const maintenanceCacheRows = useMaintenanceCacheRows(actions.clearCache);
 
+  const versionDescription = useMemo(() => {
+    const pkgLabel = update.linuxPackage === "appimage"
+      ? "AppImage"
+      : update.linuxPackage === "deb"
+        ? "deb"
+        : update.linuxPackage === "rpm"
+          ? "rpm"
+          : null;
+    const baseVersion = pkgLabel ? CURRENT_VERSION + " (" + pkgLabel + ")" : CURRENT_VERSION;
+    const statusLower = update.statusText.toLowerCase();
+    if (update.isChecking) {
+      return <span className="tabular-nums">{baseVersion} · <span className="text-(--color-text-secondary)">Checking…</span></span>;
+    }
+    if (statusLower.includes("failed")) {
+      return <span className="tabular-nums">{baseVersion} · <span className="text-(--color-text-danger)">Check failed</span></span>;
+    }
+    if (statusLower.includes("up to date")) {
+      return <span className="tabular-nums">{baseVersion} · <span className="text-(--color-text-success)">Up to date</span></span>;
+    }
+    return <span className="tabular-nums">{baseVersion}</span>;
+  }, [update.isChecking, update.linuxPackage, update.statusText]);
+
   const updateRows: SettingRow[] = [
+    actionRow("Version", versionDescription, update.isChecking ? "Checking…" : "Check", () => void actions.checkForUpdates(), update.isChecking),
     {
       label: "Automatic checks",
-      description: update.nativeUpdates ? "Check and download updates in the background. Install when quitting or restarting." : "Check GitHub releases in the background.",
       control: (
         <ToggleControl
           label="Automatic checks"
@@ -114,25 +139,14 @@ export function SettingsPanel({ location, state, actions, extensions }: { locati
     },
     selectPreferenceRow(
       "Channel",
-      "Stable ignores prereleases; beta includes prereleases.",
+      "",
       update.preferences.channel,
       ["stable", "beta"],
       defaultUpdatePreferences.channel,
       (channel) => actions.setUpdatePreferences({ ...update.preferences, channel: channel as UpdateChannel }),
       { stable: "Stable", beta: "Beta" },
     ),
-    actionRow("Version", update.statusText, update.isChecking ? "Checking..." : "Check", () => void actions.checkForUpdates(), update.isChecking),
   ];
-
-  if (update.availableRelease) {
-    updateRows.push(actionRow(
-      "Available release",
-      update.availableRelease.installAsset ? update.availableRelease.installAsset.name : "Current " + CURRENT_VERSION + ", latest " + update.availableRelease.tagName,
-      update.availableRelease.installAsset ? (update.isInstalling ? "Installing..." : "Install and restart") : "Open release page",
-      update.availableRelease.installAsset ? () => void actions.installUpdate() : () => void actions.openUpdateRelease(),
-      update.isInstalling,
-    ));
-  }
 
   return (
     <div className="settings-panel" data-settings-panel data-settings-section={section}>
@@ -236,7 +250,12 @@ export function SettingsPanel({ location, state, actions, extensions }: { locati
                   />
                 </>
               ) : null}
-              {section === "updates" ? <SettingsSection title="Updates" rows={updateRows} /> : null}
+              {section === "updates" ? (
+                <>
+                  <SettingsUpdateBanner update={update} actions={actions} />
+                  <SettingsSection title="Updates" rows={updateRows} hideTitle />
+                </>
+              ) : null}
               {section === "connections" ? <SshConnections /> : null}
               {section === "workspace" ? (
                 <SettingsSection
@@ -513,4 +532,94 @@ function editorIconText(name: string) {
   const parts = compact.split(/\s+/u).filter(Boolean);
   if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   return compact.slice(0, 2).toUpperCase() || "ED";
+}
+
+function formatReleaseSize(bytes: number | undefined): string | null {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return null;
+  const mb = bytes / (1024 * 1024);
+  return (mb >= 10 ? Math.round(mb).toString() : mb.toFixed(1)) + " MB";
+}
+
+function SettingsUpdateBanner({
+  update,
+  actions,
+}: {
+  update: ShellViewState["update"];
+  actions: Pick<ShellActions, "installUpdate" | "openUpdateRelease" | "checkForUpdates">;
+}) {
+  const release = update.availableRelease;
+  const sparkleReady = Boolean(update.sparkleReady);
+  if (!update.isInstalling && !release && !sparkleReady) return null;
+
+  const progress = typeof update.installProgress === "number" && Number.isFinite(update.installProgress)
+    ? Math.max(0, Math.min(1, update.installProgress))
+    : null;
+  const versionLabel = release?.tagName ?? null;
+  const sizeLabel = formatReleaseSize(release?.installAsset?.size);
+
+  if (update.isInstalling) {
+    const percent = progress !== null ? Math.round(progress * 100) : null;
+    return (
+      <section className="settings-section">
+        <Card className="settings-card settings-update-card" data-settings-update-card data-state="installing">
+          <div className="settings-update-row">
+            <div className="settings-update-copy">
+              <Spinner className="size-4 shrink-0 self-center text-(--text-icon-muted)" />
+              <span className="settings-update-title tabular-nums">{compactUpdatePhase(update.installPhase, versionLabel)}</span>
+            </div>
+            {percent !== null ? <span className="settings-update-size tabular-nums">{percent}%</span> : null}
+          </div>
+          {progress !== null ? (
+            <div className="settings-update-progress" aria-hidden="true">
+              <div className="settings-update-progress-fill" style={{ width: Math.max(4, Math.round(progress * 100)) + "%" }} />
+            </div>
+          ) : null}
+        </Card>
+      </section>
+    );
+  }
+
+  const canInstall = sparkleReady || Boolean(release?.installAsset);
+  const primaryLabel = sparkleReady
+    ? "Restart to update"
+    : canInstall
+      ? "Update and restart"
+      : "View release";
+
+  return (
+    <section className="settings-section">
+      <Card className="settings-card settings-update-card" data-settings-update-card data-state="available">
+        <div className="settings-update-row">
+          <div className="settings-update-copy">
+            <span className="sidebar-update-dot self-center" aria-hidden="true" />
+            <span className="settings-update-title tabular-nums">
+              {versionLabel ? "Burette " + versionLabel : "Update ready"}
+            </span>
+            {sizeLabel ? <span className="settings-update-size tabular-nums">{sizeLabel}</span> : null}
+          </div>
+          <ButtonStyleContext value="app">
+            <div className="settings-update-actions">
+              {release ? (
+                <Button type="button" variant="ghost" size="toolbar" onClick={() => void actions.openUpdateRelease()}>
+                  Release notes
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="default"
+                size="toolbar"
+                onClick={() => {
+                  if (sparkleReady) void actions.checkForUpdates();
+                  else if (canInstall) void actions.installUpdate();
+                  else void actions.openUpdateRelease();
+                }}
+              >
+                {primaryLabel}
+              </Button>
+            </div>
+          </ButtonStyleContext>
+        </div>
+      </Card>
+    </section>
+  );
 }

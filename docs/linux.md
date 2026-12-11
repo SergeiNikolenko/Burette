@@ -49,7 +49,7 @@ action journal (`ActionJournal.jsonl`) under `~/.cache`.
 | Native compute | Metal on Apple Silicon | CPU reference implementations; the GPU (Metal) setting is hidden. |
 | Context menus | AppKit menus, including slider, colour and text rows | GTK menus for command menus; menus with live controls use the in-app menu. |
 | Tabs | Drag tabs between windows, drag files out, tab hover previews | Tabs move between windows through their menus; no drag-out or hover previews. |
-| Updates | Sparkle installs in place | The update check reports new versions and opens the release page. |
+| Updates | Sparkle installs in place | Checks GitHub Releases, downloads the matching signed bundle (`AppImage`, `deb`, or `rpm`), verifies SHA-256 and the pinned Ed25519 publisher signature, installs in place (`AppImage` directly in user space, `deb`/`rpm` through PolicyKit `pkexec`), and restarts Burette. Unmanaged or unsigned builds open the release page. |
 | Database passwords | Login keychain | Secret Service (GNOME Keyring or KWallet). |
 | Trash, notifications, keeping awake | Finder Trash, Notification Center, `caffeinate` | freedesktop Trash, the desktop notification server, `systemd-inhibit`. |
 

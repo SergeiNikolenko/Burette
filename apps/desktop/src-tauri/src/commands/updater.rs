@@ -6,7 +6,7 @@ use std::fs;
 use std::future::Future;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 use std::process::Stdio;
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,6 +40,30 @@ pub(crate) fn update_install_is_active() -> bool {
 enum UpdatePackageKind {
     MacosZip,
     WindowsNsisInstaller,
+    LinuxAppImage,
+    LinuxDeb,
+    LinuxRpm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum LinuxPackageFormat {
+    AppImage,
+    Deb,
+    Rpm,
+}
+
+pub(crate) fn detected_linux_package_format() -> Option<LinuxPackageFormat> {
+    #[cfg(target_os = "linux")]
+    {
+        current_linux_install_target()
+            .ok()
+            .map(|target| target.format)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -54,7 +78,14 @@ struct InstallTarget {
     target_exe: PathBuf,
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(target_os = "linux")]
+struct InstallTarget {
+    format: LinuxPackageFormat,
+    target_exe: PathBuf,
+    working_dir: PathBuf,
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 struct InstallTarget;
 
 struct UpdateInstallLease;
@@ -79,7 +110,7 @@ struct InstallerProcessGuard {
 }
 
 impl InstallerProcessGuard {
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     fn new(child: Child) -> Self {
         Self { child: Some(child) }
     }
@@ -122,7 +153,10 @@ pub(crate) struct UpdateInstallRequest {
     manifest_signature_asset_name: Option<String>,
     manifest_signature_browser_download_url: Option<String>,
     manifest_signature_size: Option<u64>,
-    #[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux", windows, test)),
+        allow(dead_code)
+    )]
     allow_same_version: Option<bool>,
 }
 
@@ -172,7 +206,12 @@ pub(crate) async fn install_update(
 ) -> Result<bool, String> {
     if app
         .try_state::<super::native_updates::Availability>()
-        .is_some_and(|state| !matches!(state.inner(), super::native_updates::Availability::Legacy))
+        .is_some_and(|state| {
+            !matches!(
+                state.inner(),
+                super::native_updates::Availability::Legacy { .. }
+            )
+        })
     {
         return Err("This build uses native updates. Open Check for Updates instead.".into());
     }
@@ -180,6 +219,8 @@ pub(crate) async fn install_update(
     let package_version = app.package_info().version.to_string();
     let app_data_dir = app.path().app_data_dir().map_err(|err| err.to_string())?;
     let install_target = resolve_install_target()?;
+    #[cfg(target_os = "linux")]
+    let linux_format = install_target.format;
     let progress_app = app.clone();
     let download_app_data_dir = app_data_dir.clone();
     let release_tag = request.tag_name.clone();
@@ -188,6 +229,8 @@ pub(crate) async fn install_update(
     let staged_result = tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
         validate_windows_release_identity(&request, &package_version)?;
+        #[cfg(target_os = "linux")]
+        validate_linux_release_identity(&request, &package_version, linux_format)?;
         let archive = download_update(
             &progress_app,
             &download_app_data_dir,
@@ -205,11 +248,11 @@ pub(crate) async fn install_update(
             )?;
             Ok::<PathBuf, String>(staged_payload)
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             Ok::<PathBuf, String>(archive)
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
         {
             let _ = archive;
             Err::<PathBuf, String>(
@@ -284,7 +327,18 @@ pub(crate) async fn install_update(
                         &release_tag,
                     )
                 }
-                #[cfg(not(any(target_os = "macos", windows)))]
+                #[cfg(target_os = "linux")]
+                {
+                    launch_linux_installer(
+                        &app_data_dir,
+                        &staged_payload,
+                        install_target.format,
+                        &install_target.working_dir,
+                        &install_target.target_exe,
+                        &release_tag,
+                    )
+                }
+                #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
                 {
                     let _ = (
                         &app_data_dir,
@@ -334,7 +388,11 @@ fn resolve_install_target() -> Result<InstallTarget, String> {
             target_exe,
         })
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        current_linux_install_target()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         Err(
             "Automatic in-place updates are not supported on this platform. Download the latest release from GitHub."
@@ -618,9 +676,17 @@ fn download_update(
             return Err(error);
         }
         staged_signature = Some((temporary_signature, signature));
-    } else if matches!(package_kind, UpdatePackageKind::WindowsNsisInstaller) {
+    } else if matches!(
+        package_kind,
+        UpdatePackageKind::WindowsNsisInstaller
+            | UpdatePackageKind::LinuxAppImage
+            | UpdatePackageKind::LinuxDeb
+            | UpdatePackageKind::LinuxRpm
+    ) {
         remove_path_if_exists(&temporary)?;
-        return Err("Windows updates require a publisher Ed25519 signature.".into());
+        return Err(
+            "In-app updates on this platform require a publisher Ed25519 signature.".into(),
+        );
     }
 
     if let Some((temporary_digest, digest)) = staged_digest {
@@ -829,12 +895,41 @@ fn unpack_and_validate_update(
 }
 
 fn validate_request(request: &UpdateInstallRequest) -> Result<UpdatePackageKind, String> {
-    validate_request_for_platform(request, cfg!(windows))
+    let target = if cfg!(windows) {
+        RequestPlatform::Windows
+    } else if cfg!(target_os = "linux") {
+        RequestPlatform::Linux
+    } else {
+        RequestPlatform::Macos
+    };
+    validate_request_for_target(request, target)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RequestPlatform {
+    Macos,
+    Windows,
+    Linux,
+}
+
+#[cfg(test)]
 fn validate_request_for_platform(
     request: &UpdateInstallRequest,
     is_windows: bool,
+) -> Result<UpdatePackageKind, String> {
+    validate_request_for_target(
+        request,
+        if is_windows {
+            RequestPlatform::Windows
+        } else {
+            RequestPlatform::Macos
+        },
+    )
+}
+
+fn validate_request_for_target(
+    request: &UpdateInstallRequest,
+    platform: RequestPlatform,
 ) -> Result<UpdatePackageKind, String> {
     let has_digest = request_has_digest_assets(request);
     let has_partial_digest = has_partial_digest_assets(request);
@@ -848,18 +943,38 @@ fn validate_request_for_platform(
     {
         return Err("Only Burette GitHub release assets can be installed.".into());
     }
-    let package_kind = if is_windows {
-        if !request.asset_name.to_lowercase().ends_with("-setup.exe") {
-            return Err(
-                "Automatic installation on Windows supports Burette NSIS installers only.".into(),
-            );
+    let lower_name = request.asset_name.to_ascii_lowercase();
+    let package_kind = match platform {
+        RequestPlatform::Windows => {
+            if !lower_name.ends_with("-setup.exe") {
+                return Err(
+                    "Automatic installation on Windows supports Burette NSIS installers only."
+                        .into(),
+                );
+            }
+            UpdatePackageKind::WindowsNsisInstaller
         }
-        UpdatePackageKind::WindowsNsisInstaller
-    } else {
-        if !request.asset_name.to_lowercase().ends_with(".zip") {
-            return Err("Automatic installation supports zipped Burette app archives only.".into());
+        RequestPlatform::Linux => {
+            if lower_name.ends_with(".appimage") {
+                UpdatePackageKind::LinuxAppImage
+            } else if lower_name.ends_with(".deb") {
+                UpdatePackageKind::LinuxDeb
+            } else if lower_name.ends_with(".rpm") {
+                UpdatePackageKind::LinuxRpm
+            } else {
+                return Err(
+                    "Automatic installation on Linux supports signed AppImage, deb, or rpm packages only.".into(),
+                );
+            }
         }
-        UpdatePackageKind::MacosZip
+        RequestPlatform::Macos => {
+            if !lower_name.ends_with(".zip") {
+                return Err(
+                    "Automatic installation supports zipped Burette app archives only.".into(),
+                );
+            }
+            UpdatePackageKind::MacosZip
+        }
     };
     if request.size == 0 || request.size > MAX_UPDATE_ASSET_BYTES {
         return Err("Release asset size is invalid.".into());
@@ -869,11 +984,17 @@ fn validate_request_for_platform(
             "Release integrity sidecars must be provided as a complete digest set and optional complete manifest set.".into(),
         );
     }
-    if matches!(package_kind, UpdatePackageKind::WindowsNsisInstaller)
-        && (!has_digest || !has_ed25519)
+    if matches!(
+        package_kind,
+        UpdatePackageKind::WindowsNsisInstaller
+            | UpdatePackageKind::LinuxAppImage
+            | UpdatePackageKind::LinuxDeb
+            | UpdatePackageKind::LinuxRpm
+    ) && (!has_digest || !has_ed25519)
     {
         return Err(
-            "Windows automatic installation requires both SHA256 digest and Ed25519 signature sidecars.".into(),
+            "Automatic installation requires both SHA256 digest and Ed25519 signature sidecars."
+                .into(),
         );
     }
     if has_manifest && !has_digest {
@@ -1216,6 +1337,67 @@ fn validate_windows_release_identity(
         if !url.starts_with(&expected_tag_prefix) {
             return Err(format!(
                 "Windows update asset URL must belong to release {}.",
+                request.tag_name
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn validate_linux_release_identity(
+    request: &UpdateInstallRequest,
+    current_version: &str,
+    expected_format: LinuxPackageFormat,
+) -> Result<(), String> {
+    let release_version = request.tag_name.trim().trim_start_matches(['v', 'V']);
+    if release_version.is_empty() {
+        return Err("Release tag is empty.".into());
+    }
+    let comparison = compare_versions(release_version, current_version);
+    let allow_same_version = request.allow_same_version.unwrap_or(false);
+    if comparison < 0 || (comparison == 0 && !allow_same_version) {
+        return Err(format!(
+            "Release version {release_version} is not newer than {current_version}."
+        ));
+    }
+    let lower_version = release_version.to_ascii_lowercase();
+    let lower_asset = request.asset_name.to_ascii_lowercase();
+    let matches_format = match expected_format {
+        LinuxPackageFormat::AppImage => {
+            lower_asset.starts_with(&format!("burette_{lower_version}_"))
+                && lower_asset.ends_with(".appimage")
+        }
+        LinuxPackageFormat::Deb => {
+            lower_asset.starts_with(&format!("burette_{lower_version}_"))
+                && lower_asset.ends_with(".deb")
+        }
+        LinuxPackageFormat::Rpm => {
+            lower_asset.starts_with(&format!("burette-{lower_version}-"))
+                && lower_asset.ends_with(".rpm")
+        }
+    };
+    if !matches_format {
+        return Err(format!(
+            "Linux update asset {} does not match installed {:?} package for release {}.",
+            request.asset_name, expected_format, request.tag_name
+        ));
+    }
+    let expected_tag_prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{}/", request.tag_name);
+    for url in [
+        request.browser_download_url.as_str(),
+        request
+            .sha256_browser_download_url
+            .as_deref()
+            .unwrap_or_default(),
+        request
+            .ed25519_browser_download_url
+            .as_deref()
+            .unwrap_or_default(),
+    ] {
+        if !url.starts_with(&expected_tag_prefix) {
+            return Err(format!(
+                "Linux update asset URL must belong to release {}.",
                 request.tag_name
             ));
         }
@@ -1894,6 +2076,245 @@ fn powershell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+#[cfg(target_os = "linux")]
+fn command_exists_on_linux(program: &str) -> bool {
+    Command::new("sh")
+        .args(["-c", &format!("command -v {program} >/dev/null 2>&1")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+#[cfg(target_os = "linux")]
+fn current_linux_install_target() -> Result<InstallTarget, String> {
+    if let Some(appimage_os) = std::env::var_os("APPIMAGE") {
+        let appimage = PathBuf::from(appimage_os);
+        if appimage.is_file() {
+            let working_dir = appimage
+                .parent()
+                .ok_or_else(|| "Could not resolve AppImage directory.".to_string())?
+                .to_path_buf();
+            return Ok(InstallTarget {
+                format: LinuxPackageFormat::AppImage,
+                target_exe: appimage,
+                working_dir,
+            });
+        }
+    }
+
+    let executable = std::env::current_exe().map_err(|err| err.to_string())?;
+    let canonical_exe = fs::canonicalize(&executable).unwrap_or(executable);
+    let working_dir = canonical_exe
+        .parent()
+        .ok_or_else(|| "Could not resolve Burette executable directory.".to_string())?
+        .to_path_buf();
+
+    if !command_exists_on_linux("pkexec") {
+        return Err(
+            "Automatic package updates on Linux require PolicyKit (pkexec); download the package from GitHub Releases instead.".into(),
+        );
+    }
+
+    if Command::new("dpkg-query")
+        .arg("-S")
+        .arg(&canonical_exe)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+    {
+        return Ok(InstallTarget {
+            format: LinuxPackageFormat::Deb,
+            target_exe: canonical_exe,
+            working_dir,
+        });
+    }
+
+    if Command::new("rpm")
+        .arg("-qf")
+        .arg(&canonical_exe)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+    {
+        return Ok(InstallTarget {
+            format: LinuxPackageFormat::Rpm,
+            target_exe: canonical_exe,
+            working_dir,
+        });
+    }
+
+    Err("Automatic in-place updates on Linux require an AppImage, deb, or rpm installation.".into())
+}
+
+#[cfg(target_os = "linux")]
+fn launch_linux_installer(
+    app_data_dir: &Path,
+    installer_path: &Path,
+    format: LinuxPackageFormat,
+    working_dir: &Path,
+    target_exe: &Path,
+    release_tag: &str,
+) -> Result<InstallerProcessGuard, String> {
+    let updates_dir = update_dir(app_data_dir, release_tag)?;
+    let safe_tag = safe_path_component(release_tag);
+    let script = updates_dir.join(format!("install-{safe_tag}.sh"));
+    let log = updates_dir.join(format!("install-{safe_tag}.log"));
+    let cleanup_paths = [
+        installer_path.to_path_buf(),
+        PathBuf::from(format!("{}.sha256", installer_path.display())),
+        PathBuf::from(format!("{}.ed25519", installer_path.display())),
+    ];
+    let body = linux_installer_script(
+        std::process::id(),
+        format,
+        installer_path,
+        working_dir,
+        target_exe,
+        &log,
+        &cleanup_paths,
+    )?;
+    fs::write(&script, body).map_err(|err| err.to_string())?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = fs::metadata(&script)
+            .map_err(|err| err.to_string())?
+            .permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&script, permissions).map_err(|err| err.to_string())?;
+    }
+    Command::new("/bin/bash")
+        .arg(&script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(InstallerProcessGuard::new)
+        .map_err(|err| format!("Could not launch the Linux updater helper: {err}"))
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn linux_installer_script(
+    app_pid: u32,
+    format: LinuxPackageFormat,
+    installer_path: &Path,
+    working_dir: &Path,
+    target_exe: &Path,
+    log: &Path,
+    cleanup_paths: &[PathBuf],
+) -> Result<String, String> {
+    let cleanup_lines = cleanup_paths
+        .iter()
+        .map(|path| Ok(format!("rm -f -- {}", shell_quote(path_str(path)?))))
+        .collect::<Result<Vec<_>, String>>()?;
+    let cleanup_block = cleanup_lines.join("\n");
+    let install_step = match format {
+        LinuxPackageFormat::AppImage => r#"TMP_APPIMAGE="${TARGET_EXE}.updating"
+BACKUP_APPIMAGE="${TARGET_EXE}.previous"
+rm -f -- "$TMP_APPIMAGE" "$BACKUP_APPIMAGE"
+cp -f -- "$INSTALLER_PATH" "$TMP_APPIMAGE"
+chmod 0755 "$TMP_APPIMAGE"
+if [ -f "$TARGET_EXE" ]; then
+  mv -f -- "$TARGET_EXE" "$BACKUP_APPIMAGE"
+fi
+if ! mv -f -- "$TMP_APPIMAGE" "$TARGET_EXE"; then
+  if [ -f "$BACKUP_APPIMAGE" ]; then
+    mv -f -- "$BACKUP_APPIMAGE" "$TARGET_EXE"
+  fi
+  echo "error: failed to replace AppImage"
+  exit 1
+fi
+rm -f -- "$BACKUP_APPIMAGE""#
+            .to_string(),
+        LinuxPackageFormat::Deb => r#"STAGE_DIR="$(mktemp -d /tmp/burette-update.XXXXXX)"
+chmod 0755 "$STAGE_DIR"
+STAGE_PKG="$STAGE_DIR/$(basename "$INSTALLER_PATH")"
+cp -f -- "$INSTALLER_PATH" "$STAGE_PKG"
+chmod 0644 "$STAGE_PKG"
+set +e
+pkexec /bin/sh -c 'if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$1"; else dpkg -i "$1"; fi' _ "$STAGE_PKG"
+INSTALL_STATUS=$?
+set -e
+rm -rf -- "$STAGE_DIR"
+if [ "$INSTALL_STATUS" -ne 0 ]; then
+  echo "error: deb package install exited with $INSTALL_STATUS"
+  if [ -x "$TARGET_EXE" ]; then
+    (cd "$WORKING_DIR" && env -u APPDIR -u APPIMAGE -u ARGV0 -u OWD "$TARGET_EXE" >/dev/null 2>&1 &)
+  fi
+  exit "$INSTALL_STATUS"
+fi"#
+            .to_string(),
+        LinuxPackageFormat::Rpm => r#"STAGE_DIR="$(mktemp -d /tmp/burette-update.XXXXXX)"
+chmod 0755 "$STAGE_DIR"
+STAGE_PKG="$STAGE_DIR/$(basename "$INSTALLER_PATH")"
+cp -f -- "$INSTALLER_PATH" "$STAGE_PKG"
+chmod 0644 "$STAGE_PKG"
+set +e
+pkexec /bin/sh -c 'if command -v dnf >/dev/null 2>&1; then dnf install -y "$1"; elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --allow-unsigned-rpm "$1"; else rpm -Uvh --replacepkgs "$1"; fi' _ "$STAGE_PKG"
+INSTALL_STATUS=$?
+set -e
+rm -rf -- "$STAGE_DIR"
+if [ "$INSTALL_STATUS" -ne 0 ]; then
+  echo "error: rpm package install exited with $INSTALL_STATUS"
+  if [ -x "$TARGET_EXE" ]; then
+    (cd "$WORKING_DIR" && env -u APPDIR -u APPIMAGE -u ARGV0 -u OWD "$TARGET_EXE" >/dev/null 2>&1 &)
+  fi
+  exit "$INSTALL_STATUS"
+fi"#
+            .to_string(),
+    };
+    Ok(format!(
+        r#"#!/bin/bash
+set -euo pipefail
+
+APP_PID={app_pid}
+INSTALLER_PATH={installer_path}
+WORKING_DIR={working_dir}
+TARGET_EXE={target_exe}
+LOG_FILE={log}
+
+mkdir -p "$(dirname "$LOG_FILE")"
+exec >>"$LOG_FILE" 2>&1
+echo "== Burette Linux updater $(date) =="
+echo "installer: $INSTALLER_PATH"
+echo "target exe: $TARGET_EXE"
+
+for _ in $(seq 1 120); do
+  if ! kill -0 "$APP_PID" 2>/dev/null; then
+    break
+  fi
+  sleep 0.25
+done
+if kill -0 "$APP_PID" 2>/dev/null; then
+  echo "error: Burette did not quit in time"
+  exit 1
+fi
+
+{install_step}
+
+if [ -x "$TARGET_EXE" ]; then
+  echo "relaunching Burette"
+  (cd "$WORKING_DIR" && env -u APPDIR -u APPIMAGE -u ARGV0 -u OWD "$TARGET_EXE" >/dev/null 2>&1 &)
+else
+  echo "warning: expected executable not found at $TARGET_EXE"
+fi
+
+{cleanup_block}
+echo "update installed"
+rm -f -- "$0"
+"#,
+        installer_path = shell_quote(path_str(installer_path)?),
+        working_dir = shell_quote(path_str(working_dir)?),
+        target_exe = shell_quote(path_str(target_exe)?),
+        log = shell_quote(path_str(log)?),
+    ))
+}
+
 #[cfg(any(target_os = "macos", test))]
 fn canonical_update_destination(current_app: &Path) -> PathBuf {
     if current_app
@@ -2213,7 +2634,7 @@ fn hex_bytes(value: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 fn path_str(path: &Path) -> Result<&str, String> {
     path.to_str()
         .ok_or_else(|| format!("Path is not valid UTF-8: {}", path.display()))
@@ -2238,7 +2659,7 @@ fn safe_path_component(value: &str) -> String {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
@@ -2248,7 +2669,7 @@ fn uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 fn compare_versions(left: &str, right: &str) -> i8 {
     let left_version = parse_version(left);
     let right_version = parse_version(right);
@@ -2263,21 +2684,21 @@ fn compare_versions(left: &str, right: &str) -> i8 {
     compare_prerelease(&left_version.prerelease, &right_version.prerelease)
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ParsedVersion {
     core: Vec<u64>,
     prerelease: Vec<PrereleaseIdentifier>,
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum PrereleaseIdentifier {
     Numeric(u64),
     Text(String),
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 fn parse_version(value: &str) -> ParsedVersion {
     let trimmed = value
         .trim()
@@ -2311,7 +2732,7 @@ fn parse_version(value: &str) -> ParsedVersion {
     }
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 fn compare_prerelease(left: &[PrereleaseIdentifier], right: &[PrereleaseIdentifier]) -> i8 {
     if left.is_empty() && right.is_empty() {
         return 0;
@@ -2878,5 +3299,104 @@ mod tests {
         assert!(script.contains("('/S /D=' + $installDir)"));
         assert!(script.contains("Start-Process -FilePath $targetExe -WorkingDirectory $installDir"));
         assert!(script.contains("Remove-Item -LiteralPath $PSCommandPath"));
+    }
+
+    fn linux_install_request(asset_name: &str) -> UpdateInstallRequest {
+        UpdateInstallRequest {
+            tag_name: "v2026.11.40".to_string(),
+            asset_name: asset_name.to_string(),
+            browser_download_url: format!(
+                "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.40/{asset_name}"
+            ),
+            size: 120_000_000,
+            sha256_asset_name: Some(format!("{asset_name}.sha256")),
+            sha256_browser_download_url: Some(format!(
+                "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.40/{asset_name}.sha256"
+            )),
+            sha256_size: Some(98),
+            ed25519_asset_name: Some(format!("{asset_name}.ed25519")),
+            ed25519_browser_download_url: Some(format!(
+                "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.11.40/{asset_name}.ed25519"
+            )),
+            ed25519_size: Some(89),
+            manifest_asset_name: None,
+            manifest_browser_download_url: None,
+            manifest_size: None,
+            manifest_signature_asset_name: None,
+            manifest_signature_browser_download_url: None,
+            manifest_signature_size: None,
+            allow_same_version: None,
+        }
+    }
+
+    #[test]
+    fn linux_requests_validate_signed_appimage_deb_and_rpm_packages() {
+        let appimage = linux_install_request("Burette_2026.11.40_amd64.AppImage");
+        assert_eq!(
+            validate_request_for_target(&appimage, RequestPlatform::Linux)
+                .expect("signed AppImage should validate"),
+            UpdatePackageKind::LinuxAppImage
+        );
+        validate_linux_release_identity(&appimage, "2026.11.39", LinuxPackageFormat::AppImage)
+            .expect("matching AppImage identity should pass");
+
+        let deb = linux_install_request("Burette_2026.11.40_amd64.deb");
+        assert_eq!(
+            validate_request_for_target(&deb, RequestPlatform::Linux)
+                .expect("signed deb should validate"),
+            UpdatePackageKind::LinuxDeb
+        );
+        validate_linux_release_identity(&deb, "2026.11.39", LinuxPackageFormat::Deb)
+            .expect("matching deb identity should pass");
+
+        let rpm = linux_install_request("Burette-2026.11.40-1.x86_64.rpm");
+        assert_eq!(
+            validate_request_for_target(&rpm, RequestPlatform::Linux)
+                .expect("signed rpm should validate"),
+            UpdatePackageKind::LinuxRpm
+        );
+        validate_linux_release_identity(&rpm, "2026.11.39", LinuxPackageFormat::Rpm)
+            .expect("matching rpm identity should pass");
+
+        validate_linux_release_identity(&deb, "2026.11.39", LinuxPackageFormat::Rpm)
+            .expect_err("deb asset must be rejected for rpm install");
+
+        let mut unsigned = linux_install_request("Burette_2026.11.40_amd64.AppImage");
+        unsigned.ed25519_asset_name = None;
+        unsigned.ed25519_browser_download_url = None;
+        unsigned.ed25519_size = None;
+        let err = validate_request_for_target(&unsigned, RequestPlatform::Linux)
+            .expect_err("unsigned Linux asset must be rejected");
+        assert!(err.contains("Ed25519"));
+    }
+
+    #[test]
+    fn renders_linux_appimage_and_pkexec_updater_scripts() {
+        let appimage_script = linux_installer_script(
+            9001,
+            LinuxPackageFormat::AppImage,
+            Path::new("/home/alice/.local/share/com.local.BuretteV10/Updates/v2026.11.40/Burette_2026.11.40_amd64.AppImage"),
+            Path::new("/home/alice/Applications"),
+            Path::new("/home/alice/Applications/Burette.AppImage"),
+            Path::new("/home/alice/.local/share/com.local.BuretteV10/Updates/v2026.11.40/install.log"),
+            &[PathBuf::from("/tmp/staged.AppImage")],
+        )
+        .expect("render AppImage updater");
+        assert!(appimage_script.contains("chmod 0755 \"$TMP_APPIMAGE\""));
+        assert!(appimage_script.contains("env -u APPDIR -u APPIMAGE -u ARGV0 -u OWD"));
+        assert!(!appimage_script.contains("pkexec"));
+
+        let deb_script = linux_installer_script(
+            9002,
+            LinuxPackageFormat::Deb,
+            Path::new("/home/alice/.local/share/com.local.BuretteV10/Updates/v2026.11.40/Burette_2026.11.40_amd64.deb"),
+            Path::new("/usr/bin"),
+            Path::new("/usr/bin/Burette"),
+            Path::new("/home/alice/.local/share/com.local.BuretteV10/Updates/v2026.11.40/install.log"),
+            &[],
+        )
+        .expect("render deb updater");
+        assert!(deb_script.contains("pkexec /bin/sh -c"));
+        assert!(deb_script.contains("apt-get install -y --allow-downgrades"));
     }
 }
