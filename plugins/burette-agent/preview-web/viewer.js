@@ -152,6 +152,7 @@
   let molstarContainerResizeCleanup = null;
   let molstarContextMenuCleanup = null;
   let molstarBrowserAnnotationTargetCleanup = null;
+  let molstarPointerTargetsCleanup = null;
   let molstarSelectionPreviewCleanup = null;
   let molstarStoryStateCleanup = null;
   let molstarStoryPresentationRestoreInFlight = false;
@@ -824,19 +825,130 @@
   }
 
   // Returns the ligand ends of the distances drawn.
+  // Ensure any polymer residue (sticks) or water (#4DB6FF) referenced by a drawn
+  // distance, contact, or interaction line is explicitly rendered atomically so
+  // dashed lines never terminate in empty air or on a bare cartoon ribbon.
+  async function ensureMolstarEndpointResiduesVisible(plugin, lociList, options = {}) {
+    const StructureElement = window.molstar?.lib?.structure?.StructureElement;
+    const StructureProperties = window.molstar?.lib?.structure?.StructureProperties;
+    if (!plugin?.builders?.structure?.tryCreateComponent || !StructureElement?.Bundle?.fromLoci || !StructureProperties) return 0;
+    const validLoci = (Array.isArray(lociList) ? lociList : [lociList])
+      .map(item => molstarContextElementLoci(item))
+      .filter(loci => loci && !molstarLociIsEmpty(loci));
+    if (!validLoci.length) return 0;
+    const structures = molstarCurrentStructures(activeMolstarViewer());
+    const tag = options.tag || 'burette-contact-partners';
+    const keyBase = options.key || tag;
+    const labelBase = options.label || 'Contact partner residues';
+    const ignoreLight = plugin.managers?.structure?.component?.state?.options?.ignoreLight === true;
+    if (options.replace === true && plugin.state?.data?.cells && typeof plugin.state.data.build === 'function') {
+      const stale = [...plugin.state.data.cells.values()]
+        .filter(cell => cell.transform.tags?.includes(tag))
+        .map(cell => cell.transform.ref);
+      if (stale.length) {
+        const update = plugin.state.data.build();
+        for (const ref of stale) update.delete(ref);
+        await update.commit();
+      }
+    }
+    let createdCount = 0;
+    for (const structure of structures) {
+      const data = structure?.cell?.obj?.data;
+      if (!data) continue;
+      let combined = null;
+      for (const loci of validLoci) {
+        const remapped = loci.structure?.root === data.root ? StructureElement.Loci.remap(loci, data) : null;
+        if (!remapped || molstarLociIsEmpty(remapped)) continue;
+        const whole = typeof StructureElement.Loci.extendToWholeResidues === 'function'
+          ? StructureElement.Loci.extendToWholeResidues(remapped)
+          : remapped;
+        combined = combined ? StructureElement.Loci.union(combined, whole) : whole;
+      }
+      if (!combined || molstarLociIsEmpty(combined)) continue;
+      const polymerElements = [];
+      const waterElements = [];
+      const location = StructureElement.Location.create(data);
+      for (const entry of combined.elements || []) {
+        const unit = entry.unit;
+        const pIdx = [];
+        const wIdx = [];
+        location.unit = unit;
+        molstarContextOrderedSetForEach(entry.indices, idx => {
+          location.element = unit.elements[idx];
+          const entityType = String(StructureProperties.entity.type(location) || '').toLowerCase();
+          const comp = String(StructureProperties.atom.label_comp_id(location) || '').toUpperCase();
+          if (entityType === 'water' || ['HOH', 'WAT', 'H2O', 'DOD', 'SOL', 'TIP', 'TIP3', 'TIP3P', 'TIP4P', 'SPC'].includes(comp)) {
+            wIdx.push(idx);
+          } else if (entityType === 'polymer') {
+            pIdx.push(idx);
+          }
+        });
+        if (pIdx.length) polymerElements.push({ unit, indices: Int32Array.from(pIdx) });
+        if (wIdx.length) waterElements.push({ unit, indices: Int32Array.from(wIdx) });
+      }
+      if (polymerElements.length) {
+        const polymerLoci = StructureElement.Loci(data, polymerElements);
+        const component = await plugin.builders.structure.tryCreateComponent(
+          structure.cell,
+          { type: { name: 'bundle', params: StructureElement.Bundle.fromLoci(polymerLoci) }, nullIfEmpty: true, label: labelBase },
+          keyBase,
+          [tag]
+        );
+        if (component) {
+          await plugin.builders.structure.representation.addRepresentation(component.cell || component, {
+            type: 'ball-and-stick',
+            typeParams: {
+              sizeFactor: 0.16,
+              sizeAspectRatio: 0.52,
+              excludeTypes: ['hydrogen-bond', 'metal-coordination'],
+              ...(ignoreLight ? { ignoreLight: true } : {})
+            },
+            color: 'element-symbol'
+          }, { tag });
+          createdCount += 1;
+        }
+      }
+      if (waterElements.length) {
+        const waterLoci = StructureElement.Loci(data, waterElements);
+        const component = await plugin.builders.structure.tryCreateComponent(
+          structure.cell,
+          { type: { name: 'bundle', params: StructureElement.Bundle.fromLoci(waterLoci) }, nullIfEmpty: true, label: labelBase + ' · waters' },
+          keyBase + '-waters',
+          [tag]
+        );
+        if (component) {
+          const waterRepr = molstarWaterRepresentationFor(component);
+          if (ignoreLight && waterRepr?.typeParams) waterRepr.typeParams = { ...waterRepr.typeParams, ignoreLight: true };
+          await plugin.builders.structure.representation.addRepresentation(component.cell || component, waterRepr, { tag });
+          createdCount += 1;
+        }
+      }
+    }
+    return createdCount;
+  }
+
   async function drawMolstarDiagramContacts(plugin, action) {
     diagramContactTheme = resolveViewerTheme();
     const visualParams = diagramContactVisualParams();
     const ligand = action.ligand;
     const residue = action.selector || {};
     const ligandEnds = [];
+    const endpointLoci = [];
     for (const link of Array.isArray(action.links) ? action.links : []) {
       if (!ligand || !link.ligandAtom || !link.residueAtom || link.ligandAtom === 'ring' || link.residueAtom === 'ring') continue;
       const a = molstarResidueLoci(plugin, String(ligand.chain), Number(ligand.number), String(link.ligandAtom));
       const b = molstarResidueLoci(plugin, String(residue.chain), Number(residue.auth_seq_id), String(link.residueAtom));
       if (!a || !b) continue;
       ligandEnds.push(a);
+      endpointLoci.push(a, b);
       await plugin.managers.structure.measurement.addDistance(a, b, { selectionTags: DIAGRAM_CONTACT_TAG, visualParams });
+    }
+    if (endpointLoci.length) {
+      await ensureMolstarEndpointResiduesVisible(plugin, endpointLoci, {
+        tag: DIAGRAM_CONTACT_TAG,
+        key: 'burette-diagram-contact-partners',
+        label: 'Contact partner residues'
+      });
     }
     return ligandEnds;
   }
@@ -1059,6 +1171,7 @@
           allowAmbiguous: action.allowAmbiguous === true,
           index: Number.isInteger(action.index) ? action.index : undefined,
           showNeighborhood: !!action.showNeighborhood,
+          contacts: action.contacts === true ? true : undefined,
           radiusA: action.radiusA,
           durationMs: action.durationMs,
           extraRadius: action.extraRadius ?? action.radiusA
@@ -28287,6 +28400,13 @@ SOFTWARE.
       const undoSnapshot = captureMolstarSceneUndoSnapshot(`${spec.noun} measurement`);
       Promise.resolve(measurement[spec.method](...points, { lineParams: { linesSize: 0.02 }, labelParams: { borderWidth: 0 } }))
         .then(() => {
+          if (typeof ensureMolstarEndpointResiduesVisible === 'function') {
+            void ensureMolstarEndpointResiduesVisible(plugin, points, {
+              tag: 'burette-measurement-partners',
+              key: 'burette-measurement-partners-' + Date.now(),
+              label: 'Measured ' + spec.noun + ' residues'
+            }).catch(() => {});
+          }
           pushMolstarEditUndoSnapshot(undoSnapshot);
           // Clear after Mol* has processed the last click and created the label.
           // Escape still restores the selection that preceded measurement mode.
@@ -28563,6 +28683,17 @@ SOFTWARE.
       options: { checkExisting: false, label: `Interactions · ${target?.label || 'selection'}` },
       representation: 'interactions'
     });
+    const interactionLoci = molstarCurrentStructures(activeMolstarViewer())
+      .map(structure => selection.getLoci?.(structure?.cell?.obj?.data))
+      .filter(Boolean);
+    if (interactionLoci.length) {
+      await ensureMolstarEndpointResiduesVisible(plugin, interactionLoci, {
+        tag: 'burette-interaction-partners',
+        key: 'burette-interaction-partners',
+        label: 'Interaction residues · ' + (target?.label || 'selection'),
+        replace: true
+      });
+    }
     scheduleSceneTreeRender();
     return true;
   }
@@ -32659,6 +32790,8 @@ SOFTWARE.
     }
     molstarBrowserAnnotationTargetCleanup?.();
     molstarBrowserAnnotationTargetCleanup = null;
+    molstarPointerTargetsCleanup?.();
+    molstarPointerTargetsCleanup = null;
     molstarStoryStateCleanup?.();
     molstarStoryStateCleanup = null;
     if (molstarWindowResizeHandler) {
@@ -32737,6 +32870,8 @@ ${config.label || 'structure'} (${formatLabel}${size ? `, ${size}` : ''})`);
     initBuretToolbar(viewer);
     installMolstarContextMenu(viewer);
     installMolstarBrowserAnnotationTarget(viewer);
+    molstarPointerTargetsCleanup?.();
+    molstarPointerTargetsCleanup = window.BuretteMoleculePreviewInteractions?.installPointerTargets?.(viewer) || null;
     installMolstarSelectionPreviewSync(viewer);
     installLeftPanelVisibilityGuard();
     scheduleLayoutStateReapply(viewer);
