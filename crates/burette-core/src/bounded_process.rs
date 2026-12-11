@@ -139,7 +139,22 @@ pub fn run_cancellable(
                 }
                 match receiver.recv_timeout(remaining.min(Duration::from_millis(10))) {
                     Ok(PipeResult::Input(result)) => {
-                        result?;
+                        match result {
+                            Ok(()) => {}
+                            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {
+                                let grace = Instant::now() + Duration::from_millis(200);
+                                while status.is_none() && Instant::now() < grace {
+                                    status = child.0.try_wait()?;
+                                    if status.is_none() {
+                                        std::thread::sleep(Duration::from_millis(5));
+                                    }
+                                }
+                                if status.is_none() {
+                                    return Err(error);
+                                }
+                            }
+                            Err(error) => return Err(error),
+                        }
                         written = true;
                     }
                     Ok(PipeResult::Output(result)) => output = Some(result?),
@@ -183,6 +198,18 @@ mod tests {
         assert!(output.status.success());
         assert_eq!(output.stdout, input);
         assert_eq!(output.stderr, b"err");
+    }
+
+    #[test]
+    fn a_process_that_exits_without_reading_stdin_reports_its_own_failure() {
+        let output = run(
+            Command::new("/bin/sh").args(["-c", "printf boom >&2; exit 3"]),
+            &[b'x'; 200_000],
+            limits(4, 4),
+        )
+        .unwrap();
+        assert_eq!(output.status.code(), Some(3));
+        assert_eq!(output.stderr, b"boom");
     }
 
     #[test]
