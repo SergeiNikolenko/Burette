@@ -20432,6 +20432,26 @@ SOFTWARE.
     }
   }
 
+  async function withMolViewSpecDiagnostics(viewer, load) {
+    const errors = [];
+    const subscription = viewer?.plugin?.events?.log?.subscribe?.(entry => {
+      if (entry?.type !== 'error' || errors.length >= 16) return;
+      const message = String(entry.message || '').trimEnd();
+      if (!message || message === 'Error: FormatError' || message === 'FormatError') return;
+      errors.push(message);
+    });
+    try {
+      return await load();
+    } catch (error) {
+      if (errors.length && (error?.message === 'FormatError' || String(error).includes('FormatError'))) {
+        throw new Error(`MolViewSpec FormatError:\n${errors.join('\n')}`, { cause: error });
+      }
+      throw error;
+    } finally {
+      subscription?.unsubscribe?.();
+    }
+  }
+
   async function loadPreparedStructure(viewer, prepared) {
     if (typeof resetDynamicSceneState === 'function') resetDynamicSceneState();
     if (prepared.kind === 'session') {
@@ -20504,7 +20524,7 @@ SOFTWARE.
           camera: camera => window.molstar.BuretteStory.camera(viewer.plugin, camera)
         });
       }
-      await viewer.loadMvsData(prepared.data, prepared.format, { replaceExisting: true, sourceUrl: prepared.sourceUrl });
+      await withMolViewSpecDiagnostics(viewer, () => viewer.loadMvsData(prepared.data, prepared.format, { replaceExisting: true, sourceUrl: prepared.sourceUrl }));
       installDockingPoseControls(viewer, null);
       return;
     }

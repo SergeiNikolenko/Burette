@@ -61,6 +61,33 @@ const invalidSchema = structuredClone(story);
 invalidSchema.snapshots[0].root.children.push({ kind: "not_a_mvs_node", params: {} });
 assert.equal(validateMvsStory(invalidSchema).issues[0].code, "MVS_SCHEMA_INVALID");
 
+const invalidDistanceTooltip = structuredClone(story);
+invalidDistanceTooltip.snapshots[0].root.children.push({
+  kind: "primitives",
+  params: {},
+  children: [{
+    kind: "primitive",
+    params: { kind: "distance_measurement", start: [0, 0, 0], end: [1, 0, 0], tooltip: "unsupported" },
+  }],
+});
+const invalidDistanceResult = validateMvsStory(invalidDistanceTooltip);
+assert.equal(invalidDistanceResult.ok, false);
+assert.equal(invalidDistanceResult.issues[0].code, "MVS_SCHEMA_INVALID");
+assert.equal(invalidDistanceResult.issues.some(issue => issue.message.includes('Unknown parameter "tooltip"')), true);
+
+const invalidLabelBg = structuredClone(story);
+invalidLabelBg.snapshots[0].root.children.push({
+  kind: "primitives",
+  params: {},
+  children: [{
+    kind: "primitive",
+    params: { kind: "label", position: [0, 0, 0], text: "Site", label_background_color: "#000000" },
+  }],
+});
+const invalidLabelResult = validateMvsStory(invalidLabelBg);
+assert.equal(invalidLabelResult.ok, false);
+assert.equal(invalidLabelResult.issues.some(issue => issue.message.includes('Unknown parameter "label_background_color"')), true);
+
 const missing = validateMvsStory(story, { resourceNames: [], requireBundledResources: true });
 assert.equal(missing.ok, false);
 assert.equal(missing.issues[0].code, "MISSING_RESOURCE");
