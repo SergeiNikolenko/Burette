@@ -146,12 +146,23 @@ bun scripts/burette-agent.mjs act --session-dir <dir> '{
 }' --wait-ms 12000
 
 # Focus a ligand and ask for a local protein neighborhood/contacts.
+# Partner polymer residues in the neighborhood are rendered as ball-and-stick
+# so contact lines never terminate on bare cartoon ribbons.
 bun scripts/burette-agent.mjs act --session-dir <dir> '{
   "type": "focus_ligand",
   "selector": {"comp_id": "PYZ"},
   "allowAmbiguous": true,
   "showNeighborhood": true,
   "radiusA": 5
+}' --wait-ms 12000
+
+# Show water-bridge candidates scoped to the focused ligand or explicit selector.
+# Burette automatically scopes interactions to target + bridging waters + polar
+# partners, renders partner polymer residues in ball-and-stick, and displays
+# bridging waters in native Burette sky-blue (#4DB6FF).
+bun scripts/burette-agent.mjs act --session-dir <dir> '{
+  "type": "show_water_bridges",
+  "selector": {"comp_id": "6IC"}
 }' --wait-ms 12000
 
 # Add a visible 3D label to the last focused/selected ligand.
