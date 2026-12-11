@@ -195,7 +195,7 @@
     },
     "packages/burette": {
       "name": "burette",
-      "version": "2026.12.11",
+      "version": "2026.12.12",
       "bin": {
         "burette": "bin/burette.mjs",
       },
