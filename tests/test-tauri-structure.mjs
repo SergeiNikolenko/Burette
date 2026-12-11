@@ -1047,7 +1047,7 @@ assert.match(updaterCommand, /sync_burette_codex_plugin\(\)/);
 assert.match(updaterCommand, /Contents\/Resources\/plugins\/burette-agent/);
 assert.match(updaterCommand, /mcp" \/ "lib" \/ "server-bundle\.mjs/);
 assert.doesNotMatch(updaterCommand, /"0\.1\.0"/);
-assert.match(updaterCommand, /Education & Research/);
+assert.match(updaterCommand, /Scientific Research/);
 assert.match(updaterCommand, /codex plugin synced/);
 assert.match(buildScript, /require_xyzrender_runtime_for_release\(\)\s*\{/);
 assert.match(buildScript, /release builds require bundled xyzrender runtime source/);

@@ -1,14 +1,16 @@
 ---
 name: bio-media
-description: "Use when producing publication-grade molecular stills, binding-site figures, pharmacophore/orbital/measurement renders, or smooth 60fps 3D molecular videos with Burette."
+description: "Use when rendering or drawing publication-grade molecular stills, binding-site figures, pharmacophore/orbital/measurement renders, or smooth 60fps 3D molecular videos with Burette."
 ---
 
 # Burette Molecular Photography & 3D Bio-Video
 
 Produce publication-grade molecular stills and smooth 60fps 3D camera videos
 using Burette's real WebGL2 `Illustrative` renderer and MolViewSpec Stories
-(via `burette.capture_view`, `scripts/burette-agent.mjs`, or
-`cleanshot-studio bio-still` / `bio-video`).
+(directly through `burette.capture_view` and `scripts/burette-agent.mjs`, or
+through `cleanshot-studio bio-still` / `bio-video` when the host `media-studio`
+runtime is installed). For 2D chemical sketching or XYZ/Z-matrix coordinate
+editing, route to [molecular-editor](../molecular-editor/SKILL.md).
 
 ## Visual Quality Contract
 
@@ -33,17 +35,52 @@ using Burette's real WebGL2 `Illustrative` renderer and MolViewSpec Stories
      `modelIndex`), set `tryUseImpostor: false` on animated ligand
      representations so Mol* rebuilds sphere meshes on every frame instead of
      freezing sphere impostors at frame 0.
-3. **Binding pockets, labels, and 3D measurements:**
+3. **Binding pockets, ligand-vs-pocket contrast, labels, and 3D measurements:**
    - Render key binding-site residues as real `ball-and-stick` (`--pocket-style sticks`),
      never thin wire lines (`lines`).
-   - When the binding pocket is the subject, show the pocket clearly (optionally
-     with a translucent pocket cavity via `--surface pocket`), use large
-     high-contrast labels (`--labels`), and include native MVS 3D distance
-     (`distance_measurement`, Å) and angle (`angle_measurement`, ° with arc
-     section) primitives (`--measurements`) when geometry matters.
-4. **Crystallographic water visibility (matches Burette):**
+   - **Zero dangling endpoints (hard invariant):** Every rendered contact,
+     distance measurement, angle vertex, or water-bridge leg MUST terminate on
+     explicitly rendered atomic geometry — the bound ligand, a `ball-and-stick`
+     partner residue, or a sky-blue `#4DB6FF` bridging water — never in empty
+     air or on a bare cartoon ribbon. Always include every residue referenced by
+     drawn contacts, measurements, or water bridges in the sticks component even
+     when it lies beyond a 4.0 A ligand cutoff (such as a water-bridged partner)
+     or when `--pocket-residues key` / a custom subset is selected, and frame
+     the pocket camera to keep all bridging waters and partner sticks in view.
+   - **Strict ligand vs. protein/pocket carbon contrast:** A bound ligand MUST
+     NEVER share the protein or pocket carbon color (never render a green-carbon
+     ligand inside a green pocket). Pair emerald/green proteins (`#2E9B74` /
+     `#349E79`) and muted sage pocket side chains (`#6E998B`) with vivid warm
+     ligand carbons (coral `#E05A47` or amber `#E8922D`) and steel-blue
+     cofactors (`#567EB8`). Launch `burette-webkit-host` with `--preserve-mvs`
+     for authored MVS stills and videos so Burette's `Automatic` preset never
+     overwrites MVS colors, and recolor ligand carbons even in `--pocket-mode native`.
+   - **Clean editorial 3D typography (no boxy pills, no stick clipping, no collisions):**
+     When `--labels` or `--contacts` / `--water-bridges` / `--measurements`
+     are active, render 3D labels without opaque rectangular background boxes or
+     giant tether triangles (`background: false`, `tether: false`). Use a crisp
+     SDF knockout halo (`borderWidth` ~`0.28-0.30`, `borderColor` `#FFFFFF`
+     in light / `#11151B` in dark, `fontQuality: 3`, `depthWrite: false`) and
+     camera-facing depth lift (`offsetZ: 8.5-9.5`, `label_offset: 2.4-3.8`) so
+     sticks and ribbons never slice through text. Separate distance text from
+     raw `distance_measurement` midpoints and de-collide all labels in the
+     camera view plane. Format pocket residues in Title Case (`Asp12`, `Pro34`,
+     `His95`, `Asp69`) placed outward in open margin space (laterally for
+     bottom-edge residues), keep ligand titles cleanly beside the ligand
+     silhouette, and use high-contrast semantic colors for H-bonds, hydrophobic
+     contacts, and water bridges.
+4. **Crystallographic and MD water visibility (matches native Burette):**
+   - Crystallographic waters MUST NEVER render as red oxygen spheres. Match
+     native Burette (`PreviewExtension/Web/viewer.js`
+     `molstarWaterPointRepresentation`): render crystallographic waters as
+     translucent sky-blue circle points (`type: 'point'`, `pointStyle: 'circle'`,
+     `pointSizeAttenuation: true`, `color: 'uniform'` `#4DB6FF`, `alpha: 0.50`,
+     `size: 0.10` in overview / `alpha: 0.70`, `size: 0.075` for pocket bridges),
+     and bonded MD solvent as translucent sky-blue lines (`#4DB6FF`, `alpha: 0.32`).
+     Omit `includeTransparentOutline` on full-structure overviews without
+     translucent surfaces so water droplets never receive dark rings.
    - Full protein or multi-protein overview (`--focus structure --waters`): show
-     all crystallographic waters as delicate translucent sky-blue spheres
+     all crystallographic waters in native Burette translucent sky-blue
      (`#4DB6FF`).
    - Pocket or binding-site focus (`--focus pocket --waters` or
      `--water-bridges`): show only key interacting or bridging waters alongside
@@ -89,10 +126,21 @@ using Burette's real WebGL2 `Illustrative` renderer and MolViewSpec Stories
    (`burette.capture_view`), a reproducible MolViewSpec Story
    ([mvs-story](../mvs-story/SKILL.md)), or an offline framed still / 60fps
    video (`cleanshot-studio bio-still` / `bio-video`).
-2. For interactive scenes in Burette, follow [index](../index/SKILL.md)
+2. **Self-contained Burette plugin capture (works everywhere without external skills):**
+   Follow [index](../index/SKILL.md)
    preflight, configure the scene with [molstar-scene](../molstar-scene/SKILL.md)
-   or [mvs-story](../mvs-story/SKILL.md), and capture via `burette.capture_view`.
-3. For publication stills and 60fps videos with framing, pharmacophore vectors,
+   or [mvs-story](../mvs-story/SKILL.md) (explicitly coloring ligand carbons in
+   warm coral `#E05A47` / amber `#E8922D` against green/sage protein pockets),
+   and capture via `burette.capture_view` or CLI:
+
+```bash
+bun scripts/burette-agent.mjs capture \
+  --session-dir <session> --output outputs/pocket_figure.png \
+  --width 1920 --height 1200 --auto-crop
+```
+
+3. **Offline Metal WebGL2 stills & 60fps 3D videos (`cleanshot-studio`):**
+   When `cleanshot-studio` is available, render framed stills and 60fps videos with pharmacophore vectors,
    3D measurements, `.cube` orbitals, or trajectory smoothing:
 
 ```bash
@@ -128,7 +176,15 @@ contact sheet to confirm:
 
 - crisp Burette `Illustrative` outlines and round atom spheres at every ligand
   and pocket bond vertex (including mid-trajectory video frames);
-- balanced 16:9 margins with zero wide empty sidebars, zero stray hover
-  highlights, and zero colliding labels;
+- zero dangling dashed lines: every rendered contact, water-bridge leg, and
+  measurement endpoint terminates on an explicit ligand atom, `ball-and-stick`
+  partner residue, or sky-blue `#4DB6FF` water inside the frame (never empty air
+  or a bare cartoon ribbon);
+- clear carbon-color contrast between bound ligands (`#E05A47` / `#E8922D`),
+  cofactors (`#567EB8`), and protein/pocket residues, with translucent sky-blue
+  waters (`#4DB6FF`) and zero red oxygen water spheres;
+- clean box-free halo-outlined 3D labels with zero overlapping numbers, zero
+  sticks slicing through text, zero tether spikes over ligand rings, balanced
+  margins with zero wide empty sidebars, and zero stray hover highlights;
 - pharmacophore vectors point cleanly along H-bond / ring-normal axes with no
   text clutter, and water visibility matches the structure vs. pocket rule.

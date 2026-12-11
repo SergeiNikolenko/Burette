@@ -26,7 +26,7 @@
     "shortDescription": "Universal molecular viewer",
     "longDescription": "Explore proteins, ligands, and molecular structures in one interactive workspace. View proteins and binding sites in 3D, draw and edit molecules with the Burette molecular editor, and inspect molecular geometries. Open structure files, inspect molecular interactions, and browse molecule collections.",
     "developerName": "Burette",
-    "category": "Education & Research",
+    "category": "Scientific Research",
     "capabilities": [
       "Interactive",
       "Read",
@@ -42,8 +42,9 @@
       "Show caffeine in 3D"
     ],
     "brandColor": "#14A39A",
-    "composerIcon": "./assets/composer-icon.png",
-    "logo": "./assets/app-icon.png",
+    "composerIcon": "./assets/composer-icon.svg",
+    "logo": "./assets/logo.svg",
+    "logoDark": "./assets/logo-dark.svg",
     "screenshots": []
   }
 }

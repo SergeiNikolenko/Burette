@@ -36,14 +36,15 @@ assert.equal(manifest.name, "burette");
 assert.equal(manifest.skills, "./skills/");
 assert.equal(manifest.mcpServers, "./.mcp.json");
 assert.equal(manifest.interface.displayName, "Burette");
-assert.equal(manifest.interface.composerIcon, "./assets/composer-icon.png");
-assert.equal(manifest.interface.logo, "./assets/app-icon.png");
+assert.equal(manifest.interface.composerIcon, "./assets/composer-icon.svg");
+assert.equal(manifest.interface.logo, "./assets/logo.svg");
+assert.equal(manifest.interface.logoDark, "./assets/logo-dark.svg");
 assert.deepEqual(manifest.interface.capabilities, ["Interactive", "Read", "Write"]);
 assert.match(manifest.interface.longDescription, /inspect molecular interactions/);
 assert.equal(manifest.homepage, "https://github.com/SergeiNikolenko/Burette");
 assert.equal(manifest.repository, "https://github.com/SergeiNikolenko/Burette");
 assert.equal(manifest.license, "MIT");
-assert.equal(manifest.interface.category, "Education & Research");
+assert.equal(manifest.interface.category, "Scientific Research");
 assert.equal(manifest.interface.websiteURL, "https://github.com/SergeiNikolenko/Burette");
 assert.equal(manifest.interface.supportURL, "https://github.com/SergeiNikolenko/Burette/issues");
 assert.equal(manifest.interface.privacyPolicyURL, "https://github.com/SergeiNikolenko/Burette/blob/main/PRIVACY.md");
@@ -64,8 +65,7 @@ const mcpConfig = JSON.parse(await read(".mcp.json"));
 assert.equal(mcpConfig.mcpServers.burette_agent_mcp.command, "node");
 assert.deepEqual(mcpConfig.mcpServers.burette_agent_mcp.args, ["--max-semi-space-size=1", "./mcp/lib/server-bundle.mjs", "--stdio"]);
 assert.deepEqual(mcpConfig.mcpServers.burette_agent_mcp.icons, [
-  { src: "./assets/composer-icon.png", mimeType: "image/png", sizes: ["32x32"] },
-  { src: "./assets/app-icon.png", mimeType: "image/png", sizes: ["512x512"] },
+  { src: "./assets/composer-icon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
 ]);
 for (const icon of mcpConfig.mcpServers.burette_agent_mcp.icons) {
   assert.equal((await readFile(path.join(pluginRoot, icon.src))).byteLength > 0, true);
@@ -92,12 +92,13 @@ assert.equal(repoMarketplace.name, "burette");
 assert.equal(repoMarketplace.plugins[0].name, "burette");
 assert.equal(repoMarketplace.plugins[0].source.path, "./plugins/burette-agent");
 assert.deepEqual(repoMarketplace.plugins[0].policy.products, ["CODEX"]);
-assert.equal(repoMarketplace.plugins[0].category, "Education & Research");
+assert.equal(repoMarketplace.plugins[0].category, "Scientific Research");
 
 const skillInvocationPolicies = [
   ["index", true],
   ["bio-media", false],
   ["external-agent-contract", false],
+  ["molecular-editor", false],
   ["molecular-report", false],
   ["molecule-collection", false],
   ["molstar-scene", false],
@@ -112,6 +113,11 @@ for (const [skill, allowImplicitInvocation] of skillInvocationPolicies) {
   const policy = await read(`skills/${skill}/agents/openai.yaml`);
   assert.match(policy, new RegExp(`allow_implicit_invocation: ${allowImplicitInvocation}`));
 }
+const bioMediaSkill = await read("skills/bio-media/SKILL.md");
+assert.match(bioMediaSkill, /#4DB6FF/);
+assert.match(bioMediaSkill, /--preserve-mvs/);
+const molecularEditorSkill = await read("skills/molecular-editor/SKILL.md");
+assert.match(molecularEditorSkill, /burette\.open_ketcher/);
 
 const installScript = await read("scripts/install-local.mjs");
 const requiredPreviewRuntimeAssets = [

@@ -154,7 +154,7 @@ async function updateMarketplace() {
       name: "burette",
       source: { source: "local", path: "./plugins/burette" },
       policy: { installation: "AVAILABLE", authentication: "ON_INSTALL", products: ["CODEX"] },
-      category: "Education & Research",
+      category: "Scientific Research",
     }],
   };
   await writeFile(marketplacePath, `${JSON.stringify(data, null, 2)}\n`);
