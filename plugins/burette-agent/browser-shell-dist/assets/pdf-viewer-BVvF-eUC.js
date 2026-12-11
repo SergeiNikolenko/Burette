@@ -1,0 +1,1 @@
+import{a as e}from"./document-page-Da6MXx1U.js";export{e as PdfResourceContent};

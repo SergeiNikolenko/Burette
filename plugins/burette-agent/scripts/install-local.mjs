@@ -53,6 +53,8 @@ const requiredBundleFiles = [
   "preview-web/viewer.js",
   "preview-web/viewer-bootstrap.js",
   "preview-web/viewer-shell.js",
+  "preview-web/native-viewer-menus.js",
+  "preview-web/svg-sanitizer.js",
   "preview-web/molstar-preset-preview-controller.js",
   "preview-web/viewer-runtime.css",
   "preview-web/trajectory-smoothing.js",
@@ -155,7 +157,7 @@ async function updateMarketplace() {
       name: "burette",
       source: { source: "local", path: "./plugins/burette" },
       policy: { installation: "AVAILABLE", authentication: "ON_INSTALL", products: ["CODEX"] },
-      category: "Education & Research",
+      category: "Scientific Research",
     }],
   };
   await writeFile(marketplacePath, `${JSON.stringify(data, null, 2)}\n`);

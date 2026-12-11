@@ -1,13 +1,13 @@
 {
-  "pluginVersion": "0.2.89-molecular-frame.20261210",
+  "pluginVersion": "0.2.90-molecular-frame.20261211",
   "applicationSource": "origin/main",
   "transportSource": "feat/molecular-plugin",
-  "molecularFrameVersion": "49e91e5e9764",
-  "nativeManifestSha256": "2e5ce6b390344295ddd028b48189f384ee36bfd1df64ebd360bcf9aa3b62a2b3",
+  "molecularFrameVersion": "5081f4d2c177",
+  "nativeManifestSha256": "f1e3a62bcd089e6e8db0be14bc6b7504827f97dca389b0f1268da83931755030",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
-    "burette-agent.js": "16737340c19936b49158ea79eabecc7acb30f42177356afed3dec5100b7128a2",
+    "burette-agent.js": "ce3cccca5a2c3a142ed015cf5544ca254b900177b7454d0e56fc8c990948597d",
     "color-picker.js": "2f117fda2171d55f79512982aa5458390485a324805371dd445e73709aff5732",
     "geometry-preview.js": "86c61fb26974851d5b7abcc0a8da00df62957e0cb91cccfc502e4b20e8776e3a",
     "grid-ui.js": "f1bdd9f2c3d13601d180d6bfe4e00c29e022c29de9fe3fa07ea7abcb174b2525",
@@ -17,7 +17,7 @@
     "measurement-coordinate.js": "99927d5f61a2b11575ab56dccb5501ffa898672b5208bd1e66fd63dcb776ce9a",
     "mesoscale.css": "0347ae8e528f125ae69d7fad0b00f2b7235789cc0fe21f21f124825452c08ff1",
     "mesoscale.js": "fb72643db497e92512bd08d7806ffd8fcb94c265303f311fc7164be8d6e1d39f",
-    "molecule-preview-interactions.js": "5b891b45c9a60cc196a243aaaf2965b768cfb26cd7a63056375ee440cba5ae9e",
+    "molecule-preview-interactions.js": "3f791a3ecb26a25f0661d736b0a39c02f1fb0c503137fbbf7d67c516e3c80363",
     "molecule-preview-ocl.js": "68b0afe10bdadd984c595ec0376a4c5e6d5e18c3339accc9c1f77078fe9b0ef0",
     "molstar-preset-preview-controller.js": "5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e",
     "molstar.css": "bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f",
@@ -48,7 +48,7 @@
     "viewer-bootstrap.js": "e93c2c98104f10ac7a69930e1a48781f95da802fdb96f248c09947af01128c56",
     "viewer-runtime.css": "a15e53ab490feeaadfad5194ec76f59e74ed03661696fbc7e9a127425b50d120",
     "viewer-shell.js": "1e82e564f3663c36b6bd5817bca099c40d6a1e407a8d92fce3775fc345b9a6b9",
-    "viewer.js": "6a03e0f642730fbaa3b443c19695bf06228436a9f3d2ef99e4106d65752be036",
+    "viewer.js": "ccddfe5e7a501093219574e8daa508bcb8f3fa5189158acc5baef444a121fafe",
     "xyzrender-3d-editor.js": "03496b674a0bfb540ccf7020a591eb076cc2b96ec7c3023799117cf52f886d68"
   }
 }

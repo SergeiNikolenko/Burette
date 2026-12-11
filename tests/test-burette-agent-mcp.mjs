@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { getOfficialMvsAuthoringReference } from "../scripts/mvs-schema-validator.mjs";
 import { pathToFileURL } from "node:url";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -257,7 +258,7 @@ async function testMcpRegistrations(tempRoot) {
   assert.match(component.structuredContent.result.markdown, /Parent: `structure`/);
   const primitive = await server.tools.get("burette.get_mvs_authoring_reference").handler({ schema: "scene", nodeKind: "primitive" });
   assert.equal(primitive.structuredContent.ok, true);
-  assert.equal(primitive.structuredContent.result.markdown.length > 30000, true);
+  assert.deepEqual(primitive.structuredContent.result, getOfficialMvsAuthoringReference({ schema: "scene", nodeKind: "primitive" }));
   assert.equal(primitive.structuredContent.bounds, undefined);
 }
 

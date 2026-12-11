@@ -81,6 +81,15 @@ For MVS Stories and annotated scenes, also check the rendered frames for:
 - flat Illustrative shading on shapes, distance lines, and animated frames;
 - zero console errors and no error toast overlaid on the rendered canvas.
 
+For binding-pocket, contact, measurement, or water-bridge views, also inspect
+the rendered image to verify:
+
+- every dashed contact, distance measurement, and water-bridge leg terminates on
+  an explicitly rendered atom (ligand, `ball-and-stick` partner residue, or
+  sky-blue `#4DB6FF` water), never empty air or a bare cartoon ribbon;
+- 3D residue, ligand, and distance labels are legible, non-overlapping, inside
+  the frame, and not cut through by foreground sticks.
+
 If the central canvas is blank after typed readiness passes, run exactly one
 `reset_camera` action, observe again, and capture the view again. If it is
 still blank, report the visualization as failed with the typed state and visual

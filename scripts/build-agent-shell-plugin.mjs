@@ -89,7 +89,7 @@ await rm(storyTemplateAssets, { recursive: true, force: true });
 await cp(resolve(repoRoot, 'templates', 'mvs-story'), storyTemplateAssets, { recursive: true });
 await run('bun', [
   'build',
-  resolve(repoRoot, 'scripts/mvs-schema-validator.mjs'),
+  resolve(appRoot, 'scripts/mvs-schema-validator.mjs'),
   '--outfile',
   resolve(pluginRoot, 'scripts/mvs-schema-validator.mjs'),
   '--target',

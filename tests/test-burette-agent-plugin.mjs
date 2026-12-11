@@ -35,14 +35,15 @@ assert.equal(manifest.skills, "./skills/");
 assert.equal(manifest.mcpServers, "./.mcp.json");
 assert.equal(manifest.extensions["com.openai"].onboardingSkill, "./skills/setup/SKILL.md");
 assert.equal(manifest.interface.displayName, "Burette");
-assert.equal(manifest.interface.composerIcon, "./assets/composer-icon.png");
-assert.equal(manifest.interface.logo, "./assets/app-icon.png");
+assert.equal(manifest.interface.composerIcon, "./assets/composer-icon.svg");
+assert.equal(manifest.interface.logo, "./assets/logo.svg");
+assert.equal(manifest.interface.logoDark, "./assets/logo-dark.svg");
 assert.deepEqual(manifest.interface.capabilities, ["Interactive", "Read", "Write"]);
 assert.match(manifest.interface.longDescription, /inspect molecular interactions/);
 assert.equal(manifest.homepage, "https://github.com/SergeiNikolenko/Burette");
 assert.equal(manifest.repository, "https://github.com/SergeiNikolenko/Burette");
 assert.equal(manifest.license, "MIT");
-assert.equal(manifest.interface.category, "Education & Research");
+assert.equal(manifest.interface.category, "Scientific Research");
 assert.equal(manifest.interface.websiteURL, "https://github.com/SergeiNikolenko/Burette");
 assert.equal(manifest.interface.privacyPolicyURL, "https://github.com/SergeiNikolenko/Burette/blob/main/PRIVACY.md");
 assert.equal(manifest.interface.termsOfServiceURL, "https://github.com/SergeiNikolenko/Burette/blob/main/TERMS.md");
@@ -62,8 +63,7 @@ const mcpConfig = JSON.parse(await read(".mcp.json"));
 assert.equal(mcpConfig.mcpServers.burette_agent_mcp.command, "node");
 assert.deepEqual(mcpConfig.mcpServers.burette_agent_mcp.args, ["./mcp/lib/server-bundle.mjs", "--stdio"]);
 assert.deepEqual(mcpConfig.mcpServers.burette_agent_mcp.icons, [
-  { src: "./assets/composer-icon.png", mimeType: "image/png", sizes: ["32x32"] },
-  { src: "./assets/app-icon.png", mimeType: "image/png", sizes: ["512x512"] },
+  { src: "./assets/composer-icon.svg", mimeType: "image/svg+xml", sizes: ["any"] },
 ]);
 for (const icon of mcpConfig.mcpServers.burette_agent_mcp.icons) {
   assert.equal((await readFile(path.join(pluginRoot, icon.src))).byteLength > 0, true);
@@ -92,7 +92,7 @@ assert.equal(repoMarketplace.name, "burette");
 assert.equal(repoMarketplace.plugins[0].name, "burette");
 assert.equal(repoMarketplace.plugins[0].source.path, "./plugins/burette-agent");
 assert.deepEqual(repoMarketplace.plugins[0].policy.products, ["CODEX"]);
-assert.equal(repoMarketplace.plugins[0].category, "Education & Research");
+assert.equal(repoMarketplace.plugins[0].category, "Scientific Research");
 
 const skillInvocationPolicies = [
   ["index", true],

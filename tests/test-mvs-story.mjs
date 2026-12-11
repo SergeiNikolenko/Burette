@@ -98,10 +98,27 @@ const uriStory = buildMvsStory({
 assert.equal(validateMvsStory(uriStory, { resourceNames: [], requireBundledResources: true }).issues.some(issue => issue.code === "MISSING_RESOURCE"), true);
 assert.equal(validateMvsStory(uriStory, { resourceNames: ["annotations/primitives.json"], requireBundledResources: true }).ok, true);
 
+
+const badDistanceTooltip = {
+  kind: "single",
+  root: {
+    kind: "root",
+    children: [{
+      kind: "primitives",
+      children: [{
+        kind: "distance_measurement",
+        params: { start: [0, 0, 0], end: [1, 0, 0], tooltip: "unsupported" },
+      }],
+    }],
+  },
+  metadata: { version: "1", timestamp: "2026-12-11T00:00:00Z" },
+};
+assert.equal(validateMvsStory(badDistanceTooltip).ok, false);
+
 const sceneReference = getOfficialMvsAuthoringReference();
 assert.equal(sceneReference.schemaKind, "scene");
 assert.equal(sceneReference.specVersion, "1");
-assert.equal(sceneReference.nodeKinds.length, 30);
+assert.equal(sceneReference.nodeKinds.length, 32);
 assert.equal(sceneReference.nodeKinds.includes("volume_representation"), true);
 assert.equal(sceneReference.officialDocs.animations, "https://molstar.org/mol-view-spec-docs/animations/");
 const componentReference = getOfficialMvsAuthoringReference({ nodeKind: "component" });

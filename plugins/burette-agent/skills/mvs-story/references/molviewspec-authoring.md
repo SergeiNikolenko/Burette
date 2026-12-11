@@ -90,7 +90,7 @@ families:
     focal/hotspot residues.
   - `ref: "burette-surface"` adds a translucent (`alpha: 0.2`) molecular context
     surface to a target chain.
-- Put `label_background_color` on the parent `primitives` node, never on child
+- Put `label_background_color` and `tooltip` on the parent `primitives` node, never on child
   `distance_measurement` or `label` primitives (Mol* raises `FormatError`).
 - Anchor every `distance_measurement` endpoint on a visibly rendered atom
   (`burette-environment` sticks, ligand, ion, or glycan). Scale `label_size` to
