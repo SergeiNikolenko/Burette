@@ -4,7 +4,12 @@ import { listen } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "../lib/tauri";
 import type { UpdatePreferences, UpdateState } from "../update";
 
-type Availability = { engine: "legacy" | "sparkle" } | { engine: "unavailable"; reason: string };
+import type { LinuxPackageFormat } from "../update";
+
+type Availability =
+  | { engine: "legacy"; linuxPackage?: LinuxPackageFormat }
+  | { engine: "sparkle" }
+  | { engine: "unavailable"; reason: string };
 
 export function useNativeUpdates(
   enabled: boolean,
@@ -28,8 +33,15 @@ export function useNativeUpdates(
         setUpdate((previous) => ({
           ...previous,
           nativeUpdates: result.engine === "sparkle",
+          sparkleReady: false,
+          linuxPackage: null,
           availableRelease: null,
           statusText: result.engine === "unavailable" ? result.reason : "Updates are managed by Sparkle.",
+        }));
+      } else {
+        setUpdate((previous) => ({
+          ...previous,
+          linuxPackage: result.linuxPackage ?? null,
         }));
       }
     }).catch((error: unknown) => {
@@ -43,14 +55,15 @@ export function useNativeUpdates(
 
   useEffect(() => {
     if (!enabled || availability?.engine !== "sparkle") return;
-    const subscriptions = [
-      ["will-download-update", "Downloading update in the background…"],
-      ["did-extract-update", "Update ready. Check to review and restart, or install when quitting."],
-      ["will-install-update-on-quit", "Update downloaded. Check to review and restart, or install when quitting."],
-      ["user-did-cancel-download", "Update download cancelled."],
-      ["did-finish-update-cycle", "Update check finished. Details are shown in the update window."],
-    ].map(([event, message]) => listen("sparkle://" + event, () => {
-      setUpdate((previous) => ({ ...previous, statusText: message }));
+    const handlers: Array<[string, Partial<UpdateState> & { statusText: string }]> = [
+      ["will-download-update", { isInstalling: true, installPhase: "Downloading update…", installProgress: null, sparkleReady: false, statusText: "Downloading update in the background…" }],
+      ["did-extract-update", { isInstalling: false, installPhase: null, installProgress: null, sparkleReady: true, statusText: "Update ready to install." }],
+      ["will-install-update-on-quit", { isInstalling: false, installPhase: null, installProgress: null, sparkleReady: true, statusText: "Update ready to install." }],
+      ["user-did-cancel-download", { isInstalling: false, installPhase: null, installProgress: null, statusText: "Update download cancelled." }],
+      ["did-finish-update-cycle", { isInstalling: false, installPhase: null, installProgress: null, statusText: "Up to date." }],
+    ];
+    const subscriptions = handlers.map(([event, patch]) => listen("sparkle://" + event, () => {
+      setUpdate((previous) => ({ ...previous, ...patch }));
     }));
     return () => {
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten()).catch(() => {});
@@ -63,5 +76,9 @@ export function useNativeUpdates(
     await invoke("native_update", { operation: { type: "check" } });
   }, [availability]);
 
-  return useMemo(() => ({ engine: availability?.engine ?? "pending", check }), [availability?.engine, check]);
+  const linuxPackage = availability?.engine === "legacy" ? (availability.linuxPackage ?? null) : null;
+  return useMemo(
+    () => ({ engine: availability?.engine ?? "pending", linuxPackage, check }),
+    [availability?.engine, check, linuxPackage],
+  );
 }

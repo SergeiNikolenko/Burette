@@ -6,7 +6,7 @@ import { buildShellCommands } from "../apps/desktop/src/lib/shell-commands.ts";
 import { defaultPreferences } from "../apps/desktop/src/stores/settings-store.ts";
 const called = [];
 const actions = new Proxy({}, { get: (_, name) => () => called.push(name) });
-const state = { documents: [], tabs: [], recentStructures: [], preferences: defaultPreferences, update: { preferences: { checkAutomatically: true, channel: "stable" } } };
+const state = { documents: [], tabs: [], recentStructures: [], preferences: defaultPreferences, update: { isChecking: false, statusText: "No update check has run yet.", preferences: { checkAutomatically: true, channel: "stable" } } };
 const html = renderToStaticMarkup(React.createElement(SettingsPanel, { location: { kind: "settings", section: "general" }, state, actions }));
 assert.doesNotMatch(html, /Choose Files|Close All|Most recent structure/);
 const commands = buildShellCommands(state, actions, "");

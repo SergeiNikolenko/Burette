@@ -5,11 +5,14 @@ import { NativeDropdownMenu } from "../native-dropdown-menu";
 import { ChevronUpDown } from "../ui/app-icons";
 import { AnimatedSettingsIcon } from "../ui/animated-icons";
 import type { ShellActions } from "../types";
+import type { UpdateState } from "../../update";
+import { UpdateBanner } from "./update-banner";
 import { WhatsNew } from "./whats-new";
 
-export function WorkspaceSwitcher({ actions }: { actions: ShellActions }) {
+export function WorkspaceSwitcher({ actions, update }: { actions: ShellActions; update?: UpdateState }) {
   return (
     <div className="sidebar-footer">
+      {update ? <UpdateBanner update={update} actions={actions} /> : null}
       <NativeDropdownMenu
         side="top"
         align="start"

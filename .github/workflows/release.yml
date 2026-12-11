@@ -306,13 +306,33 @@ jobs:
     needs:
       - release
       - linux-bundles
+    environment: release
     runs-on: ubuntu-24.04
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
       - name: Download Linux bundles
         uses: actions/download-artifact@v4
         with:
           name: linux-release-bundles
           path: linux
+
+      - name: Sign Linux bundles for in-app updates
+        env:
+          BURETTE_SPARKLE_PRIVATE_KEY: ${{ secrets.BURETTE_SPARKLE_PRIVATE_KEY }}
+        run: |
+          shopt -s nullglob
+          bundles=(linux/*.AppImage linux/*.deb linux/*.rpm)
+          if (( ${#bundles[@]} == 0 )); then
+            echo "::error::No Linux bundles found in linux-release-bundles."
+            exit 1
+          fi
+          node scripts/sign-release-asset.mjs "${bundles[@]}"
 
       - name: Attach Linux bundles to the GitHub release
         env:
