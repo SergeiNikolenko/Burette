@@ -23,7 +23,7 @@ const officialDocs = {
 };
 
 export function validateOfficialMvs(story) {
-  const issues = MVSData.validationIssues(story, { noExtra: false });
+  const issues = MVSData.validationIssues(story, { noExtra: true });
   return Array.isArray(issues) ? issues : [];
 }
 

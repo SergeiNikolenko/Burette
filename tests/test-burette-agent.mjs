@@ -423,6 +423,35 @@ assert.equal(loadedMvs.format, 'mvsj');
 assert.equal(JSON.parse(loadedMvs.data).root.kind, 'root');
 assert.equal(loadedMvs.options.replaceExisting, true);
 
+const logSubscribers = new Set();
+viewer.plugin.events = {
+  log: {
+    subscribe(listener) {
+      logSubscribers.add(listener);
+      return { unsubscribe() { logSubscribers.delete(listener); } };
+    }
+  }
+};
+const originalLoadMvsData = viewer.loadMvsData;
+viewer.loadMvsData = async () => {
+  for (const listener of logSubscribers) {
+    listener({ type: 'error', message: 'MVS tree validation issues:' });
+    listener({ type: 'error', message: 'Invalid parameters for node of kind "primitive":' });
+    listener({ type: 'error', message: '  Unknown parameter "tooltip".' });
+    listener({ type: 'error', message: 'Error: FormatError' });
+  }
+  throw new Error('FormatError');
+};
+const mvsFormatFailure = await context.window.BuretteAgent.run({
+  command: 'loadMVS',
+  args: { json: { root: { kind: 'root', children: [] } } }
+});
+viewer.loadMvsData = originalLoadMvsData;
+assert.equal(mvsFormatFailure.ok, false);
+assert.match(mvsFormatFailure.error.message, /MolViewSpec FormatError/);
+assert.match(mvsFormatFailure.error.message, /Unknown parameter "tooltip"/);
+assert.equal(logSubscribers.size, 0);
+
 const bad = await context.window.BuretteAgent.run({ command: 'selectResidues', args: { selector: { auth_asym_id: 'Z' } } });
 assert.equal(bad.ok, false);
 assert.equal(bad.error.code, 'SELECTION_EMPTY');

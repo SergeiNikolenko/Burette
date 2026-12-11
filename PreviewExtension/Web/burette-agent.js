@@ -1025,7 +1025,23 @@
       throw coded('NOT_IMPLEMENTED', 'viewer.loadMvsData is not available in this Mol* viewer build.');
     }
     const { data, format } = mvsCommandPayload(args);
-    await state.viewer.loadMvsData(data, format, args.options || {});
+    const errors = [];
+    const subscription = state.plugin?.events?.log?.subscribe?.(entry => {
+      if (entry?.type !== 'error' || errors.length >= 16) return;
+      const message = String(entry.message || '').trimEnd();
+      if (!message || message === 'Error: FormatError' || message === 'FormatError') return;
+      errors.push(message);
+    });
+    try {
+      await state.viewer.loadMvsData(data, format, args.options || {});
+    } catch (error) {
+      if (errors.length && (error?.message === 'FormatError' || String(error).includes('FormatError'))) {
+        throw new Error(`MolViewSpec FormatError:\n${errors.join('\n')}`, { cause: error });
+      }
+      throw error;
+    } finally {
+      subscription?.unsubscribe?.();
+    }
     state.sceneVersion++;
     warnings.push('MVS loading is delegated directly to Mol* viewer.loadMvsData.');
     return { format, loaded: true };
