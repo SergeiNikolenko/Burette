@@ -1,9 +1,9 @@
 {
-  "pluginVersion": "0.2.92-molecular-frame.20261212",
-  "applicationSource": "90a52e7fb34be811e43e34e3c06f35ec4e494702",
-  "transportSource": "5dd914ee1e4393f82767671da8814f10c0b6292f",
-  "molecularFrameVersion": "4ff11fa86d67",
-  "nativeManifestSha256": "d180523f16c5e08d2006748f4d4dd2a49695ce1b51263eceea8101b9aaf5b110",
+  "pluginVersion": "0.2.93-molecular-frame.20261212",
+  "applicationSource": "77f8821bd4336b85576a1cf7b4a8777bc9944658",
+  "transportSource": "0738a3bb9db46eed804c061e51f83c2b27c0fe84",
+  "molecularFrameVersion": "bbe315f42b2a",
+  "nativeManifestSha256": "d74d57397850b16b67291a79d40f62395137878100fbfd528a3dd234af1e450a",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
