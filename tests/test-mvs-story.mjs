@@ -57,6 +57,12 @@ assert.equal(story.snapshots[1].metadata.transition_duration_ms, 250);
 assert.equal(story.metadata.timestamp, "2026-07-29T00:00:00.000Z");
 assert.equal(story.metadata.version, "1.0");
 
+const illustrated = structuredClone(story);
+illustrated.snapshots[0].metadata.description = "![Overview](images/overview.png)";
+const missingFigure = validateMvsStory(illustrated, { resourceNames: ["protein.pdb"], requireBundledResources: true });
+assert.equal(missingFigure.issues[0].code, "MISSING_RESOURCE");
+assert.equal(validateMvsStory(illustrated, { resourceNames: ["protein.pdb", "images/overview.png"], requireBundledResources: true }).issues.length, 0);
+
 const invalidSchema = structuredClone(story);
 invalidSchema.snapshots[0].root.children.push({ kind: "not_a_mvs_node", params: {} });
 assert.equal(validateMvsStory(invalidSchema).issues[0].code, "MVS_SCHEMA_INVALID");

@@ -22,6 +22,25 @@ async function readSseResponse(response: Response) {
 }
 
 describe("MCP wire contract", () => {
+  test("desktop package delegates mentions, tabs and file opening to one workspace", async () => {
+    const send = async (method: string, params: Record<string, unknown>) => readSseResponse(await handleMcpPost(
+      new Request("https://burette.example/mcp?client=burette-cloud&workspace=desktop", {
+        method: "POST",
+        headers: { accept: "application/json, text/event-stream", "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      }),
+    ));
+    const init = await send("initialize", {
+      protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "wire-test", version: "1.0.0" },
+    });
+    expect(init.result).not.toHaveProperty("capabilities.extensions.openai/mentions");
+    const list = await send("tools/list", {}) as { result: { tools: { name: string }[] } };
+    expect(list.result.tools.map(tool => tool.name).sort()).toEqual([
+      "control_molecular_editor", "open_molecular_editor", "preview_docking_poses", "preview_molecular_file",
+      "preview_molecule_grid", "preview_pdb_structure", "render_molecular_scene",
+    ]);
+  });
+
   test("preserves the hosted drawing across reads and failures, and clears only on request", async () => {
     let nextId = 1;
     async function call(name: string, args: Record<string, unknown>) {

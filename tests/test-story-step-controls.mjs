@@ -94,8 +94,15 @@ for (const mode of ['orthographic', 'perspective']) {
   );
   const story = { current: { id: 'motion' }, isPlaying: false };
   sync(root, story);
-  const slider = root.querySelector('input');
+  let slider = root.querySelector('input');
   assert.equal(slider.value, '3');
+  const speed = root.querySelector('select');
+  speed.value = '5';
+  speed.dispatchEvent(new window.Event('change'));
+  sync(root, { current: { id: 'still' } });
+  sync(root, story);
+  assert.equal(root.querySelector('select').value, '5');
+  slider = root.querySelector('input');
   root.querySelector('button').click();
   await done();
   root.querySelector('button').click();

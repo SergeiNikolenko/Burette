@@ -336,8 +336,21 @@ To include motion in a step, bundle one multi-frame XYZ or multi-model PDB
 resource in the archive, parse it in that snapshot and set the structure's
 zero-based `model_index` to the starting frame. Keep a consistent atom order.
 When exactly one multi-frame model is available, **Play frames** and a
-one-based slider control it independently of **Play Story**. Pause the Story
-to inspect frames. Leaving the step ends frame playback. Returning loads the
+one-based slider control it independently of **Play Story**. Choose 1, 2, 5,
+10, 15, 20 or 30 fps. The viewer waits for the current frame to finish before
+starting another. It retains speed when revisiting a step. Large, high-resolution
+Story views temporarily reduce rendering resolution during direct rotation or
+zoom and restore it at rest. Auto uses slimmer default MVS ball-and-stick
+geometry and respects non-default size factors.
+
+The Story panel accepts Markdown lists, quotes, code and tables. Add a bundled
+figure with `![Frame 6](images/frame-06.png)`. Match the path in the MVSX assets,
+use ASCII names without spaces and include up to four PNG, JPEG or WebP files
+per step within 512 KiB total. The viewer only reads archive images, omits raw
+HTML and falls back to alt text for unavailable images. Only the displayed step
+sends image data to its panel. Tool observations remain text-only.
+
+Pause the Story to inspect frames. Leaving the step ends frame playback. Returning loads the
 authored starting frame. For a fixed reference, include a single-frame
 resource. Use a bounded sample from long runs and give the original frame
 indices and sampling interval in its caption.

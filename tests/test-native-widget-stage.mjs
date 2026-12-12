@@ -22,7 +22,8 @@ try {
   const prefix = 'plugins/burette-native-bundle/';
   await put(prefix + '.native-widget-source.json', JSON.stringify(pin));
   await put(prefix + '.codex-plugin/plugin.json', JSON.stringify({ name: 'burette', version: pin.version }));
-  for (const file of ['assets/native-workspace.html', 'assets/local-viewer.html',
+  for (const file of ['cloud/.codex-plugin/plugin.json', 'cloud/.mcp.json',
+    'cloud/skills/preview-molecular-structures/SKILL.md', 'assets/native-workspace.html', 'assets/local-viewer.html',
     'mcp/registrations/local-viewer/register.mjs', 'mcp/lib/server-bundle.mjs',
     'scripts/mcp-app-session.mjs', 'scripts/install-local.mjs']) await put(prefix + file, 'fixture');
   const data = Buffer.from('test module');
@@ -38,6 +39,9 @@ try {
   await put(prefix + '.native-widget-source.json', JSON.stringify({ commit: '0'.repeat(40) }));
   assert.match(run().stderr, /Stale native widget stage/);
   await put(prefix + '.native-widget-source.json', JSON.stringify(pin));
+  await rm(path.join(bundle, 'cloud/.mcp.json'));
+  assert.match(run().stderr, /Missing native widget file: cloud/);
+  await put(prefix + 'cloud/.mcp.json', 'fixture');
   await rm(path.join(bundle, 'assets/native-workspace.html'));
   assert.match(run().stderr, /Missing native widget file/);
 } finally { await rm(root, { recursive: true, force: true }); }

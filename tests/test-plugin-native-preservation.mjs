@@ -75,6 +75,10 @@ import { preserveNativeWidget } from "../plugins/burette-agent/scripts/preserve-
     assert.equal(run(), "codex plugin sync skipped: preserving source checkout install");
     await writeFile(marker, JSON.stringify({ repoRoot: "/Applications/Burette.app/Contents/Resources" }));
     assert.equal(run(), "reached-installation");
+    const cloud = path.join(root, "home/.codex/plugins/burette-cloud-marketplace/plugins/burette-cloud-viewer");
+    await put(cloud, "assets/native-workspace.html");
+    await writeFile(path.join(cloud, ".burette-agent-install.json"), JSON.stringify({ repoRoot: "/Users/dev/Burette" }));
+    assert.equal(run(), "codex plugin sync skipped: preserving source checkout install");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

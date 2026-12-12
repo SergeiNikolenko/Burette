@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
+const CLOUD_WORKSPACE: &str = "burette-cloud-marketplace/plugins/burette-cloud-viewer";
 const PLUGIN_NAMES: [&str; 2] = ["burette", "burrete"];
 const PLUGIN_RELATIVE_PATH: &str = "plugins/burette-agent";
 const MANIFEST_RELATIVE_PATH: &str = ".codex-plugin/plugin.json";
@@ -38,14 +39,22 @@ pub(super) fn refresh_bundled_codex_plugin(
     if fs::read_to_string(&receipt).is_ok_and(|value| value == revision) {
         return Ok(());
     }
-    let Some(installed) = [
-        ".codex/plugins/burette-widget-marketplace/plugins/burette",
-        ".codex/plugins/burette-marketplace/plugins/burette",
-        ".codex/plugins/burette",
-    ]
-    .into_iter()
-    .map(|root| home.join(root))
-    .find(|root| read_json(&root.join(MANIFEST_RELATIVE_PATH)).is_some()) else {
+    let installed = home.join(".codex/plugins").join(CLOUD_WORKSPACE);
+    let Some(installed) = installed
+        .join("assets/native-workspace.html")
+        .is_file()
+        .then_some(installed)
+        .or_else(|| {
+            [
+                ".codex/plugins/burette-widget-marketplace/plugins/burette",
+                ".codex/plugins/burette-marketplace/plugins/burette",
+                ".codex/plugins/burette",
+            ]
+            .into_iter()
+            .map(|root| home.join(root))
+            .find(|root| read_json(&root.join(MANIFEST_RELATIVE_PATH)).is_some())
+        })
+    else {
         return Ok(());
     };
     // A plugin installed from a source checkout is newer than any bundled copy;
@@ -100,6 +109,30 @@ mod tests {
         MANIFEST_RELATIVE_PATH, PLUGIN_RELATIVE_PATH,
     };
     use std::fs;
+
+    #[test]
+    fn unified_workspace_takes_precedence_over_legacy_install() {
+        let root =
+            std::env::temp_dir().join(format!("burette-cloud-status-{}", std::process::id()));
+        let cloud = root.join(super::CLOUD_WORKSPACE);
+        for (directory, data) in [
+            (
+                &cloud,
+                r#"{"name":"burette-cloud-viewer","version":"1.1.3+desktop.0.2.94"}"#,
+            ),
+            (&root, r#"{"name":"burette","version":"0.2.93"}"#),
+        ] {
+            let manifest = directory.join(MANIFEST_RELATIVE_PATH);
+            fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+            fs::write(manifest, data).unwrap();
+        }
+        let status = || super::agent_install_status("codex", "Codex", &root, None, Some("0.2.94"));
+        assert_eq!(status().state, "update_available");
+        fs::create_dir_all(cloud.join("assets")).unwrap();
+        fs::write(cloud.join("assets/native-workspace.html"), "fixture").unwrap();
+        assert_eq!(status().state, "current");
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn only_source_checkout_installs_are_preserved() {
@@ -475,6 +508,22 @@ struct InstalledPluginManifest {
 }
 
 fn find_plugin_manifest(root: &Path) -> Option<InstalledPluginManifest> {
+    let cloud = root.join(CLOUD_WORKSPACE);
+    if cloud.join("assets/native-workspace.html").is_file() {
+        if let Some(mut manifest) = read_json(&cloud.join(MANIFEST_RELATIVE_PATH)) {
+            if let Some((_, desktop)) = manifest
+                .get("version")
+                .and_then(Value::as_str)
+                .and_then(|v| v.split_once("+desktop."))
+            {
+                manifest["version"] = Value::String(desktop.to_owned());
+                return Some(InstalledPluginManifest {
+                    path: cloud,
+                    manifest,
+                });
+            }
+        }
+    }
     let mut candidates = Vec::new();
     let mut queue = VecDeque::from([root.to_path_buf()]);
     let mut visited = 0usize;

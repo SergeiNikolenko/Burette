@@ -100,3 +100,12 @@ assert.deepEqual(structureStoryFromViewerMessage({
   stage: "Pocket", summary: "Measured contacts", comparison: null,
   source: "mvs", key: null, isPlaying: false, descriptionFormat: "markdown",
 });
+
+const figure = { path: "images/plot.png", src: "data:image/png;base64,AAAA" };
+const illustrated = structureStoryFromViewerMessage({
+  type: "mvsStoryChanged", documentId: "sample", fileName: "sample.mvsx",
+  stepIndex: 0, stepCount: 2, current: { title: "Plot", description: "![Plot](images/plot.png)" },
+  images: [figure, { ...figure, src: "https://example.org/plot.png" },
+    { ...figure, src: "data:image/svg+xml;base64,AAAA" }, { ...figure, src: figure.src + "A".repeat(700000) }],
+});
+assert.deepEqual(illustrated.images, [figure]);
