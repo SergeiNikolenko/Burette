@@ -2,8 +2,8 @@
   "name": "burette-embed",
   "version": "e559e1b2251f",
   "burette": "2026.12.14",
-  "commit": "4537977ecfb7b8172dd43e199b1790c7d32afca2",
-  "dirty": true,
+  "commit": "77f8821bd4336b85576a1cf7b4a8777bc9944658",
+  "dirty": false,
   "bytes": 16524384,
   "files": {
     "viewer-runtime.css": "0d3fe14ebb1593928b19b9d83969781f1f6f3d3795738c5870b37512b5eaee76",
