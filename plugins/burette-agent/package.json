@@ -1,6 +1,6 @@
 {
   "name": "burette-agent-plugin",
-  "version": "0.2.93-molecular-frame.20261212",
+  "version": "0.2.94-molecular-frame.20261212",
   "private": true,
   "type": "module",
   "files": [

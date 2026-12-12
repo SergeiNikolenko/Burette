@@ -35,8 +35,23 @@ ligands, MVS primitives/distance measurements, and animated transition frames).
   distance annotations on moving atoms. Put frame-specific findings on a
   clearly identified still.
 
+### Format the Story panel
+
+Use one short heading or let the step title serve as the heading. Lead with
+what to look at. Use Markdown paragraphs, bold names, lists, quotes, code and
+small tables with right-aligned numeric columns. Keep the legend next to the
+claim it explains. Avoid raw HTML and remote image URLs.
+
+For a useful plot or reference view, package the actual PNG, JPEG or WebP
+with the other MVSX resources and use `![Frame 6](images/frame-06.png)` in
+the snapshot description. Match the archive path exactly, use simple ASCII
+filenames without spaces, give meaningful alt text and put units in the
+caption. Keep to four images and 512 KiB combined per step. Check the
+rendered Story panel, including the image, in the active document.
+
 ### Motion within a step
 
+Use the frame rate menu (1–30 fps) for inspection. This is a playback rate, not simulation time.
 Bundle a bounded multi-frame XYZ or multi-model PDB once. In the motion
 snapshot point `download` at that resource, `parse` with its matching format,
 then use one `structure` with `type: "model"` and zero-based `model_index`

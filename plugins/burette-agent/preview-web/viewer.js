@@ -2126,15 +2126,80 @@
     reportMolstarStoryToHost();
   }
 
-  function reportMolstarStoryToHost() {
+  const storyImageData = new WeakMap();
+  function storyImageFiles(markdown) {
+    const images = new Map();
+    if (!markdown?.includes('![') || activeMolstarPrepared?.format !== 'mvsx') return images;
+    const assets = activeViewer?.plugin?.managers?.asset?.assets ?? [];
+    const paths = new Set(Array.from(markdown.matchAll(/!\[[^\]\n]*\]\(((?:[\w.-]+\/)*[\w.-]+\.(?:png|jpe?g|webp))\)/giu), match => match[1]));
+    let remaining = 512 * 1024;
+    for (const entry of assets) {
+      if (entry.tag !== 'mvsx-file' || !entry.asset?.url?.startsWith('arcp://')) continue;
+      const path = new URL(entry.asset.url).pathname.slice(1);
+      if (!paths.has(path) || entry.file.size > remaining) continue;
+      const mime = path.match(/\.png$/i) ? 'image/png' : path.match(/\.webp$/i) ? 'image/webp' : 'image/jpeg';
+      if (!storyImageData.has(entry.file)) {
+        storyImageData.set(entry.file, new Promise(resolve => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(entry.file.slice(0, entry.file.size, mime));
+        }));
+      }
+      remaining -= entry.file.size;
+      images.set(path, storyImageData.get(entry.file));
+      if (images.size === 4) break;
+    }
+    return images;
+  }
+
+  async function reportMolstarStoryToHost(type = 'mvsStoryChanged') {
     const story = molstarStoryState();
     if (!story.available) return;
+    const viewer = activeViewer;
+    const images = storyImageFiles(story.current?.description);
+    if (images.size) {
+      story.images = await Promise.all(Array.from(images, async ([path, source]) => ({ path, src: await source })));
+      if (viewer !== activeViewer || molstarStoryState().current?.id !== story.current.id) return;
+    }
     postHostMessage({
-      type: 'mvsStoryChanged',
+      type,
       documentId: String(activeConfig?.documentId || ''),
       fileName: String(activeConfig?.label || 'MolViewSpec Story'),
       ...story
     });
+  }
+
+  function adaptStoryResolution(plugin) {
+    const context = plugin?.canvas3dContext;
+    if (!context?.input || !context.setProps) return;
+    let original;
+    let timeout;
+    const restore = () => {
+      clearTimeout(timeout);
+      if (original === undefined) return;
+      context.setProps({ pixelScale: original });
+      original = undefined;
+    };
+    const release = () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(restore, 180);
+    };
+    const reduce = () => {
+      if (original !== undefined) return;
+      const structures = plugin.managers.structure?.hierarchy?.current?.structures ?? [];
+      const atoms = structures.reduce((sum, item) => sum + (item.cell?.obj?.data?.elementCount || 0), 0);
+      const pixels = context.canvas.width * context.canvas.height;
+      if (pixels < 800000 || atoms < 1000 || (atoms < 10000 && pixels < 2000000)) return;
+      original = context.props.pixelScale;
+      context.setProps({ pixelScale: original * Math.max(0.5, Math.sqrt(600000 / pixels)) });
+    };
+    const subscriptions = [context.input.drag, context.input.wheel, context.input.pinch].map(event =>
+      event.subscribe(() => { reduce(); release(); }));
+    return () => {
+      for (const subscription of subscriptions) subscription.unsubscribe();
+      restore();
+    };
   }
 
   function observeMolstarStoryState(viewer) {
@@ -2169,7 +2234,9 @@
       }
     });
     if (subscription?.unsubscribe) {
+      const restoreResolution = adaptStoryResolution(viewer.plugin);
       molstarStoryStateCleanup = () => {
+        restoreResolution?.();
         subscription.unsubscribe();
         if (molstarStoryReportTimer) clearTimeout(molstarStoryReportTimer);
         molstarStoryReportTimer = 0;
@@ -20964,7 +21031,12 @@ SOFTWARE.
   }
 
   function superpositionStructureLabel(viewer, wrapper, fallbackIndex, explicitLabel) {
-    const clean = value => String(value || '').trim().replace(/^Scene:\s+/u, '');
+    const clean = value => {
+      const label = String(value || '').trim().replace(/^Scene:\s+/u, '');
+      if (!/^arcp:\/\//iu.test(label)) return label;
+      const name = label.split(/[?#]/u)[0].split('/').pop();
+      try { return decodeURIComponent(name); } catch { return name; }
+    };
     if (typeof explicitLabel === 'string' && clean(explicitLabel)) return clean(explicitLabel);
     const data = viewer?.plugin?.state?.data;
     const rootRef = data?.tree?.root?.ref;
@@ -21374,7 +21446,8 @@ SOFTWARE.
         : 'Automatically superimpose every structure onto the first one';
       const optionsButton = alignButton.parentElement?.querySelector?.('[data-buret-action="align-options"]');
       if (optionsButton) {
-        optionsButton.hidden = alignButton.hidden;
+        optionsButton.setAttribute('aria-expanded', String(Boolean(panel?.isOpen())));
+        optionsButton.classList.toggle('active', Boolean(panel?.isOpen()));
         optionsButton.disabled = busy || alignButton.disabled;
       }
       panel?.setResult(result);
@@ -21550,24 +21623,24 @@ SOFTWARE.
     };
 
     const open = async (method) => {
+      if (!method && panel?.isOpen()) {
+        panel.element.focus({ preventScroll: true });
+        return;
+      }
       if (!panel) {
         if (typeof window.BuretteSuperpositionPanel?.create !== 'function') throw new Error('The Burette Superposition panel is unavailable.');
         panel = window.BuretteSuperpositionPanel.create({
           entries: [],
           onApply: apply,
           onReset: reset,
+          onClose: sync,
         });
         activeSuperpositionPanel = panel;
       }
-      setBusy(true);
-      try {
-        await ensureEntries();
-        syncPanelEntries();
-        panel.open(method);
-        sync();
-      } finally {
-        setBusy(false);
-      }
+      await ensureEntries();
+      syncPanelEntries();
+      panel.open(method);
+      sync();
     };
 
     const destroy = () => {
@@ -22883,11 +22956,22 @@ SOFTWARE.
 
   function appendMolstarStoryInlineMarkdown(parent, text) {
     const source = String(text || '');
-    const tokenPattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+    const images = storyImageFiles(source);
+    const tokenPattern = /(!\[[^\]\n]*\]\([^)\n]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
     let cursor = 0;
     for (const match of source.matchAll(tokenPattern)) {
       if (match.index > cursor) parent.append(document.createTextNode(source.slice(cursor, match.index)));
       const token = match[0];
+      if (token.startsWith('![')) {
+        const split = token.indexOf('](');
+        const image = document.createElement('img');
+        image.alt = token.slice(2, split);
+        const data = images.get(token.slice(split + 2, -1));
+        if (data) data.then(src => { if (src) image.src = src; });
+        parent.append(data ? image : document.createTextNode(image.alt));
+        cursor = match.index + token.length;
+        continue;
+      }
       const element = document.createElement(token.startsWith('**') ? 'strong' : token.startsWith('`') ? 'code' : 'em');
       element.textContent = token.startsWith('**') ? token.slice(2, -2) : token.slice(1, -1);
       parent.append(element);
@@ -23133,6 +23217,7 @@ SOFTWARE.
     return models.length === 1 ? models[0] : null;
   }
 
+  const viewerSpeeds = new WeakMap();
   function syncStoryTrajectory(root, story) {
     const plugin = activeViewer?.plugin;
     const manager = plugin?.managers?.snapshot;
@@ -23155,6 +23240,15 @@ SOFTWARE.
     slider.min = '1';
     slider.max = String(model.frameCount);
     slider.setAttribute('aria-label', 'Trajectory frame');
+    const speed = document.createElement('select');
+    speed.setAttribute('aria-label', 'Trajectory speed');
+    for (const fps of [1, 2, 5, 10, 15, 20, 30]) {
+      const option = document.createElement('option');
+      option.textContent = `${fps} fps`;
+      option.value = String(fps);
+      speed.append(option);
+    }
+    speed.value = String(viewerSpeeds.get(plugin) ?? 10);
     const count = document.createElement('span');
     const display = index => {
       slider.value = String(index + 1);
@@ -23180,10 +23274,14 @@ SOFTWARE.
         if (!current()) return;
         const target = storyTrajectoryModel(plugin);
         if (target?.ref !== model.ref) return row.stop();
+        const start = performance.now();
         await setNativeTrajectoryPoseDirect(index, target.frameCount, target);
         if (!current()) return;
         display(index);
-        if (playing) timer = window.setTimeout(() => seek((index + 1) % target.frameCount), 80);
+        if (playing) {
+          const delay = Math.max(0, 1000 / Number(speed.value) - (performance.now() - start));
+          timer = window.setTimeout(() => seek((index + 1) % target.frameCount), delay);
+        }
       }).catch(error => {
         row.stop();
         count.textContent = 'Frame unavailable';
@@ -23200,7 +23298,14 @@ SOFTWARE.
     });
     row.stop();
     display(model.params.modelIndex);
-    row.append(play, slider, count);
+    speed.addEventListener('change', () => {
+      viewerSpeeds.set(plugin, Number(speed.value));
+      if (playing) {
+        setPlaying(true);
+        seek(Number(slider.value) % model.frameCount);
+      }
+    });
+    row.append(play, slider, count, speed);
     root.querySelector('.buret-docking-pose-main').after(row);
   }
 
@@ -23328,12 +23433,7 @@ SOFTWARE.
     previous.addEventListener('click', () => void controlMolstarStory({ operation: 'previous' }));
     next.addEventListener('click', () => void controlMolstarStory({ operation: 'next' }));
     play.addEventListener('click', () => void controlMolstarStory({ operation: play.classList.contains('active') ? 'pause' : 'play' }));
-    openRight.addEventListener('click', () => postHostMessage({
-      type: 'openStructureStory',
-      documentId: String(activeConfig?.documentId || ''),
-      fileName: String(activeConfig?.label || 'MolViewSpec Story'),
-      ...molstarStoryState()
-    }));
+    openRight.addEventListener('click', () => void reportMolstarStoryToHost('openStructureStory'));
     root.addEventListener('pointerdown', event => event.stopPropagation());
     root.addEventListener('click', event => event.stopPropagation());
     main.append(collapse, previous, current, next, play, openRight);
@@ -24631,7 +24731,8 @@ SOFTWARE.
       alignOptions.title = 'Advanced alignment options';
       alignOptions.setAttribute('aria-label', 'Alignment options');
       alignOptions.append(sceneTreeIconElement(APP_ICON_DATA.SettingsSlider));
-      alignOptions.hidden = align.hidden;
+      alignOptions.setAttribute('aria-expanded', 'false');
+      alignOptions.setAttribute('aria-haspopup', 'dialog');
       alignOptions.disabled = align.disabled;
       alignOptions.addEventListener('click', () => {
         void structureAlignmentControl?.open?.().catch(error => {

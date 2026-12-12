@@ -16,17 +16,17 @@ if (!home) {
   throw new Error("HOME is not set.");
 }
 
-// Keep the recovered native widget outside the legacy desktop updater's
-// hard-coded marketplace. Older installed apps do not honor capability guards.
-const marketplaceName = "burette-widget";
-const marketplaceRoot = path.join(home, ".codex", "plugins", "burette-widget-marketplace");
+const cloud = existsSync(path.join(pluginRoot, "cloud/.mcp.json"));
+const marketplaceName = cloud ? "burette-cloud" : "burette-widget";
+const pluginName = cloud ? "burette-cloud-viewer" : "burette";
+const marketplaceRoot = path.join(home, ".codex", "plugins", marketplaceName + "-marketplace");
 const marketplacePath = path.join(marketplaceRoot, ".agents", "plugins", "marketplace.json");
-const personalPluginRoot = path.join(marketplaceRoot, "plugins", "burette");
+const personalPluginRoot = path.join(marketplaceRoot, "plugins", pluginName);
 const codexConfigPath = path.join(home, ".codex", "config.toml");
 const legacyMarketplacePath = path.join(home, ".agents", "plugins", "marketplace.json");
 const pluginVersion = await readPluginVersion();
-const pluginId = `burette@${marketplaceName}`;
-const installRoot = path.join(home, ".codex", "plugins", "cache", marketplaceName, "burette", pluginVersion);
+const pluginId = `${pluginName}@${marketplaceName}`;
+const installRoot = path.join(home, ".codex", "plugins", "cache", marketplaceName, pluginName, pluginVersion);
 const requiredBundleFiles = [
   'assets/local-viewer.html',
   'assets/native-workspace.html',
@@ -152,10 +152,10 @@ async function updateMarketplace() {
   await mkdir(path.dirname(marketplacePath), { recursive: true });
   const data = {
     name: marketplaceName,
-    interface: { displayName: "Burette" },
+    interface: { displayName: cloud ? "Burette Cloud" : "Burette" },
     plugins: [{
-      name: "burette",
-      source: { source: "local", path: "./plugins/burette" },
+      name: pluginName,
+      source: { source: "local", path: "./plugins/" + pluginName },
       policy: { installation: "AVAILABLE", authentication: "ON_INSTALL", products: ["CODEX"] },
       category: "Scientific Research",
     }],
@@ -171,6 +171,23 @@ async function stagePlugin() {
     "--exclude", "mcp/lib/tool-response 2.mjs",
     `${pluginRoot}/`, `${personalPluginRoot}/`,
   ], { cwd: repoRoot });
+  if (cloud) {
+    const json = file => JSON.parse(readFileSync(path.join(pluginRoot, file), "utf8"));
+    const config = json(".mcp.json");
+    const { burette_cloud } = json("cloud/.mcp.json").mcpServers;
+    const endpoint = new URL(burette_cloud.url);
+    endpoint.searchParams.set("workspace", "desktop");
+    config.mcpServers.burette_cloud = { url: endpoint.href };
+    const manifest = json(".codex-plugin/plugin.json");
+    manifest.name = pluginName;
+    manifest.version = pluginVersion;
+    manifest.interface.displayName = "Burette Cloud";
+    manifest.description = "Burette Cloud with a private on-device workspace for local files and Stories.";
+    await writeFile(path.join(personalPluginRoot, ".mcp.json"), JSON.stringify(config, null, 2) + "\n");
+    await writeFile(path.join(personalPluginRoot, ".codex-plugin/plugin.json"), JSON.stringify(manifest, null, 2) + "\n");
+    await run("rsync", ["-a", path.join(pluginRoot, "cloud/skills/"), path.join(personalPluginRoot, "skills/")], { cwd: repoRoot });
+    await rm(path.join(personalPluginRoot, "cloud"), { recursive: true });
+  }
   const sourceMetadata = path.join(personalPluginRoot, ".burette-agent-install.json");
   // Composed packages already identify the source checkout that built their
   // backend. Installing from scratch staging must preserve that provenance.
@@ -207,8 +224,12 @@ function installWithCodex(command) {
   const installedPath = payload.installedPath || installRoot;
   const installedManifest = JSON.parse(readFileSync(path.join(installedPath, ".codex-plugin", "plugin.json"), "utf8"));
   if (installedManifest.version !== pluginVersion) throw new Error("Codex installed a stale Burette package.");
+  if (cloud) {
+    const servers = JSON.parse(readFileSync(path.join(installedPath, ".mcp.json"), "utf8")).mcpServers;
+    if (!servers.burette_agent_mcp?.command || !servers.burette_cloud?.url) throw new Error("Incomplete Burette Cloud installation.");
+  }
   const migratedPluginIds = installed
-    .filter((plugin) => plugin.name === "burette" && plugin.pluginId !== pluginId)
+    .filter((plugin) => plugin.name === "burette" && plugin.pluginId !== pluginId && (!cloud || ["burette@burette-widget", "burette@burette"].includes(plugin.pluginId)))
     .map((plugin) => plugin.pluginId);
   for (const legacyPluginId of migratedPluginIds) {
     runCodexJson(command, ["plugin", "remove", legacyPluginId, "--json"], `legacy plugin removal (${legacyPluginId})`);
@@ -234,7 +255,7 @@ function runCodexJson(command, args, label) {
 }
 
 async function installWithoutCodexCli() {
-  await rm(path.dirname(installRoot), { recursive: true, force: true });
+  if (!cloud) await rm(path.dirname(installRoot), { recursive: true, force: true });
   await mkdir(installRoot, { recursive: true });
   await run("rsync", ["-a", "--delete", `${personalPluginRoot}/`, `${installRoot}/`], { cwd: repoRoot });
   await updateCodexConfig();
@@ -267,9 +288,14 @@ async function cleanupLegacySources() {
 async function updateCodexConfig() {
   await mkdir(path.dirname(codexConfigPath), { recursive: true });
   const existing = existsSync(codexConfigPath) ? await readFile(codexConfigPath, "utf8") : "";
-  const oldBlockPattern = /\n?\[plugins\."burette@[^"]+"\]\n(?:[^\n\[]*\n)*/gu;
+  const oldBlockPattern = cloud
+    ? /\n?\[plugins\."burette@(?:burette-widget|burette)"\]\n(?:[^\n\[]*\n)*/gu
+    : /\n?\[plugins\."burette@[^"]+"\]\n(?:[^\n\[]*\n)*/gu;
   const cleaned = existing.replace(oldBlockPattern, "\n").replace(/\n{3,}/gu, "\n\n");
-  if (new RegExp(`^\\[plugins\\."${escapeRegExp(pluginId)}"\\]`, "mu").test(cleaned)) return;
+  if (new RegExp(`^\\[plugins\\."${escapeRegExp(pluginId)}"\\]`, "mu").test(cleaned)) {
+    if (existing !== cleaned) await writeFile(codexConfigPath, cleaned);
+    return;
+  }
   const next = `${cleaned.replace(/\s*$/u, "")}\n\n[plugins."${pluginId}"]\nenabled = true\n`;
   await writeFile(codexConfigPath, next);
 }
@@ -280,7 +306,10 @@ async function readPluginVersion() {
   if (!version || !/^[0-9A-Za-z][0-9A-Za-z.+-]*$/u.test(version)) {
     throw new Error("The plugin manifest has an invalid version.");
   }
-  return version;
+  if (!cloud) return version;
+  const remote = JSON.parse(await readFile(path.join(pluginRoot, "cloud/.codex-plugin/plugin.json"), "utf8"));
+  if (remote.name !== pluginName || !/^\d+\.\d+\.\d+$/u.test(remote.version)) throw new Error("Invalid cloud plugin");
+  return `${remote.version}+desktop.${version}`;
 }
 
 function findWorkingCodexBinary() {
