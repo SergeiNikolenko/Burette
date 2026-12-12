@@ -327,6 +327,21 @@ transition duration. Burette treats Story as the primary agent-to-user surface
 for ordered explanations such as overview, binding site, ligand pose,
 interactions, comparison, and conclusion.
 
+The Story panel owns the visible caption for the matching document. It moves
+below the scene in tall or narrow workspaces if the lower group is free.
+Closing the panel restores previews in the step list. The preview uses the
+space below the list when that offers more room than its right edge.
+
+To include motion in a step, bundle one multi-frame XYZ or multi-model PDB
+resource in the archive, parse it in that snapshot and set the structure's
+zero-based `model_index` to the starting frame. Keep a consistent atom order.
+When exactly one multi-frame model is available, **Play frames** and a
+one-based slider control it independently of **Play Story**. Pause the Story
+to inspect frames. Leaving the step ends frame playback. Returning loads the
+authored starting frame. For a fixed reference, include a single-frame
+resource. Use a bounded sample from long runs and give the original frame
+indices and sampling interval in its caption.
+
 `story-create` normalizes a compact storyboard or accepts the standard shape,
 validates every scene through the Mol* MVS schema, validates unique keys and
 bounds, and refuses implicit overwrite. `.mvsx` is the required handoff for

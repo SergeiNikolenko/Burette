@@ -3617,8 +3617,27 @@ img.radix-menu-item-icon {
 .structure-story-dock {
   gap: 8px;
 }
-.structure-story-card {
+.structure-story-caption {
+  min-width: 0;
+  display: grid;
   gap: 8px;
+}
+.structure-story-dock:has(.structure-story-controls) {
+  display: flex;
+  flex-direction: column;
+}
+body:has([data-workspace-placement-control]) .structure-story-dock {
+  margin-bottom: 44px;
+}
+.structure-story-card:has(.structure-story-controls) {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.structure-story-card:has(.structure-story-controls) .structure-story-caption {
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-content: start;
 }
 .structure-story-card .structure-story-file {
   overflow-wrap: anywhere;
@@ -3657,7 +3676,6 @@ img.radix-menu-item-icon {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
-  margin-top: 0.75rem;
 }
 .structure-brief-kicker {
   color: var(--text-muted);

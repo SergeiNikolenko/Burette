@@ -481,7 +481,7 @@ export function DockPanelContent({
   }
   if (activeTabKind === "story") {
     return state.structureStory
-      ? <StructureStoryPanel story={state.structureStory} document={state.activeDocument} actions={actions} />
+      ? <StructureStoryPanel visible={area === "right" ? state.rightDockOpen : state.bottomDockOpen} story={state.structureStory} document={state.activeDocument} actions={actions} />
       : (
           <DockEmptyState
             title="No story selected"
@@ -1550,22 +1550,41 @@ function dockFilesDragPayload(
   return null;
 }
 
-function StructureStoryPanel({ story, document, actions }: { story: StructureStory; document: ViewerDocument | null; actions: ShellActions }) {
+function StructureStoryPanel({ story, document, actions, visible }: { story: StructureStory; document: ViewerDocument | null; actions: ShellActions; visible: boolean }) {
+  const documentId = document?.id;
+  useLayoutEffect(() => {
+    if (!visible || !documentId || story.source !== "mvs") return;
+    const frames = window.document.querySelectorAll<HTMLIFrameElement>(`.viewer-iframe[data-document-id="${CSS.escape(documentId)}"]`);
+    const notify = (frame: HTMLIFrameElement, open: boolean) => {
+      frame.contentWindow?.postMessage({ source: "burette-story-panel", documentId, open }, "*");
+    };
+    const loaded = (event: Event) => notify(event.currentTarget as HTMLIFrameElement, true);
+    frames.forEach(frame => {
+      notify(frame, true);
+      frame.addEventListener("load", loaded);
+    });
+    return () => frames.forEach(frame => {
+      frame.removeEventListener("load", loaded);
+      notify(frame, false);
+    });
+  }, [documentId, visible, story.source]);
   return (
     <div className="dock-content structure-story-dock">
       <section className="structure-brief-card structure-story-card">
-        <div className="structure-brief-card-header">
-          <div>
-            <small>Step {story.stepIndex + 1} of {story.stepCount}</small>
-            <h3>{story.stage}</h3>
+        <div className="structure-story-caption" key={`${documentId}:${story.stepIndex}`}>
+          <div className="structure-brief-card-header">
+            <div>
+              <small>Step {story.stepIndex + 1} of {story.stepCount}</small>
+              <h3>{story.stage}</h3>
+            </div>
           </div>
+          <p className="structure-story-file" title={story.fileName}>{story.fileName}</p>
+          {story.descriptionFormat === "markdown" ? (
+            <StoryMarkdown text={story.summary} />
+          ) : (
+            <p className="structure-story-summary">{story.summary}</p>
+          )}
         </div>
-        <p className="structure-story-file" title={story.fileName}>{story.fileName}</p>
-        {story.descriptionFormat === "markdown" ? (
-          <StoryMarkdown text={story.summary} />
-        ) : (
-          <p className="structure-story-summary">{story.summary}</p>
-        )}
         {story.source === "mvs" && document ? (
           <div className="structure-story-controls" aria-label="MolViewSpec Story controls">
             <Button size="sm" variant="outline" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", operation: "previous", label: "Previous Story step", notify: false })}>Previous</Button>
@@ -1580,7 +1599,7 @@ function StructureStoryPanel({ story, document, actions }: { story: StructureSto
           <Metric label="Largest shared chain" value={story.comparison.chain} />
           <Metric label="Compared residues" value={String(story.comparison.residueCount)} />
         </>
-      ) : (
+      ) : story.source === "mvs" ? null : (
         <Metric label="Comparison" value={story.stepIndex === 0 ? "Reference state" : "Unavailable"} />
       )}
     </div>

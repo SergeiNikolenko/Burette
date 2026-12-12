@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import type { MoleculeTab } from "../../stores/molecule-store";
 import { useWorkspacePanesStore, type WorkspaceGroup } from "../../stores/workspace-panes-store";
 import { useNativeWorkspacePlacement } from "../../hooks/use-native-workspace-placement";
@@ -45,22 +45,37 @@ export function WorkspaceSplitLayout({ tabs, state, actions, children }: {
   const selectedTabs = useWorkspacePanesStore(store => store.selectedTabs);
   const nativePlacement = useNativeWorkspacePlacement();
   const compactNativePlugin = Boolean(window.BuretteMcpWorkspace) && nativePlacement?.mode !== "fullscreen";
-  const visible = !fullViewTabId && state.page !== "settings" && !compactNativePlugin;
-  const openRight = visible && !closedGroups.right ? selectedGroupTab(tabs, state.activeTabId, selectedTabs, "right") : null;
-  const bottom = visible && !closedGroups.bottom ? selectedGroupTab(tabs, state.activeTabId, selectedTabs, "bottom") : null;
+  const visible = !fullViewTabId && state.page !== "settings";
+  const selectedRight = visible && !closedGroups.right ? selectedGroupTab(tabs, state.activeTabId, selectedTabs, "right") : null;
+  const bottom = visible && !compactNativePlugin && !closedGroups.bottom ? selectedGroupTab(tabs, state.activeTabId, selectedTabs, "bottom") : null;
+  const story = selectedRight?.location.kind === "tool" && selectedRight.location.tool === "story";
+  const openRight = !compactNativePlugin || story ? selectedRight : null;
+  const [portrait, setPortrait] = useState(false);
+  useLayoutEffect(() => {
+    const stack = ref.current;
+    if (!story || !stack) return;
+    const measure = ({ width, height }: DOMRectReadOnly) => setPortrait(height > width || (width < 680 && height >= 420));
+    measure(stack.getBoundingClientRect());
+    const observer = new ResizeObserver(([record]) => measure(record.contentRect));
+    observer.observe(stack);
+    return () => observer.disconnect();
+  }, [story]);
+  const below = story && !bottom && portrait;
   const sideGeometry = useRef({ width: 0, ratio: split.right });
-  const { displayed: right, fraction, stop: stopRightMotion, leaving: rightLeaving } = useRightPanelMotion(ref, openRight, visible, split.right, (open) => {
+  const { displayed: right, fraction, stop: stopRightMotion, leaving: rightLeaving } = useRightPanelMotion(ref, openRight, visible && !below, split.right, (open) => {
     const shell = ref.current?.closest<HTMLElement>(".app-shell");
     const geometry = sideGeometry.current;
     if (shell) publishWorkspaceSideWidth(shell, geometry.width * (1 - geometry.ratio) * open);
   });
+  const side = Boolean(right) && !below;
+  const lower = Boolean(bottom || below);
   useLayoutEffect(() => {
-    if (!right && endResize.current?.axis === "right") endResize.current.end();
-    if (!bottom && endResize.current?.axis === "bottom") endResize.current.end();
-  }, [Boolean(right), Boolean(bottom)]);
+    if (!side && endResize.current?.axis === "right") endResize.current.end();
+    if (!lower && endResize.current?.axis === "bottom") endResize.current.end();
+  }, [side, lower]);
   useLayoutEffect(() => {
     const shell = ref.current?.closest<HTMLElement>(".app-shell");
-    if (!right || !shell) return;
+    if (!side || !shell) return;
     const geometry = sideGeometry.current;
     if (!endResize.current) geometry.ratio = split.right;
     publishWorkspaceSideWidth(shell, geometry.width * (1 - geometry.ratio) * fraction());
@@ -68,7 +83,7 @@ export function WorkspaceSplitLayout({ tabs, state, actions, children }: {
   useLayoutEffect(() => {
     const stack = ref.current;
     const shell = stack?.closest<HTMLElement>(".app-shell");
-    if (!right || !stack || !shell) return;
+    if (!side || !stack || !shell) return;
     const observer = new ResizeObserver(([record]) => {
       const geometry = sideGeometry.current;
       geometry.width = record.contentRect.width;
@@ -81,7 +96,7 @@ export function WorkspaceSplitLayout({ tabs, state, actions, children }: {
         chrome.style.removeProperty("--workspace-side-width");
       }
     };
-  }, [Boolean(right)]);
+  }, [side]);
   useLayoutEffect(() => {
     if (!fullViewTabId) return;
     const escape = (event: KeyboardEvent) => {
@@ -152,12 +167,12 @@ export function WorkspaceSplitLayout({ tabs, state, actions, children }: {
     handle.addEventListener("pointercancel", end, { once: true });
     handle.addEventListener("lostpointercapture", end, { once: true });
   };
-  return <div ref={ref} className="page-stack" data-split-right={Boolean(right) || undefined} data-split-bottom={Boolean(bottom) || undefined}
+  return <div ref={ref} className="page-stack" data-story-below={below || undefined} data-split-right={side || undefined} data-split-bottom={lower || undefined}
     style={{ "--split-right": `${split.right * 100}%`, "--split-bottom": `${split.bottom * 100}%` } as CSSProperties}>
     {children}
     {right && <WorkspaceGroupHeader group="right" state={state} actions={actions} tab={right} leaving={rightLeaving} />}
     {bottom && <WorkspaceGroupHeader group="bottom" state={state} actions={actions} tab={bottom} />}
-    {(["right", "bottom"] as const).filter(axis => axis === "right" ? right : bottom).map(axis => <div key={axis}
+    {(["right", "bottom"] as const).filter(axis => axis === "right" ? side : lower).map(axis => <div key={axis}
       className={`workspace-split-handle workspace-split-${axis}`} role="separator" tabIndex={0} aria-label={`Resize ${axis} split`}
       data-leaving={axis === "right" && rightLeaving ? "true" : undefined}
       aria-orientation={axis === "right" ? "vertical" : "horizontal"} aria-valuenow={Math.round(split[axis] * 100)} aria-valuemin={20} aria-valuemax={80}

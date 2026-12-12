@@ -17,6 +17,42 @@ Keep the viewer on standard Automatic representation and preserve its chosen
 Appearance (`Illustrative` flat shading applies automatically to polymers,
 ligands, MVS primitives/distance measurements, and animated transition frames).
 
+### One question per step
+
+- Group related views, models and motion into one self-contained `.mvsx` card.
+  Start with orientation, zoom to the evidence, compare in a stable camera,
+  then state the takeaway and limitations. Use short titles and captions.
+  Keep tables and long methods in a separate report. A single view can stay
+  a regular viewer. Use tabs for independent files.
+- Generate each model's explicit representation color and its legend entry
+  from the same palette keyed by stable model identity across steps. Separate
+  models can reuse chain IDs. Use a distinct representation color per branch
+  even when all chains are A. Pair each color with a name or short label.
+- Anchor labels to the relevant model, chain and residue. Show only contacts
+  supporting the caption. Verify both endpoints on the displayed geometry,
+  keep them visible and use Å once when the viewer supplies units. Describe
+  proximity as such unless the interaction type is supported. Avoid fixed
+  distance annotations on moving atoms. Put frame-specific findings on a
+  clearly identified still.
+
+### Motion within a step
+
+Bundle a bounded multi-frame XYZ or multi-model PDB once. In the motion
+snapshot point `download` at that resource, `parse` with its matching format,
+then use one `structure` with `type: "model"` and zero-based `model_index`
+for the starting frame. Add the component and representation as usual.
+For example, use frame 0 for an overview, the moving sequence on the next
+step, and a separate single-frame resource for a fixed close-up. Keep atom
+order and topology consistent. Use one moving model per step.
+
+Pause Story playback. **Play frames** and the slider explore this step
+independently. Frame numbers on screen start at 1. Check two distinct frames,
+pause, advance and return. Verify the geometry changes and the starting frame
+is restored. Record actual source frame indices, sampling stride and time
+units when known. Name modes and conformers accurately. Camera movement or
+interpolation alone cannot establish trajectory evidence. For large runs
+show a representative sample and retain the original separately.
+
 ### Burette Engine Refs, Cameras & Packaging
 
 - **Click-focus residue highlight + native contacts:** Curate only the key
@@ -79,18 +115,24 @@ ligands, MVS primitives/distance measurements, and animated transition frames).
    or `.mvsx`. For local or relative resources, pass a `resources` mapping and
    use `.mvsx`; do not hand off a broken standalone `.mvsj`.
 7. Call `burette.validate_story` on the resulting file.
-8. Open it with `burette.open_workspace`, open the returned Browser URL when
-   required, and wait for workspace readiness.
-   In the native Codex plugin, open once with `burette.open_viewer` and use
-   `control_inline_viewer` `{ type: "replace_file", path }` for follow-up revisions.
-9. Call `burette.observe_story`. Confirm the title, step count, current key,
-   description, and playback state.
-10. Exercise `burette.control_story` with at least `next` and `previous`; use
-   `goto`, `play`, and `pause` when the user asked for them.
-11. Run Browser visual QA on the first step and one transitioned step. A valid
-   JSON file alone does not prove that structures, labels, or resources render.
-   Confirm no cropped chains, no occluded or microscopic labels, no floating
-   distance endpoints, and clean Illustrative shading across steps and animations.
+8. In the native plugin open once with `burette.open_viewer`. Reuse the
+   returned session. Wait for `observe_inline_viewer` to show a mounted,
+   ready 3D view with the intended file and step before issuing controls.
+   Recheck after a replacement or tab switch. In a mounted workspace the
+   Story tool tab may own focus while the molecule remains visible. If so,
+   use `activate_tab` with the observed file tab ID and observe again before
+   capturing or controlling the scene. If still `awaiting_mount`,
+   report the visual check as pending. Avoid duplicate cards and blind retries.
+9. Use `control_inline_viewer` with `type: "story_control"` and operation
+   `next`, then `previous`. Confirm the displayed step after each change.
+   In a Browser workspace use `open_workspace`, `observe_story` and
+   `control_story` on its own handle instead.
+10. Inspect the actual images of the first step, next step and return via
+    native `capture_scene` or Browser screenshots. Match each model to its
+    legend, check framing, labels, contact endpoints and restored colors.
+    Check the full card for a single readable caption and visible controls.
+    If an image or interaction is unavailable, distinguish validation from
+    visual confirmation. Fix failures in place and repeat the affected checks.
 
 ## Documentation boundary
 

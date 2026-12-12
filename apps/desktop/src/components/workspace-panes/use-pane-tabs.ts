@@ -45,8 +45,10 @@ export function usePaneVisibility(settingsMode: boolean) {
     const ids = new Set<string>();
     if (!settingsMode && !fullViewTabId) {
       for (const group of WORKSPACE_GROUPS) {
-        if ((group === "right" || group === "bottom") && (closedGroups[group] || compactNativePlugin)) continue;
+        if ((group === "right" || group === "bottom") && closedGroups[group]) continue;
         const tab = selectedGroupTab(tabs, activeTabId, selected, group);
+        if (compactNativePlugin && (group === "right" || group === "bottom") &&
+            !(group === "right" && tab?.location.kind === "tool" && tab.location.tool === "story")) continue;
         if (tab) ids.add(tab.id);
       }
     }

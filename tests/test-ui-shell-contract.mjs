@@ -2622,7 +2622,7 @@ assert.match(appShellViewStateHook, /structureStories\[state\.activeDocument\.id
 assert.match(dock, /inspector: "Info"/);
 assert.match(dock, /story: "Story"/);
 assert.match(dockPanel, /if \(activeTabKind === "story"\)/);
-assert.match(dockPanel, /function StructureStoryPanel\(\{ story, document, actions \}: \{ story: StructureStory; document: ViewerDocument \| null; actions: ShellActions \}\)/);
+assert.match(dockPanel, /<StructureStoryPanel visible=/);
 assert.match(dockPanel, /structure-story-controls/);
 assert.match(dockPanel, /type: "story_control"/);
 assert.match(dockPanel, /StoryMarkdown text=\{story\.summary\}/);
