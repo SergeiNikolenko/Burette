@@ -191,7 +191,7 @@ function ketcherReadyText(snapshot: ReturnType<typeof hostedKetcherSnapshot> | u
   return `Molecular editor is ready with a ${structure.kind} of ${structure.atomCount} atoms and ${structure.bondCount} bonds${smiles} at structure revision ${snapshot.structureRevision}. Nothing was written to a file.`;
 }
 
-function createServer(requestUserAgent?: string | null): McpServer {
+function createServer(requestUserAgent: string | null, desktopWorkspace: boolean): McpServer {
   const appOrigin = getAppOrigin();
   const reportTool = (
     tool: McpToolName,
@@ -215,7 +215,7 @@ function createServer(requestUserAgent?: string | null): McpServer {
   }, {
     // Codex finds the composer mention search through this capability; the
     // per-tool "mentions/search" marker is only its deprecated fallback.
-    capabilities: { extensions: { "openai/mentions": { searchTool: "search_pdb_mentions" } } },
+    capabilities: desktopWorkspace ? {} : { extensions: { "openai/mentions": { searchTool: "search_pdb_mentions" } } },
   });
 
   registerAppResource(
@@ -673,6 +673,11 @@ function createServer(requestUserAgent?: string | null): McpServer {
     },
   );
 
+  if (desktopWorkspace) {
+    exposeNoauthSecuritySchemes(server);
+    return server;
+  }
+
   // Thread and global entrypoints open the empty workspace as a tab beside the
   // chat or as the Burette app in the sidebar. A thread tab title should not
   // repeat the plugin name, while the sidebar app keeps it.
@@ -835,7 +840,8 @@ function withCors(response: Response): Response {
 }
 
 async function handleMcpRequest(request: Request): Promise<Response> {
-  const server = createServer(request.headers.get("user-agent"));
+  const desktopWorkspace = new URL(request.url).searchParams.get("workspace") === "desktop";
+  const server = createServer(request.headers.get("user-agent"), desktopWorkspace);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
   });

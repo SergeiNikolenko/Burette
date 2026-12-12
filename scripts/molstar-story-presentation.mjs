@@ -1,6 +1,6 @@
 // Adapt only snapshots owned by the current MVS Story. The source snapshots
 // remain intact, so choosing another preset never destroys the authored data.
-function applyIllustrativeTree(tree) {
+function styleTree(tree, illustrative = true) {
   const transforms = tree?.transforms;
   if (!Array.isArray(transforms)) return tree;
   const meshParents = new Set();
@@ -13,17 +13,24 @@ function applyIllustrativeTree(tree) {
   const nextTransforms = transforms.map(transform => {
     if (transform?.transformer === 'ms-plugin.structure-representation-3d'
       && transform.params?.type && transform.params.type.name !== 'label') {
-      if (transform.params.type.params?.ignoreLight === true) return transform;
+      const { type, sizeTheme } = transform.params;
+      const slim = type.name === 'ball-and-stick' && type.params?.sizeFactor === 0.5
+        && sizeTheme?.name === 'uniform' && sizeTheme.params?.value === 1;
+      const flat = illustrative && type.params?.ignoreLight !== true;
+      if (!slim && !flat) return transform;
       changed = true;
       return {
         ...transform,
         params: {
           ...transform.params,
-          type: { ...transform.params.type, params: { ...(transform.params.type.params || {}), ignoreLight: true } },
+          type: { ...type, params: {
+            ...type.params, ...(flat && { ignoreLight: true }),
+            ...(slim && { sizeFactor: 0.27, sizeAspectRatio: 0.42 }),
+          } },
         },
       };
     }
-    if (String(transform?.transformer || '').endsWith('shape-representation-3d') && meshParents.has(transform.parent)) {
+    if (illustrative && String(transform?.transformer || '').endsWith('shape-representation-3d') && meshParents.has(transform.parent)) {
       if (transform.params?.ignoreLight === true) return transform;
       changed = true;
       return { ...transform, params: { ...(transform.params || {}), ignoreLight: true } };
@@ -36,7 +43,7 @@ function applyIllustrativeTree(tree) {
 function withIllustrativeTransition(snapshot) {
   const frames = snapshot.transition?.frames;
   let changed = false;
-  const nextTree = snapshot.data?.tree ? applyIllustrativeTree(snapshot.data.tree) : snapshot.data?.tree;
+  const nextTree = snapshot.data?.tree ? styleTree(snapshot.data.tree) : snapshot.data?.tree;
   const nextData = nextTree !== snapshot.data?.tree ? (changed = true, { ...snapshot.data, tree: nextTree }) : snapshot.data;
   let nextTransition = snapshot.transition;
   if (Array.isArray(frames) && frames.length) {
@@ -44,7 +51,7 @@ function withIllustrativeTransition(snapshot) {
     const nextFrames = frames.map(frame => {
       const tree = frame?.data?.tree;
       if (!tree) return frame;
-      const updatedTree = applyIllustrativeTree(tree);
+      const updatedTree = styleTree(tree);
       if (updatedTree === tree) return frame;
       framesChanged = true;
       return { ...frame, data: { ...frame.data, tree: updatedTree } };
@@ -70,7 +77,7 @@ function hasAuthoredStyle(transform) {
 
 function automaticTree(tree, appearance) {
   if (tree.transforms.some(hasAuthoredStyle)) {
-    return appearance === 'illustrative' ? applyIllustrativeTree(tree) : tree;
+    return styleTree(tree, appearance === 'illustrative');
   }
   const removed = new Set();
   const transforms = tree.transforms.filter(transform => {

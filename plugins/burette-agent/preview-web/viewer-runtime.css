@@ -2765,6 +2765,9 @@ body.burette-mobile-host .buret-docking-poses button {
 .buret-docking-pose-align {
   min-width: 58px;
 }
+.buret-docking-poses-structure-scene:has(.buret-docking-pose-align-options) {
+  min-width: min(316px, calc(100vw - 72px));
+}
 .buret-docking-poses-structure-scene {
   width: fit-content;
 }
@@ -3125,7 +3128,17 @@ body.burette-mobile-host .buret-docking-poses button {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.buret-story-trajectory input { min-width: 0; width: 0; flex: 1; cursor: pointer; }
+.buret-story-trajectory button { min-width: 88px; padding: 0 4px; }
+.buret-story-trajectory select {
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  background: var(--buret-toolbar-hover);
+  font: inherit;
+  padding: 4px;
+  cursor: pointer;
+}
+.buret-story-trajectory input { accent-color: var(--buret-molstar-text); min-width: 0; width: 0; flex: 1; cursor: pointer; }
 .buret-docking-poses-collapsed .buret-story-trajectory { display: none; }
 body.buret-story-panel-open .msp-plugin .msp-snapshot-description-wrapper,
 body.buret-story-panel-open .buret-story-hover-card { display: none !important; }
@@ -3464,7 +3477,7 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   z-index: 64;
   display: flex;
   flex-direction: column;
-  width: min(340px, calc(100vw - 28px));
+  width: min(374px, calc(100vw - 76px));
   max-height: calc(100vh - 116px);
   border: 1px solid var(--buret-menu-border);
   border-radius: 14px;
@@ -3537,6 +3550,8 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   padding: 12px;
   overflow: auto;
 }
+.buret-superposition-body > * { flex: none; min-width: 0; }
+.buret-superposition-panel select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .buret-superposition-field {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
@@ -3566,7 +3581,7 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
 }
 .buret-superposition-moving-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(120px, .8fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   align-items: center;
   gap: 8px;
 }
@@ -3582,7 +3597,7 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   white-space: nowrap;
 }
 .buret-superposition-reference-chain {
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   padding-bottom: 4px;
   border-bottom: 1px solid color-mix(in srgb, var(--buret-menu-border) 70%, transparent);
 }
@@ -3623,6 +3638,17 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   flex-direction: column;
   gap: 2px;
 }
+.buret-superposition-result-body { overflow-wrap: anywhere; }
+.buret-superposition-result-row {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--buret-menu-border);
+}
+.buret-superposition-result-row strong { font-weight: 500; }
+.buret-superposition-result-row span { text-align: right; }
 .buret-superposition-result-summary span,
 .buret-superposition-result-row span {
   color: var(--buret-molstar-muted-text);
@@ -6091,3 +6117,5 @@ body.burette-opaque-background .msp-plugin canvas.buret-volume-polygon { backgro
 .buret-volume-confirm .buret-button + .buret-button { margin-left: 4px; }
 .buret-volume-count { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .buret-volume-polygon:focus-visible { outline: 2px solid var(--buret-molstar-text); outline-offset: -2px; }
+
+.buret-story-hover-card img { display: block; max-width: 100%; max-height: 32vh; margin: 8px auto; border-radius: 8px; }

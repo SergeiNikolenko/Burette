@@ -16,7 +16,8 @@ const output = path.join(root, 'plugins/burette-native-bundle');
 function verify(directory) {
   const manifest = JSON.parse(readFileSync(path.join(directory, '.codex-plugin/plugin.json')));
   if (manifest.name !== 'burette' || manifest.version !== pin.version) throw new Error('Native widget version mismatch');
-  for (const file of ['assets/native-workspace.html', 'assets/local-viewer.html',
+  for (const file of ['cloud/.codex-plugin/plugin.json', 'cloud/.mcp.json',
+    'cloud/skills/preview-molecular-structures/SKILL.md', 'assets/native-workspace.html', 'assets/local-viewer.html',
     'mcp/registrations/local-viewer/register.mjs', 'mcp/lib/server-bundle.mjs',
     'scripts/mcp-app-session.mjs', 'scripts/install-local.mjs']) {
     if (!existsSync(path.join(directory, file))) throw new Error(`Missing native widget file: ${file}`);
@@ -52,6 +53,9 @@ if (!existsSync(path.join(root, '.git'))) {
     const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
     execFileSync(tar, ['-xf', archive, '-C', scratch]);
     const staged = path.join(scratch, 'plugins/burette-agent');
+    for (const item of ['.codex-plugin', '.mcp.json', 'skills']) {
+      cpSync(path.join(root, 'plugins/burette-cloud', item), path.join(staged, 'cloud', item), { recursive: true });
+    }
     verify(staged);
     writeFileSync(path.join(staged, '.native-widget-source.json'), JSON.stringify(pin) + '\n');
     rmSync(output, { recursive: true, force: true });
