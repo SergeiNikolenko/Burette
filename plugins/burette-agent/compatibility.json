@@ -2,7 +2,7 @@
   "schema": "burette_agent_compatibility.v1",
   "plugin": {
     "name": "burette",
-    "version": "0.2.94-molecular-frame.20261212"
+    "version": "0.2.95-molecular-frame.20261213"
   },
   "requires": {
     "buretteApp": ">=2.1.16",

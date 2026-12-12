@@ -21,6 +21,7 @@ function setup() {
     settings: () => settings,
     appearance: async value => calls.push(['appearance', value]),
     automatic: async () => calls.push(['auto']),
+    resolveCamera: value => { calls.push(['resolve', value]); return { resolved: value }; },
     camera: async value => calls.push(['camera', value]),
   };
   const original = plugin.state.setSnapshot;
@@ -32,7 +33,8 @@ test('first frame uses actual Auto, preserves source, and builds no discarded ge
   const x = setup();
   const before = structuredClone(x.snapshot);
   await x.plugin.state.setSnapshot(x.snapshot);
-  assert.deepEqual(x.calls.map(c => c[0]), ['pause', 'snapshot', 'appearance', 'auto', 'camera', 'resume', 'draw']);
+  assert.deepEqual(x.calls.map(c => c[0]), ['pause', 'snapshot', 'resolve', 'appearance', 'auto', 'camera', 'resume', 'draw']);
+  assert.deepEqual(x.calls.find(c => c[0] === 'camera')[1], { resolved: x.snapshot.camera });
   const loaded = x.calls[1][1];
   assert.deepEqual(loaded.data.tree.transforms.map(t => t.ref), ['root', 'structure']);
   assert.equal(loaded.canvas3d, undefined);
@@ -40,8 +42,10 @@ test('first frame uses actual Auto, preserves source, and builds no discarded ge
   assert.deepEqual(x.snapshot, before);
   x.calls.length = 0;
   await x.plugin.state.setSnapshot(x.snapshot);
-  assert.equal(x.calls.some(c => c[0] === 'auto'), false);
+  assert.equal(x.calls.some(c => c[0] === 'auto' || c[0] === 'resolve'), false);
   assert.equal(x.calls.find(c => c[0] === 'snapshot')[1].data, x.built);
+  // Auto already removed the components; reuse the camera resolved before it.
+  assert.deepEqual(x.calls.find(c => c[0] === 'camera')[1], { resolved: x.snapshot.camera });
 });
 
 test('appearance change invalidates cache; non-Story and explicit presets are untouched', async () => {
@@ -66,4 +70,75 @@ test('failed preset resumes drawing and does not poison later steps', async () =
   assert.deepEqual(x.calls.slice(-2), [['resume'], ['draw']]);
   x.presentation.automatic = async () => {};
   await x.plugin.state.setSnapshot(x.snapshot);
+});
+
+test('animated story frames preserve Illustrative ignoreLight without mutating source', async () => {
+  const x = setup();
+  const animated = {
+    id: 'animated-step',
+    data: { tree: { transforms: [
+      { ref: 'mesh-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'mesh' } },
+      { ref: 'lines-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'lines' } },
+      { ref: 'label-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'labels' } },
+      { ref: 'repr', transformer: 'ms-plugin.structure-representation-3d', params: { type: { name: 'cartoon', params: { alpha: 1 } } } },
+      { ref: 'mesh-shape', parent: 'mesh-builder', transformer: 'mvs.shape-representation-3d' },
+      { ref: 'lines-shape', parent: 'lines-builder', transformer: 'mvs.shape-representation-3d' },
+      { ref: 'label-shape', parent: 'label-builder', transformer: 'mvs.shape-representation-3d' },
+    ] } },
+    transition: { autoplay: true, frames: [{ durationInMs: 50, data: { tree: { transforms: [
+      { ref: 'mesh-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'mesh' } },
+      { ref: 'repr', transformer: 'ms-plugin.structure-representation-3d', params: { type: { name: 'cartoon', params: { alpha: 1 } } } },
+      { ref: 'mesh-shape', parent: 'mesh-builder', transformer: 'mvs.shape-representation-3d' },
+    ] } } }] },
+  };
+  x.plugin.managers.snapshot.state.entries.push({ snapshot: animated });
+  const before = structuredClone(animated);
+  await x.plugin.state.setSnapshot(animated);
+  const applied = x.calls.find(c => c[0] === 'snapshot')[1];
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'repr').params.type.params.ignoreLight, true);
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'lines-shape').params.ignoreLight, true);
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'label-shape').params, undefined);
+  assert.equal(applied.transition.frames[0].data.tree.transforms.find(t => t.ref === 'repr').params.type.params.ignoreLight, true);
+  assert.equal(applied.transition.frames[0].data.tree.transforms.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
+  assert.deepEqual(animated, before);
+  x.calls.length = 0;
+  x.settings.appearance = 'default';
+  await x.plugin.state.setSnapshot(animated);
+  assert.equal(x.calls.find(c => c[0] === 'snapshot')[1], animated);
+});
+
+test('Automatic reduces default MVS sticks while keeping explicit sizes and colors', async () => {
+  const x = setup();
+  const repr = x.snapshot.data.tree.transforms[2];
+  repr.params = {
+    type: { name: 'ball-and-stick', params: { sizeFactor: 0.5, sizeAspectRatio: 0.5 } },
+    colorTheme: { name: 'uniform', params: { value: 0x72c4ff } },
+    sizeTheme: { name: 'uniform', params: { value: 1 } },
+  };
+  const custom = structuredClone(repr);
+  custom.params.sizeTheme.params.value = 0.6;
+  x.snapshot.data.tree.transforms.push(custom);
+  await x.plugin.state.setSnapshot(x.snapshot);
+  const loaded = x.calls.find(c => c[0] === 'snapshot')[1].data.tree.transforms;
+  assert.ok(loaded[2].params.type.params.sizeFactor < repr.params.type.params.sizeFactor);
+  assert.equal(loaded.at(-1).params.type.params.sizeFactor, 0.5);
+  assert.deepEqual(loaded[2].params.colorTheme, repr.params.colorTheme);
+});
+
+test('Automatic keeps Illustrative ignoreLight on primitive shapes even when structure has no authored color', async () => {
+  const x = setup();
+  x.snapshot.data.tree.transforms.push(
+    { ref: 'mesh-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'mesh' } },
+    { ref: 'mesh-shape', parent: 'mesh-builder', transformer: 'mvs.shape-representation-3d' },
+    { ref: 'lines-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'lines' } },
+    { ref: 'lines-shape', parent: 'lines-builder', transformer: 'mvs.shape-representation-3d' },
+    { ref: 'label-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'labels' } },
+    { ref: 'label-shape', parent: 'label-builder', transformer: 'mvs.shape-representation-3d' },
+  );
+  await x.plugin.state.setSnapshot(x.snapshot);
+  const loaded = x.calls.find(c => c[0] === 'snapshot')[1].data.tree.transforms;
+  assert.equal(loaded.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
+  assert.equal(loaded.find(t => t.ref === 'lines-shape').params.ignoreLight, true);
+  assert.equal(loaded.find(t => t.ref === 'label-shape').params, undefined);
 });
