@@ -8,6 +8,15 @@ description: "Primary router for Burette. Use when the plugin is at-mentioned or
 Route broad molecular workspace requests to the right focused workflow. Treat a
 direct Burette invocation as intent to use this plugin.
 
+## Present a connected result in one card
+
+For a substantial review, comparison, or trajectory walkthrough, use
+[mvs-story](../mvs-story/SKILL.md). Open one self-contained `.mvsx` with an
+overview, focused evidence and takeaway. Reserve tabs for independent files.
+Label the features discussed, mark supported contacts, and derive model colors
+and legend from one palette. Check the active document after mount and inspect
+actual images at the first step, next step and on return before claiming success.
+
 ## Mandatory Preflight
 
 Before opening files, acting on Mol*, rendering panels, or drafting a handoff,

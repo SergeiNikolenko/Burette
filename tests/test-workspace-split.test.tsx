@@ -184,3 +184,28 @@ test("selecting a tab resolves visibility in linear work across a large workspac
     host.remove();
   }
 });
+
+test("Story follows the available space without remounting the viewer or displacing another bottom tool", async () => {
+  useWorkspacePanesStore.setState({ fullViewTabId: null, closedGroups: { right: false, bottom: false } });
+  const story: MoleculeTab = { id: "story", pane: "right", location: { kind: "tool", area: "right", tool: "story" }, back: [], forward: [] };
+  const bottom: MoleculeTab = { id: "second", pane: "bottom", location: { kind: "launcher" }, back: [], forward: [] };
+  const host = document.body.appendChild(document.createElement("main"));
+  const root = createRoot(host);
+  const measure = spyOn(browser.HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new browser.DOMRect(0, 0, 500, 850));
+  const layout = (tabs: MoleculeTab[]) => <WorkspaceSplitLayout tabs={tabs} state={{ page: "viewer" } as ShellViewState} actions={{} as ShellActions}>
+    <iframe title="story scene" />
+  </WorkspaceSplitLayout>;
+  try {
+    await act(async () => root.render(layout([story])));
+    const viewer = host.querySelector("iframe");
+    expect(host.querySelector('[role="separator"]')?.getAttribute("aria-orientation")).toBe("horizontal");
+    await act(async () => root.render(layout([story, bottom])));
+    expect(host.querySelectorAll('[role="separator"]')).toHaveLength(2);
+    expect(host.querySelector("[data-story-below]")).toBeNull();
+    expect(host.querySelector("iframe")).toBe(viewer);
+  } finally {
+    measure.mockRestore();
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

@@ -140,6 +140,7 @@
 .page-stack[data-split-right] > .page-surface:not([data-pane]) { right: calc(100% - var(--split-right)); }
 .page-stack[data-split-bottom] > .page-surface:not([data-pane]) { bottom: calc(100% - var(--split-bottom)); }
 .page-stack > .page-surface[data-pane="right"] { left: var(--split-right); }
+.page-stack[data-story-below] > .page-surface[data-pane="right"] { left: 0; top: var(--split-bottom); --chrome-height: 36px; }
 .page-stack > .page-surface[data-pane="bottom"] { top: var(--split-bottom); --chrome-height: 36px; }
 .page-stack[data-split-right] > .page-surface[data-pane="bottom"] { right: calc(100% - var(--split-right)); }
 .page-stack > .page-surface[data-full-view] { position: absolute; inset: 0; width: auto !important; height: auto !important; border: 0; border-radius: 0; box-shadow: none; --chrome-height: var(--workspace-chrome-height); }
@@ -148,7 +149,10 @@
   left: var(--split-right);
   padding-inline-end: calc(var(--chrome-trailing-width, 30px) + 14px);
 }
+.page-stack[data-story-below] > .workspace-group-header[data-group="right"],
 .workspace-group-header[data-group="bottom"] {
+  left: 0;
+  padding-inline-end: 6px;
   --chrome-height: 36px;
   top: var(--split-bottom);
   background: var(--bg-base);

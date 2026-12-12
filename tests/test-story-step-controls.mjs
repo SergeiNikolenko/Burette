@@ -24,6 +24,7 @@ const viewer = { plugin: { managers: { snapshot: manager }, state: {
 } } };
 const context = {
   activeViewer: viewer, activeConfig: {}, window: {},
+  document: { querySelector: () => null },
   molstarStoryState: () => ({ available: true }),
   molstarStoryResult: () => ({ current: manager.state.current }),
   agentActionFailure: (_command, code) => ({ error: code }),
@@ -69,4 +70,64 @@ for (const mode of ['orthographic', 'perspective']) {
   focus({ plugin: { canvas3d: { camera, requestCameraReset: value => { reset = value; } } } }, { mode });
   assert.equal(reset.snapshot.mode, mode);
   assert.equal(atomFit, mode === 'perspective');
+}
+
+{
+  const { Window } = await import('happy-dom');
+  const window = new Window();
+  const document = window.document;
+  const root = document.body.appendChild(document.createElement('div'));
+  root.innerHTML = '<div class="buret-docking-pose-main"></div>';
+  const cells = new Map();
+  const manager = { state: { current: 'motion', isPlaying: false } };
+  const plugin = { managers: { snapshot: manager }, state: { data: { cells } } };
+  const model = { transform: { ref: 'model', parent: 'frames', transformer: { id: 'ms-plugin.model-from-trajectory' }, params: { modelIndex: 2 } } };
+  cells.set('model', model);
+  cells.set('frames', { obj: { data: { frameCount: 4 } } });
+  const frames = [];
+  const setup = source.slice(source.indexOf('  function storyTrajectoryModel('), source.indexOf('  function renderMolstarStoryControls('));
+  const count = source.slice(source.indexOf('  function nativeTrajectoryFrameCount('), source.indexOf('  function nativeTrajectoryModelTransform('));
+  const { sync, done } = new Function('document', 'window', 'activeViewer', 'setNativeTrajectoryPoseDirect',
+    `let molstarStoryStepQueue = Promise.resolve(); ${count} ${setup}
+     return { sync: syncStoryTrajectory, done: () => molstarStoryStepQueue };`)(
+    document, window, { plugin }, async index => { frames.push(index); model.transform.params.modelIndex = index; },
+  );
+  const story = { current: { id: 'motion' }, isPlaying: false };
+  sync(root, story);
+  const slider = root.querySelector('input');
+  assert.equal(slider.value, '3');
+  root.querySelector('button').click();
+  await done();
+  root.querySelector('button').click();
+  assert.equal(slider.value, '4');
+  for (const value of ['3', '1']) {
+    slider.value = value;
+    slider.dispatchEvent(new window.Event('input'));
+  }
+  await done();
+  assert.deepEqual(frames, [3, 0]);
+  root.querySelector('button').click();
+  manager.state.current = 'still';
+  cells.clear();
+  sync(root, { current: { id: 'still' } });
+  await done();
+  assert.equal(root.querySelector('input'), null);
+  assert.deepEqual(frames, [3, 0]);
+  await window.happyDOM.close();
+}
+
+{
+  const position = source.slice(source.indexOf('  function positionMolstarStoryDetails('), source.indexOf('  function showMolstarStoryDetails('));
+  const viewport = { innerWidth: 500, innerHeight: 760 };
+  const place = new Function('window', `${position}; return positionMolstarStoryDetails;`)(viewport);
+  const menu = { getBoundingClientRect: () => ({ top: 100, bottom: 200, left: 16, right: 250 }) };
+  const anchor = { ...menu, closest: () => menu };
+  const card = { style: {}, getBoundingClientRect: () => ({ height: 220 }) };
+  place(card, anchor);
+  assert.ok(parseFloat(card.style.top) > 200);
+  assert.ok(parseFloat(card.style.left) + parseFloat(card.style.width) <= viewport.innerWidth);
+  viewport.innerWidth = 1220;
+  place(card, anchor);
+  assert.ok(parseFloat(card.style.left) > 250);
+  assert.equal(card.style.maxHeight, '');
 }

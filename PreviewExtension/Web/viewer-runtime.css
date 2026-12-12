@@ -3116,6 +3116,19 @@ body.burette-mobile-host .buret-docking-poses button {
 .buret-docking-poses.buret-molstar-story {
   border-radius: 12px;
 }
+.buret-story-trajectory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px 0 2px;
+  border-top: 1px solid var(--buret-toolbar-border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.buret-story-trajectory input { min-width: 0; width: 0; flex: 1; cursor: pointer; }
+.buret-docking-poses-collapsed .buret-story-trajectory { display: none; }
+body.buret-story-panel-open .msp-plugin .msp-snapshot-description-wrapper,
+body.buret-story-panel-open .buret-story-hover-card { display: none !important; }
 /* Description of the Story state under the pointer. It sits beside the state
    list rather than inside the control, so a long description can scroll without
    resizing the control the user just dragged into place. */
