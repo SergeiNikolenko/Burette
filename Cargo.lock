@@ -4179,9 +4179,9 @@ dependencies = [
 
 [[package]]
 name = "sparkle-updater"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6d60731c5488e4f3230adcb49041f8f03a49fd546765c896290e07fa3baf949"
+checksum = "6888ed20a7e05e5aa981e2dd54062ccd2aa5894ce643930113e108082ef4b50f"
 dependencies = [
  "block2",
  "log",
@@ -4721,9 +4721,9 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-sparkle-updater"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edf83d807572fb7f2865cf38e248481b6d44dd5de6d4e379c2333be06ee5a898"
+checksum = "b703ca4768ee0ad4601e1abc5e7c55a183ce3d024dcffc99a6cb232983d29cf1"
 dependencies = [
  "dispatch",
  "log",
