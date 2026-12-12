@@ -226,7 +226,7 @@ plugins/burette-agent/browser-shell-dist/assets/index-LIX5aNdD.css
 plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-CtK0YPto.js
 plugins/burette-agent/browser-shell-dist/assets/metal-complex-worker-DRYtL8s5.js
 plugins/burette-agent/browser-shell-dist/assets/molecule-store-CLOTfJEz.js
-plugins/burette-agent/browser-shell-dist/assets/molstar-DTNvczq8.js
+plugins/burette-agent/browser-shell-dist/assets/molstar-ByN24ZEo.js
 plugins/burette-agent/browser-shell-dist/assets/moyo_wasm_bg-BNjhA5Ri.wasm
 plugins/burette-agent/browser-shell-dist/assets/native-viewer-menus-CnlGniJl.js
 plugins/burette-agent/browser-shell-dist/assets/openchemlib-CbNIcicW.js
@@ -250,13 +250,13 @@ plugins/burette-agent/browser-shell-dist/assets/molecule-store-58hH_LMa.js
 plugins/burette-agent/browser-shell-dist/assets/viewer-CF076mAP.js
 apps/desktop/public/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
 plugins/burette-agent/browser-shell-dist/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-BzlHo6jO.js
+plugins/burette-agent/browser-shell-dist/assets/molecule-store-0m4ijH00.js
 plugins/burette-agent/browser-shell-dist/assets/dist-COLCB-H0.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-DmiKwheZ.js
+plugins/burette-agent/browser-shell-dist/assets/viewer-uS940RG8.js
 plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-RQmM6n6p.js
 plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-CtSx26gn.js
-plugins/burette-agent/browser-shell-dist/assets/index-BytJ9qKu.css
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-BpvqEYcE.js
+plugins/burette-agent/browser-shell-dist/assets/index-HJE0zO-1.css
+plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-Dxbp5zMS.js
 apps/desktop/public/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
 plugins/burette-agent/browser-shell-dist/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
-plugins/burette-agent/browser-shell-dist/assets/dist-DVzB7xVU.js
+plugins/burette-agent/browser-shell-dist/assets/dist-FqV95EAd.js
