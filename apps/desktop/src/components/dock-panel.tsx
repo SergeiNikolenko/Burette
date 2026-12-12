@@ -1555,8 +1555,9 @@ function StructureStoryPanel({ story, document, actions, visible }: { story: Str
   useLayoutEffect(() => {
     if (!visible || !documentId || story.source !== "mvs") return;
     const frames = window.document.querySelectorAll<HTMLIFrameElement>(`.viewer-iframe[data-document-id="${CSS.escape(documentId)}"]`);
-    const notify = (frame: HTMLIFrameElement, open: boolean) =>
+    const notify = (frame: HTMLIFrameElement, open: boolean) => {
       frame.contentWindow?.postMessage({ source: "burette-story-panel", documentId, open }, "*");
+    };
     const loaded = (event: Event) => notify(event.currentTarget as HTMLIFrameElement, true);
     frames.forEach(frame => {
       notify(frame, true);
