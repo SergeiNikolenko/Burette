@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -159,9 +159,14 @@ await run('bun', [resolve(repoRoot, 'scripts/build-native-workspace.mjs'), '--ap
 await writeBuildProvenance();
 }
 
+function sourceRevision(cwd, fallback) {
+  const result = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd, encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() : fallback;
+}
+
 async function writeBuildProvenance() {
 const pluginManifest = JSON.parse(await readFile(resolve(pluginRoot, '.codex-plugin/plugin.json'), 'utf8'));
-const molecularFrame = JSON.parse(await readFile(resolve(appRoot, 'apps/desktop/public/molecular-frame/manifest.json'), 'utf8'));
+const molecularFrame = JSON.parse(await readFile(resolve(shellDist, 'molecular-frame/manifest.json'), 'utf8'));
 const nativeManifest = await readFile(resolve(pluginRoot, 'assets/native-workspace/manifest.json'));
 const previewAssets = {};
 const sourceFiles = await previewFiles(resolve(appRoot, 'PreviewExtension/Web'));
@@ -180,8 +185,8 @@ for (const asset of sourceFiles) {
 }
 await writeFile(resolve(pluginRoot, 'build-provenance.json'), JSON.stringify({
   pluginVersion: pluginManifest.version,
-  applicationSource: appRoot,
-  transportSource: repoRoot,
+  applicationSource: sourceRevision(appRoot, appRoot === repoRoot ? 'repository' : 'external'),
+  transportSource: sourceRevision(repoRoot, 'repository'),
   molecularFrameVersion: molecularFrame.version,
   nativeManifestSha256: createHash('sha256').update(nativeManifest).digest('hex'),
   previewManifestVersion: 1,

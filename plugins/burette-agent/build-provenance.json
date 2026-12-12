@@ -1,9 +1,9 @@
 {
-  "pluginVersion": "0.2.90-molecular-frame.20261211",
-  "applicationSource": "origin/main",
-  "transportSource": "feat/molecular-plugin",
-  "molecularFrameVersion": "5081f4d2c177",
-  "nativeManifestSha256": "f1e3a62bcd089e6e8db0be14bc6b7504827f97dca389b0f1268da83931755030",
+  "pluginVersion": "0.2.91-molecular-frame.20261212",
+  "applicationSource": "a57e84e85de21337a721f619910fde0c9d711bd7",
+  "transportSource": "48247d0b3052faa2dfa043fd75037af0727718e0",
+  "molecularFrameVersion": "029dfefe152c",
+  "nativeManifestSha256": "35e0ed4d5890d8fb7dc5543e135c77a247d7864f5cfed8e5e339a7ce67cfd550",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
@@ -21,7 +21,7 @@
     "molecule-preview-ocl.js": "68b0afe10bdadd984c595ec0376a4c5e6d5e18c3339accc9c1f77078fe9b0ef0",
     "molstar-preset-preview-controller.js": "5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e",
     "molstar.css": "bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f",
-    "molstar.js": "2e763a44fd8a8f8d58171bd71e802d2d3b48c75d92ced536befa9231aa28dbbf",
+    "molstar.js": "895d462e5e37f64d910e48cfb2dfaabc0941e908ae89ae4ca12e67805187d3b6",
     "native-viewer-menus.js": "9f534e703d4553f2155735343b884215ea8d3995c6565b2a22e7275e4d66cf24",
     "openchemlib/LICENSE": "38dc3aed3def8cc4dd15ac879daa4af9b0d71af86fef82611ca1752497c6f464",
     "openchemlib/openchemlib.js": "4eeaf0d576b66a0d3e7464cc78a117e25d2b5c206ed9b1e32e9ed0f3696c2b58",
@@ -48,7 +48,7 @@
     "viewer-bootstrap.js": "e93c2c98104f10ac7a69930e1a48781f95da802fdb96f248c09947af01128c56",
     "viewer-runtime.css": "a15e53ab490feeaadfad5194ec76f59e74ed03661696fbc7e9a127425b50d120",
     "viewer-shell.js": "1e82e564f3663c36b6bd5817bca099c40d6a1e407a8d92fce3775fc345b9a6b9",
-    "viewer.js": "ccddfe5e7a501093219574e8daa508bcb8f3fa5189158acc5baef444a121fafe",
+    "viewer.js": "bd213cfd97fceb194a784c5ea973bbbb3339b6d742c6849081a3872f0f22d40e",
     "xyzrender-3d-editor.js": "03496b674a0bfb540ccf7020a591eb076cc2b96ec7c3023799117cf52f886d68"
   }
 }

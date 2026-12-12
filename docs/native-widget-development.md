@@ -14,9 +14,9 @@ saved preferences or override subsequent explicit renderer changes.
 ## Story Auto acceptance
 
 `scripts/molstar-story-presentation.mjs` intercepts only current Story snapshots
-before their first application. In Auto it omits authored molecular geometry,
-uses the normal Mol* Auto provider, preserves the selected appearance, and caches
-the completed state per step/appearance. Camera restoration and rendering resume
+before their first application. Auto preserves authored palettes, transparency and labels on styled steps.
+For unstyled steps it uses the normal Mol* Auto provider. Both paths preserve
+the selected appearance and cache the completed state per step and appearance. Camera restoration and rendering resume
 only after this work finishes. Do not add delayed restyling to the observer.
 
 The docking fixture's `burette-environment` MVS component reference selects
