@@ -3,13 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+const PACKAGED_VIEWERS = ['plugins/burette-agent/browser-shell-dist/', 'plugins/burette-agent/preview-web/'];
+
 const IGNORED_PATH_PATTERNS = [
   /(^|\/)dist\//,
   /(^|\/)target\//,
   /(^|\/)node_modules\//,
   /^PreviewExtension\/Web\/(molstar|mesoscale|grid-ui|sequence-panel|native-viewer-menus)\.js$/,
   /^PreviewExtension\/Web\/(rdkit|rdkit-conformer|rdkit-compute|openchemlib)\//,
-  /^plugins\/burette-agent\/(browser-shell-dist|preview-web)\//,
   /^plugins\/burette-agent\/mcp\/lib\/server-chunk-.*\.mjs$/,
   /^plugins\/burette-agent\/scripts\/mvs-schema-validator\.mjs$/,
   /^tests\/test-diff-hygiene\.test\.ts$/,
@@ -21,7 +22,7 @@ const TEST_OR_DTS_RE = /(^|\/)tests\/|\.test\.|\.spec\.|\.d\.ts$/;
 
 export function isIgnoredPath(filePath) {
   const normalized = filePath.replaceAll('\\', '/');
-  if (!CODE_EXT_RE.test(normalized)) return true;
+  if (!CODE_EXT_RE.test(normalized) || PACKAGED_VIEWERS.some(prefix => normalized.startsWith(prefix))) return true;
   return IGNORED_PATH_PATTERNS.some((re) => re.test(normalized));
 }
 
@@ -174,7 +175,8 @@ function resolveBaseRef(argv) {
 }
 
 function collectAddedFiles(baseRef) {
-  const diffText = git(['diff', '--unified=0', '--no-color', baseRef]);
+  const diffText = git(['diff', '--unified=0', '--no-color', baseRef, '--',
+    ...PACKAGED_VIEWERS.map(prefix => `:(top,exclude)${prefix}`)]);
   const addedMap = parseUnifiedDiffAddedLines(diffText);
   const untrackedRaw = git(['ls-files', '--others', '--exclude-standard']).trim();
   if (untrackedRaw) {

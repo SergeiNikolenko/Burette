@@ -1,3 +1,7 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { auditAddedLines, parseUnifiedDiffAddedLines } from '../scripts/check-diff-hygiene.mjs';
 
@@ -32,6 +36,24 @@ describe('check-diff-hygiene', () => {
       { lineNumber: 4, text: 'export function parse(input: unknown): string { return String(input); }' },
     ]);
     expect(ok).toEqual([]);
+  });
+
+  test('an oversized packaged viewer cannot hide a violation in application code', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'viewer-diff-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd });
+      const base = execFileSync('git', ['hash-object', '-w', '-t', 'tree', '--stdin'], { cwd, input: '', encoding: 'utf8' }).trim();
+      const bundle = join(cwd, 'plugins/burette-agent/browser-shell-dist');
+      mkdirSync(bundle, { recursive: true });
+      writeFileSync(join(bundle, 'index.js'), 'x'.repeat(21 * 1024 * 1024));
+      writeFileSync(join(cwd, 'viewer.ts'), '// @ts-ignore\n');
+      execFileSync('git', ['add', '.'], { cwd });
+      const check = spawnSync(process.execPath, [join(import.meta.dir, '../scripts/check-diff-hygiene.mjs'), '--base', base], { cwd, encoding: 'utf8' });
+      expect(check.status).toBe(1);
+      expect(check.stderr).toContain('viewer.ts:1 [no-ts-suppression]');
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 
   test('parses unified diff added lines accurately', () => {
