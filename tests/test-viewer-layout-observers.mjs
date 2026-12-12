@@ -108,7 +108,7 @@ for (const [posesRect, viewportControlsTop, expected] of [
   let reanchors = 0;
   const layout = vm.createContext({
     frameHeight: 600, viewportControlsTop, TOOLBAR_MARGIN: 12, FLOATING_LAYOUT_GAP: 12,
-    visibleRect: selector => selector === '.buret-docking-poses' ? posesRect : { left: 235, right: 339, height: 36 },
+    visibleRect: selector => selector.startsWith('.buret-docking-poses') ? posesRect : { left: 235, right: 339, height: 36 },
     root: { style: { setProperty: (name, value) => positions.push([name, value]) } },
     positionGenerate3DMenu: () => reanchors++,
   });
