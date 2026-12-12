@@ -78,9 +78,11 @@ test('animated story frames preserve Illustrative ignoreLight without mutating s
     id: 'animated-step',
     data: { tree: { transforms: [
       { ref: 'mesh-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'mesh' } },
+      { ref: 'lines-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'lines' } },
       { ref: 'label-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'labels' } },
       { ref: 'repr', transformer: 'ms-plugin.structure-representation-3d', params: { type: { name: 'cartoon', params: { alpha: 1 } } } },
       { ref: 'mesh-shape', parent: 'mesh-builder', transformer: 'mvs.shape-representation-3d' },
+      { ref: 'lines-shape', parent: 'lines-builder', transformer: 'mvs.shape-representation-3d' },
       { ref: 'label-shape', parent: 'label-builder', transformer: 'mvs.shape-representation-3d' },
     ] } },
     transition: { autoplay: true, frames: [{ durationInMs: 50, data: { tree: { transforms: [
@@ -95,6 +97,7 @@ test('animated story frames preserve Illustrative ignoreLight without mutating s
   const applied = x.calls.find(c => c[0] === 'snapshot')[1];
   assert.equal(applied.data.tree.transforms.find(t => t.ref === 'repr').params.type.params.ignoreLight, true);
   assert.equal(applied.data.tree.transforms.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
+  assert.equal(applied.data.tree.transforms.find(t => t.ref === 'lines-shape').params.ignoreLight, true);
   assert.equal(applied.data.tree.transforms.find(t => t.ref === 'label-shape').params, undefined);
   assert.equal(applied.transition.frames[0].data.tree.transforms.find(t => t.ref === 'repr').params.type.params.ignoreLight, true);
   assert.equal(applied.transition.frames[0].data.tree.transforms.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
@@ -121,4 +124,21 @@ test('Automatic reduces default MVS sticks while keeping explicit sizes and colo
   assert.ok(loaded[2].params.type.params.sizeFactor < repr.params.type.params.sizeFactor);
   assert.equal(loaded.at(-1).params.type.params.sizeFactor, 0.5);
   assert.deepEqual(loaded[2].params.colorTheme, repr.params.colorTheme);
+});
+
+test('Automatic keeps Illustrative ignoreLight on primitive shapes even when structure has no authored color', async () => {
+  const x = setup();
+  x.snapshot.data.tree.transforms.push(
+    { ref: 'mesh-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'mesh' } },
+    { ref: 'mesh-shape', parent: 'mesh-builder', transformer: 'mvs.shape-representation-3d' },
+    { ref: 'lines-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'lines' } },
+    { ref: 'lines-shape', parent: 'lines-builder', transformer: 'mvs.shape-representation-3d' },
+    { ref: 'label-builder', transformer: 'mvs.mvs-build-primitive-shape', params: { kind: 'labels' } },
+    { ref: 'label-shape', parent: 'label-builder', transformer: 'mvs.shape-representation-3d' },
+  );
+  await x.plugin.state.setSnapshot(x.snapshot);
+  const loaded = x.calls.find(c => c[0] === 'snapshot')[1].data.tree.transforms;
+  assert.equal(loaded.find(t => t.ref === 'mesh-shape').params.ignoreLight, true);
+  assert.equal(loaded.find(t => t.ref === 'lines-shape').params.ignoreLight, true);
+  assert.equal(loaded.find(t => t.ref === 'label-shape').params, undefined);
 });

@@ -27,13 +27,17 @@ ligands, MVS primitives/distance measurements, and animated transition frames).
 - Generate each model's explicit representation color and its legend entry
   from the same palette keyed by stable model identity across steps. Separate
   models can reuse chain IDs. Use a distinct representation color per branch
-  even when all chains are A. Pair each color with a name or short label.
+  even when all chains are A. Match every color name in the caption and chat
+  strictly to the `#hex` authored on that branch, and use real molecular
+  representations (`ball_and_stick`, `cartoon`, `spacefill`) rather than
+  substituting hundreds of geometric primitives for atoms and bonds.
 - Anchor labels to the relevant model, chain and residue. Show only contacts
   supporting the caption. Verify both endpoints on the displayed geometry,
   keep them visible and use Å once when the viewer supplies units. Describe
   proximity as such unless the interaction type is supported. Avoid fixed
   distance annotations on moving atoms. Put frame-specific findings on a
-  clearly identified still.
+  clearly identified still. Label the key target, ligands, modules, metals,
+  and regions on every Story step so no comparison step is left unlabeled.
 
 ### Format the Story panel
 
@@ -51,7 +55,10 @@ rendered Story panel, including the image, in the active document.
 
 ### Motion within a step
 
-Use the frame rate menu (1–30 fps) for inspection. This is a playback rate, not simulation time.
+When a project has real MD or dynamics results (`*.xtc`, `*.dcd`, `*.trr`, etc.),
+include a bounded strided trajectory step in the Story so the user can inspect
+actual motion directly instead of only static stills. Use the scrub-number FPS
+field (`0.1–60 fps`) for inspection; this is a playback rate, not simulation time.
 Bundle a bounded multi-frame XYZ or multi-model PDB once. In the motion
 snapshot point `download` at that resource, `parse` with its matching format,
 then use one `structure` with `type: "model"` and zero-based `model_index`

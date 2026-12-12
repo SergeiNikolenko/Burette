@@ -5937,7 +5937,7 @@ assert.match(previewViewer, /nativeTrajectoryControls: true/);
 assert.match(previewViewer, /kind: 'docking'/);
 assert.match(previewViewer, /function loadDockingPreparedStructure\(viewer, prepared\)/);
 assert.match(previewViewer, /const hasStoryKey = entries\.some\(entry => typeof entry\?\.key === 'string' && entry\.key\.trim\(\)\)/);
-assert.match(previewViewer, /activeMolstarPrepared\.mvsKind === 'multiple' \|\| entries\.length > 1 \|\| hasStoryKey/);
+assert.match(previewViewer, /mvsPrepared\.mvsKind === 'multiple' \|\| entries\.length > 1 \|\| hasStoryKey/);
 assert.match(previewViewer, /if \(prepared\.dockingSceneMode\) \{\s*await applyDockingSceneVisibilityNow\(viewer, prepared, prepared\.activePose\);\s*installDockingPoseControls\(viewer, prepared\);\s*return;\s*\}/);
 assert.match(previewViewer, /function installDockingPoseControls\(viewer, prepared\)/);
 assert.match(previewViewer, /className = 'buret-docking-poses'/);
@@ -5998,9 +5998,9 @@ assert.match(previewViewer, /if \(current\?\.snapshot\) await viewer\.plugin\.st
 // the pose toolbar's shell so they inherit its position, drag and collapse.
 assert.match(previewViewer, /function renderMolstarStoryControls\(\)/);
 assert.match(previewViewer, /root\.className = 'buret-docking-poses buret-docking-poses-structure-scene buret-molstar-story'/);
-assert.match(previewViewer, /if \(document\.querySelector\('\.buret-docking-poses:not\(\.buret-molstar-story\)'\)\) return;/);
+assert.match(previewViewer, /if \(document\.querySelector\('\.buret-docking-poses:not\(\.buret-molstar-story\)'\) && activeMolstarPrepared\?\.liveDynamicScene !== true\) return;/);
 assert.match(previewViewer, /previousRoot && updateMolstarStoryControls\(previousRoot, entries, story\.isPlaying\)\) return/);
-assert.match(previewViewer, /root\.__buretStoryDragCleanup = initDockingPoseControlsDrag\(root\)/);
+assert.match(previewViewer, /const releaseDrag = initDockingPoseControlsDrag\(root\);\s*root\.__buretStoryDragCleanup = \(\) => \{/);
 assert.match(previewViewer, /installHoverNameMarquee\(current, currentName, currentNameText\)/);
 assert.match(previewViewer, /const name = createMarqueeRowName\(button, storyStepListLabel\(entry\.name, entry\.index\)\)/);
 assert.match(previewViewer, /if \(!textEl \|\| textEl\.textContent === nextText\) return;/);
@@ -6983,7 +6983,7 @@ assert.match(previewViewer, /return overlapsToolbar \? Math\.ceil\(toolbarRect\.
 assert.match(previewViewer, /function applyDefaultDockingPoseControlsPosition\(root, mainRect = visibleRect\('\.msp-plugin \.msp-layout-main'\)\)/);
 assert.match(previewViewer, /root\.classList\.toggle\('buret-docking-poses-files-above', spaceBelow < 200 && rootRect\.top > spaceBelow\)/);
 assert.match(previewViewer, /window\.addEventListener\('pointerdown', onOutsidePointerDown, true\)/);
-assert.match(previewViewer, /moveDockingPoseControls\(root, dockingPoseControlsBounds\(mainRect, top\)\.left, top, mainRect\);/);
+assert.match(previewViewer, /const left = storyRect \? storyRect\.left : dockingPoseControlsBounds\(mainRect, top\)\.left;\s*moveDockingPoseControls\(root, left, top, mainRect\);/);
 assert.match(previewViewer, /function repositionDockingPoseControlsForLayout\(mainRect = visibleRect\('\.msp-plugin \.msp-layout-main'\)\)/);
 assert.match(previewViewer, /document\.querySelector\('\.buret-docking-poses'\)/);
 assert.match(previewViewer, /moveDockingPoseControls\(root, rect\.left, rect\.top, mainRect\)/);
