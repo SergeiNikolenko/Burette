@@ -24183,7 +24183,7 @@ SOFTWARE.
       sceneComparison?.sync();
       slider.max = String(controlBounds.count);
       slider.value = String(activePose - controlBounds.start + 1);
-      slider.style.setProperty('--buret-slider-fill', `${100 * (activePose - controlBounds.start) / Math.max(1, controlBounds.count - 1)}%`);
+      slider.style?.setProperty('--buret-slider-fill', `${100 * (activePose - controlBounds.start) / Math.max(1, controlBounds.count - 1)}%`);
       slider.dataset.globalFrameIndex = String(activePose);
       const activeSegmentIndex = activeTrajectorySegment(activePose).index;
       const selected = hasPoseGroups ? selectedPoseIndices() : null;
