@@ -57,6 +57,32 @@ function withIllustrativeTransition(snapshot) {
   return changed ? { ...snapshot, data: nextData, transition: nextTransition } : snapshot;
 }
 
+function hasAuthoredStyle(transform) {
+  if (transform.transformer !== 'ms-plugin.structure-representation-3d') return false;
+  const { colorTheme, type } = transform.params ?? {};
+  if (type?.name === 'mvs-custom-label' || type?.params?.alpha < 1) return true;
+  if (colorTheme?.name === 'uniform') {
+    // MolViewSpec compiles an omitted color to uniform white.
+    return Number.isFinite(colorTheme.params?.value) && colorTheme.params.value !== 0xffffff;
+  }
+  return colorTheme?.name?.startsWith('mvs-') === true;
+}
+
+function automaticTree(tree, appearance) {
+  if (tree.transforms.some(hasAuthoredStyle)) {
+    return appearance === 'illustrative' ? applyIllustrativeTree(tree) : tree;
+  }
+  const removed = new Set();
+  const transforms = tree.transforms.filter(transform => {
+    if (transform.transformer === 'ms-plugin.structure-representation-3d' || removed.has(transform.parent)) {
+      removed.add(transform.ref);
+      return false;
+    }
+    return true;
+  });
+  return { ...tree, transforms };
+}
+
 export function installAutomaticStoryPresentation(plugin, presentation) {
   const state = plugin.state;
   const original = state.setSnapshot;
@@ -85,19 +111,9 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
     try {
       const cached = cache.get(snapshot);
       const data = cached?.appearance === settings.appearance ? cached.data : undefined;
-      // Do not construct the author's molecular geometry just to throw it away
-      // for Auto. Keep models/components and non-molecular scientific content.
-      const removed = new Set();
-      const transforms = snapshot.data.tree.transforms.filter(transform => {
-        if (transform.transformer === 'ms-plugin.structure-representation-3d' || removed.has(transform.parent)) {
-          removed.add(transform.ref);
-          return false;
-        }
-        return true;
-      });
       await original.call(state, {
         ...snapshot,
-        data: data || { ...snapshot.data, tree: { ...snapshot.data.tree, transforms } },
+        data: data || { ...snapshot.data, tree: automaticTree(snapshot.data.tree, settings.appearance) },
         canvas3d: undefined, structureComponentManager: undefined,
         structureFocus: undefined, camera: undefined,
         transition: undefined, startAnimation: false,

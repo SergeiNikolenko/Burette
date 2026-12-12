@@ -105,3 +105,24 @@ test('failed preset restores the scene without invalidating its backdrop metadat
   assert.equal(await request('automatic'), true);
   assert.deepEqual(calls, ['busy', 'resync', 'idle']);
 });
+
+test('multiple models in a Story remain under step navigation', () => {
+  const entries = ['overview', 'detail'].map(key => ({ key, snapshot: { id: key } }));
+  const activeViewer = { plugin: { managers: { snapshot: { state: { entries, current: 'detail' } } } } };
+  const context = {
+    activeViewer, activeMolstarPrepared: { kind: 'mvs' }, activeConfig: {},
+    liveSuperpositionRootStructures: () => ['a', 'b', 'c', 'd'].map(ref => ({ cell: { transform: { ref } } })),
+    dynamicSceneRefSignature: () => 'abcd', structureOverlayAvailable: () => false,
+    superpositionStructureLabel: (_, wrapper) => wrapper.cell.transform.ref,
+    superpositionStructureFormat: () => 'pdb', setSdfPoseMode() {},
+    configuredMolstarStyle: () => 'default', dockingSceneStateKey: () => 'abcd',
+    ensureDynamicSceneObserver() {}, installDockingPoseControls() {},
+  };
+  context.molstarStoryState = extract('  function molstarStoryState(', '  function molstarStoryResult(', context);
+  const sync = extract('  function syncDynamicSceneControls(', '  function isDockingPoseKeyboardTarget(', context);
+  sync(activeViewer);
+  assert.equal(context.molstarStoryState().current.key, 'detail');
+  context.activeMolstarPrepared = { kind: 'structure' };
+  sync(activeViewer);
+  assert.equal(context.activeMolstarPrepared.poseCount, 4);
+});

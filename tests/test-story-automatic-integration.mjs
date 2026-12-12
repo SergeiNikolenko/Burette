@@ -6,6 +6,7 @@ import { DefaultPluginSpec } from '@molstar/plugin/default-spec';
 import { PluginSpec } from '@molstar/plugin/spec';
 import { MolViewSpec } from '@molstar/mvs/behavior';
 import { loadMVSData } from '@molstar/mvs/components/formats';
+import { createMVSX } from '@molstar/mvs-builder/export';
 import { BuretteStory } from '../scripts/molstar-story-facade.js';
 import { Camera } from '@molstar/graphics/canvas3d/camera';
 import { Canvas3DParams } from '@molstar/graphics/canvas3d/canvas3d';
@@ -77,6 +78,37 @@ try {
   inspect();
   assert.equal(presets, 5, 'cached steps do not rebuild molecular geometry');
   console.log('Story real Auto + six exact residues + all five steps + cached return passed');
+
+  const colors = [0x2366de, 0xd8383a, 0xe59512, 0x9745d9];
+  const resources = await Promise.all(['1htb-a', '1htb-b', '1htb-a-rotated', '1htb-b-rotated'].map(async id => ({
+    name: id + '.pdb',
+    content: new Uint8Array(await readFile(new URL(`../samples/structures/proteins/superposition-demo/${id}.pdb`, import.meta.url))),
+  })));
+  const snapshots = [colors, colors.slice().reverse()].map((palette, step) => ({
+    metadata: { key: 'overlay-' + step, title: 'Overlay ' + (step + 1), linger_duration_ms: 2000, transition_duration_ms: 0 },
+    root: { kind: 'root', children: resources.map(({ name }, index) => {
+      const color = '#' + palette[index].toString(16).padStart(6, '0');
+      const children = [{ kind: 'color', params: { color } }];
+      if (step === 1) children.push({ kind: 'opacity', params: { opacity: 0.65 } });
+      const polymer = { kind: 'component', params: { selector: 'polymer' }, children: [
+        { kind: 'representation', params: { type: 'cartoon' }, children },
+      ] };
+      const structure = { kind: 'structure', params: { type: 'model' }, children: [polymer] };
+      const parse = { kind: 'parse', params: { format: 'pdb' }, children: [structure] };
+      return { kind: 'download', params: { url: name }, children: [parse] };
+    }) },
+  }));
+  const overlay = await createMVSX({ kind: 'multiple', metadata: { version: '1' }, snapshots }, resources);
+  await loadMVSData(plugin, overlay, 'mvsx', { replaceExisting: true });
+  for (const [step, delta] of [[0, 0], [1, 1], [0, -1]]) {
+    if (delta) await manager.applyNext(delta);
+    const cartoons = [...plugin.state.data.cells.values()].filter(c => c.params?.values?.type?.name === 'cartoon');
+    assert.deepEqual(cartoons.map(c => {
+      const { colorTheme, type } = c.params.values;
+      return [colorTheme.name, colorTheme.params.value, type.params.alpha, type.params.ignoreLight];
+    }), (step ? colors.slice().reverse() : colors).map(color => ['uniform', color, step ? 0.65 : 1, true]));
+  }
+  console.log('Four independent Story colors, opacity and cached return passed');
 } finally {
   plugin.dispose();
   dom.happyDOM.abort();

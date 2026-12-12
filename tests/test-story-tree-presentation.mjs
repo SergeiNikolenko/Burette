@@ -24,6 +24,7 @@ test('Story tree hides import plumbing and empty components without changing sta
     activeSdfCollectionVisibilityState: null, activeDockingPoseCollectionState: null, activeXyzFrameOverlayState: null,
     sceneTreeChildRefs: () => ({ children, rootRef: 'root' }), sceneTreeColorTargets: () => new Map(),
     isSceneTreeDecorator: () => false, molstarStoryState: () => ({ available: true }),
+    sceneTreeCellNote: cell => cell.obj.description || '',
     sceneTreeMeasurementTargets: () => [], sceneTreeRowLabel: (cell, label) => ({ label }), sceneTreeCellHidden: () => false,
   };
   const build = new Function(...Object.keys(deps), `${body}; return sceneTreeNodes;`)(...Object.values(deps));
@@ -47,6 +48,7 @@ test('a measurement has one named row with its custom label text', async () => {
     activeSdfCollectionVisibilityState: null, activeDockingPoseCollectionState: null, activeXyzFrameOverlayState: null,
     sceneTreeChildRefs: () => ({ children, rootRef: 'root' }), sceneTreeColorTargets: () => new Map(),
     isSceneTreeDecorator: () => false, molstarStoryState: () => ({ available: false }),
+    sceneTreeCellNote: cell => cell.obj.description || '',
     sceneTreeMeasurementTargets: (_viewer, ref) => ref === 'group' ? [cells.get('shape')]
       : ref === 'label' || ref === 'shape' ? [cells.get('shape')] : [],
     sceneTreeMeasurementValue: targets => targets[0]?.transform.params.customText,

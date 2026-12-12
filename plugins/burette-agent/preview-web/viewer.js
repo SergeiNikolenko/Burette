@@ -21629,7 +21629,7 @@ SOFTWARE.
   }
 
   function syncDynamicSceneControls(viewer) {
-    if (!viewer?.plugin || viewer !== activeViewer) return;
+    if (!viewer?.plugin || viewer !== activeViewer || molstarStoryState().available) return;
     const live = liveSuperpositionRootStructures(viewer);
     const signature = dynamicSceneRefSignature(viewer, live);
     if (activeMolstarPrepared?.liveDynamicScene === true) {

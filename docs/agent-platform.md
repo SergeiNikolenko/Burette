@@ -366,7 +366,24 @@ goto by index/key/id, play, and pause. The visible Story dock mirrors that state
 and exposes Previous, Play/Pause, and Next; the Mol* viewer itself also carries
 Story step controls with hover previews. Completion requires schema/resource
 validation, ready workspace state, typed next/previous checks, and Browser
-verification of two nonblank steps.
+verification of two nonblank steps. When the explanation names colors, compare
+the visible models against the legend on the initial step, after navigation,
+and on return. A successful metadata response cannot confirm the palette.
+
+In Auto, a Story step with a non-white uniform color, an MVS color theme,
+reduced opacity or custom labels keeps its authored representations. Other
+ordinary steps use the standard Auto provider. Mol* encodes omitted color and
+uniform white identically. A white-only step without other styling therefore
+uses Auto. For overlays, give each model its own representation and color.
+A shared chain ID does not identify a model. Multiple structures in one Story
+step stay under Story navigation.
+
+Story validation flags steps that mention multiple common English or Russian
+colors or hex codes without any molecular color nodes. This advisory can also
+match descriptions of colored annotations. It does not match colors to models
+or guarantee that a selection is visible. A separate warning identifies
+distance templates with an extra Å after `{{distance}}`, which includes its own
+unit. Both warnings report one-based step numbers and leave the file unchanged.
 
 ## Ketcher Agent Contract
 
