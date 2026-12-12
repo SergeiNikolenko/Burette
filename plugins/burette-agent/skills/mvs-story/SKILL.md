@@ -118,7 +118,10 @@ show a representative sample and retain the original separately.
 8. In the native plugin open once with `burette.open_viewer`. Reuse the
    returned session. Wait for `observe_inline_viewer` to show a mounted,
    ready 3D view with the intended file and step before issuing controls.
-   Recheck after a replacement or tab switch. If still `awaiting_mount`,
+   Recheck after a replacement or tab switch. In a mounted workspace the
+   Story tool tab may own focus while the molecule remains visible. If so,
+   use `activate_tab` with the observed file tab ID and observe again before
+   capturing or controlling the scene. If still `awaiting_mount`,
    report the visual check as pending. Avoid duplicate cards and blind retries.
 9. Use `control_inline_viewer` with `type: "story_control"` and operation
    `next`, then `previous`. Confirm the displayed step after each change.
