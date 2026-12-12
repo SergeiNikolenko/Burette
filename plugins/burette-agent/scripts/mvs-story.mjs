@@ -57,6 +57,7 @@ export function validateMvsStory(input, { resourceNames = null, requireBundledRe
   const documentValidation = validateMvsDocument(story, { resourceNames, requireBundledResources, disallowRelativeResources });
   issues.push(...documentValidation.issues);
   warnings.push(...documentValidation.warnings);
+  if (!issues.length) warnings.push(...storyPresentationWarnings(story.snapshots));
   const resources = documentValidation.resources;
   return {
     ok: issues.length === 0,
@@ -309,6 +310,47 @@ function normalizeStory(input, { now = new Date() } = {}) {
     },
     snapshots,
   };
+}
+
+function storyPresentationWarnings(snapshots) {
+  const missingPalette = [];
+  const repeatedUnit = [];
+  const colorWord = /(?<![\p{L}\d])(?:#[\da-f]{6}|blue|red|green|orange|purple|violet|amber|cyan|yellow|magenta|teal|pink|gr[ae]y|(красн|син|зел[её]н|голуб|фиолетов|янтарн|оранжев|ж[её]лт|бирюзов|розов|сер)(?:ый|ой|ий|яя|ая|ое|ее|ые|ие|ым|им|ую|юю|ого|его|ом|ем))(?![\p{L}\d])/giu;
+  for (const [index, snapshot] of snapshots.entries()) {
+    let hasRepresentation = false;
+    let hasPalette = false;
+    let duplicateUnit = false;
+    const visit = node => {
+      if (node.kind === 'representation') {
+        hasRepresentation = true;
+        if (node.children?.some(child => child.kind === 'color' || child.kind === 'color_from_uri' || child.kind === 'color_from_source')) hasPalette = true;
+      }
+      if (node.kind === 'primitive' && node.params?.kind === 'distance_measurement'
+        && /\{\{distance\}\}\s*Å/u.test(node.params.label_template)) duplicateUnit = true;
+      node.children?.forEach(visit);
+    };
+    visit(snapshot.root);
+    if (duplicateUnit) repeatedUnit.push(index + 1);
+    if (hasRepresentation && !hasPalette) {
+      const text = [snapshot.metadata.title, snapshot.metadata.description].join(' ').toLowerCase();
+      const colors = new Set();
+      for (const match of text.matchAll(colorWord)) {
+        colors.add(match[1] ?? match[0]);
+        if (colors.size > 1) {
+          missingPalette.push(index + 1);
+          break;
+        }
+      }
+    }
+  }
+  const warnings = [];
+  if (missingPalette.length) warnings.push(storyIssue('CHECK_STORY_COLORS',
+    'Several colors are mentioned without explicit model coloring. Check the rendered legend or assign model colors.',
+    { steps: missingPalette }));
+  if (repeatedUnit.length) warnings.push(storyIssue('DUPLICATE_DISTANCE_UNIT',
+    'Mol* includes Å in {{distance}}. Remove the extra Å from the label template.',
+    { steps: repeatedUnit }));
+  return warnings;
 }
 
 function collectMvsResources(document) {

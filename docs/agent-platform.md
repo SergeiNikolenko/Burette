@@ -378,6 +378,13 @@ uses Auto. For overlays, give each model its own representation and color.
 A shared chain ID does not identify a model. Multiple structures in one Story
 step stay under Story navigation.
 
+Story validation flags steps that mention multiple common English or Russian
+colors or hex codes without any molecular color nodes. This advisory can also
+match descriptions of colored annotations. It does not match colors to models
+or guarantee that a selection is visible. A separate warning identifies
+distance templates with an extra Å after `{{distance}}`, which includes its own
+unit. Both warnings report one-based step numbers and leave the file unchanged.
+
 ## Ketcher Agent Contract
 
 The Ketcher surface uses API version `burette-ketcher-agent/v1`. The desktop

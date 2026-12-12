@@ -75,6 +75,31 @@ assert.equal(invalidDistanceResult.ok, false);
 assert.equal(invalidDistanceResult.issues[0].code, "MVS_SCHEMA_INVALID");
 assert.equal(invalidDistanceResult.issues.some(issue => issue.message.includes('Unknown parameter "tooltip"')), true);
 
+const explained = structuredClone(portableStory);
+explained.snapshots[1].root = structuredClone(explained.snapshots[1].root);
+const cartoon = { kind: "representation", params: { type: "cartoon" } };
+explained.snapshots[0].metadata.description = "Синий белок, красный партнёр";
+explained.snapshots[0].root.children[0].children[0].children = [{
+  kind: "structure", params: { type: "model" },
+  children: [{ kind: "component", params: { selector: "polymer" }, children: [cartoon] }],
+}];
+const measurement = {
+  kind: "primitive",
+  params: { kind: "distance_measurement", start: [0, 0, 0], end: [1, 0, 0], label_template: "{{distance}} Å", color: "#0000ff" },
+};
+explained.snapshots[1].root.children.push({ kind: "primitives", params: {}, children: [measurement] });
+const review = validateMvsStory(explained);
+assert.equal(review.ok, true);
+assert.deepEqual(review.warnings.map(w => [w.code, w.details.steps]), [
+  ["CHECK_STORY_COLORS", [1]], ["DUPLICATE_DISTANCE_UNIT", [2]],
+]);
+cartoon.children = [
+  { kind: "color", params: { color: "#0000ff" } },
+  { kind: "color", params: { color: "#ff0000", selector: { label_asym_id: "B" } } },
+];
+measurement.params.label_template = "{{distance}}";
+assert.deepEqual(validateMvsStory(explained).warnings, []);
+
 const invalidLabelBg = structuredClone(story);
 invalidLabelBg.snapshots[0].root.children.push({
   kind: "primitives",
