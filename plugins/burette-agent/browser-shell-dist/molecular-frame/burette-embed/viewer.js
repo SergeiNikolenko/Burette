@@ -1897,6 +1897,7 @@
     const story = molstarStoryState();
     if (!manager || !story.available) return agentActionFailure('story_control', 'NO_STORY', 'The active Mol* viewer does not contain a MolViewSpec Story.');
     const operation = String(action.operation || '').trim();
+    document.querySelector('.buret-story-trajectory')?.stop();
     // Applying a step paints the scene as the Story authored it, and the style the
     // user picked lands a frame or two later - which reads as a flash of the wrong
     // style. Rendering is held across the swap so the first frame drawn is already
@@ -2119,6 +2120,8 @@
     }
     molstarStoryReportedAt = now;
     renderMolstarStoryControls();
+    const root = document.querySelector('.buret-molstar-story');
+    if (root) syncStoryTrajectory(root, molstarStoryState());
     updateSceneTreeStoryCaption();
     reportMolstarStoryToHost();
   }
@@ -22196,8 +22199,7 @@ SOFTWARE.
       && molstarRefsStillLoaded(viewer, state.activeRefs));
   }
 
-  async function setNativeTrajectoryPoseDirect(index, poseCount) {
-    const transform = nativeTrajectoryModelTransform(poseCount);
+  async function setNativeTrajectoryPoseDirect(index, poseCount, transform = nativeTrajectoryModelTransform(poseCount)) {
     if (!transform) return false;
     if (window.BuretteSceneFiles?.science?.comparisonPending?.(transform.plugin)) throw new Error('Wait for the frame comparison to finish.');
     if (window.BuretteSceneFiles?.science?.importPending?.(transform.plugin)) {
@@ -22995,16 +22997,20 @@ SOFTWARE.
     const margin = 12;
     const gap = 10;
     const rightSpace = window.innerWidth - listRect.right - gap - margin;
-    const width = rightSpace >= 300 ? Math.min(520, rightSpace) : Math.min(520, window.innerWidth - margin * 2);
+    const lowerSpace = window.innerHeight - listRect.bottom - gap - margin;
+    const below = lowerSpace >= 104 && (lowerSpace > rightSpace || rightSpace < 300);
+    const width = Math.min(520, !below && rightSpace >= 300 ? rightSpace : window.innerWidth - margin * 2);
+    card.style.maxHeight = below ? `min(46vh, 420px, ${lowerSpace}px)` : '';
     card.style.width = `${width}px`;
-    card.style.left = `${Math.max(margin, Math.min(listRect.right + gap, window.innerWidth - width - margin))}px`;
+    card.style.left = `${Math.max(margin, Math.min(below ? listRect.left : listRect.right + gap, window.innerWidth - width - margin))}px`;
     const height = Math.min(card.getBoundingClientRect().height, window.innerHeight - margin * 2);
-    card.style.top = `${Math.max(margin, Math.min(listRect.top, window.innerHeight - height - margin))}px`;
+    card.style.top = `${Math.max(margin, Math.min(below ? listRect.bottom + gap : listRect.top, window.innerHeight - height - margin))}px`;
   }
 
   function showMolstarStoryDetails(anchor) {
     const entry = anchor?.__buretStoryEntry;
-    if (!anchor?.isConnected || !entry?.description) return;
+    if (!anchor?.isConnected || !entry?.description || document.body.classList.contains('buret-story-panel-open')
+      || !anchor.closest('.buret-docking-poses-files-open')) return;
     if (molstarStoryDetailsHideTimer) clearTimeout(molstarStoryDetailsHideTimer);
     molstarStoryDetailsHideTimer = 0;
     let card = document.querySelector('.buret-story-hover-card');
@@ -23034,6 +23040,7 @@ SOFTWARE.
   // Preview the description once the pointer has settled,
   // so it does not flash open and shut while the pointer crosses the list.
   function scheduleMolstarStoryDetails(anchor) {
+    if (document.body.classList.contains('buret-story-panel-open')) return;
     if (molstarStoryDetailsTimer) clearTimeout(molstarStoryDetailsTimer);
     if (molstarStoryDetailsHideTimer) clearTimeout(molstarStoryDetailsHideTimer);
     molstarStoryDetailsHideTimer = 0;
@@ -23115,6 +23122,88 @@ SOFTWARE.
     return true;
   }
 
+  function storyTrajectoryModel(plugin) {
+    const models = [];
+    plugin?.state?.data?.cells?.forEach?.(cell => {
+      const transform = cell?.transform;
+      if (!/(^|\.)model-from-trajectory$/.test(transform?.transformer?.id)) return;
+      const frameCount = nativeTrajectoryFrameCount(plugin, cell);
+      if (frameCount > 1) models.push({ plugin, ref: transform.ref, params: transform.params, frameCount });
+    });
+    return models.length === 1 ? models[0] : null;
+  }
+
+  function syncStoryTrajectory(root, story) {
+    const plugin = activeViewer?.plugin;
+    const manager = plugin?.managers?.snapshot;
+    const id = story.current?.id;
+    const model = !story.isPlaying && id && storyTrajectoryModel(plugin);
+    const old = root.querySelector('.buret-story-trajectory');
+    if (model && old?.step === id && old.modelRef === model.ref && old.frameCount === model.frameCount) return;
+    old?.stop();
+    old?.remove();
+    if (!model) return;
+    const row = document.createElement('div');
+    row.className = 'buret-story-trajectory';
+    row.step = id;
+    row.modelRef = model.ref;
+    row.frameCount = model.frameCount;
+    const play = document.createElement('button');
+    play.type = 'button';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '1';
+    slider.max = String(model.frameCount);
+    slider.setAttribute('aria-label', 'Trajectory frame');
+    const count = document.createElement('span');
+    const display = index => {
+      slider.value = String(index + 1);
+      count.textContent = `${slider.value}/${slider.max}`;
+      slider.setAttribute('aria-valuetext', `Frame ${slider.value} of ${slider.max}`);
+    };
+    let timer;
+    let generation = 0;
+    let playing = false;
+    const setPlaying = value => {
+      generation++;
+      clearTimeout(timer);
+      playing = value;
+      play.textContent = playing ? 'Pause frames' : 'Play frames';
+      play.setAttribute('aria-pressed', String(value));
+    };
+    row.stop = () => setPlaying(false);
+    const seek = index => {
+      const request = generation;
+      const current = () => request === generation && row.isConnected && activeViewer?.plugin === plugin
+        && manager.state.current === id && !manager.state.isPlaying;
+      molstarStoryStepQueue = molstarStoryStepQueue.catch(() => {}).then(async () => {
+        if (!current()) return;
+        const target = storyTrajectoryModel(plugin);
+        if (target?.ref !== model.ref) return row.stop();
+        await setNativeTrajectoryPoseDirect(index, target.frameCount, target);
+        if (!current()) return;
+        display(index);
+        if (playing) timer = window.setTimeout(() => seek((index + 1) % target.frameCount), 80);
+      }).catch(error => {
+        row.stop();
+        count.textContent = 'Frame unavailable';
+        count.title = String(error.message || error);
+      });
+    };
+    slider.addEventListener('input', () => {
+      row.stop();
+      seek(Number(slider.value) - 1);
+    });
+    play.addEventListener('click', () => {
+      setPlaying(!playing);
+      if (playing) seek(Number(slider.value) % model.frameCount);
+    });
+    row.stop();
+    display(model.params.modelIndex);
+    row.append(play, slider, count);
+    root.querySelector('.buret-docking-pose-main').after(row);
+  }
+
   function renderMolstarStoryControls() {
     const story = molstarStoryState();
     const entries = story.available ? molstarStoryControlEntries() : [];
@@ -23181,8 +23270,8 @@ SOFTWARE.
     openRight.type = 'button';
     openRight.className = 'buret-molstar-story-open';
     openRight.append(sceneTreeIconElement(APP_ICON_DATA.InfoCircle));
-    openRight.title = 'Open Story in right sidebar';
-    openRight.setAttribute('aria-label', 'Open Story in right sidebar');
+    openRight.title = 'Open Story panel';
+    openRight.setAttribute('aria-label', 'Open Story panel');
     const list = document.createElement('div');
     list.className = 'buret-docking-pose-files';
     list.setAttribute('role', 'listbox');
@@ -23229,7 +23318,10 @@ SOFTWARE.
       collapse.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
       collapse.setAttribute('aria-label', collapsed ? 'Expand Story controls' : 'Collapse Story controls');
       collapse.title = collapsed ? 'Expand Story controls' : 'Collapse Story controls';
-      if (collapsed) setListOpen(false);
+      if (collapsed) {
+        setListOpen(false);
+        root.querySelector('.buret-story-trajectory')?.stop();
+      }
     };
     collapse.addEventListener('click', () => setControlsCollapsed(!root.classList.contains('buret-docking-poses-collapsed')));
     current.addEventListener('click', () => setListOpen(!root.classList.contains('buret-docking-poses-files-open')));
@@ -30240,6 +30332,12 @@ SOFTWARE.
 
   window.addEventListener('message', event => {
     const message = event.data;
+    if (event.source === window.parent && message?.source === 'burette-story-panel'
+      && message.documentId === activeConfig?.documentId && typeof message.open === 'boolean') {
+      document.body.classList.toggle('buret-story-panel-open', message.open);
+      if (message.open) hideMolstarStoryDetails();
+      return;
+    }
     if (event.source !== window.parent || message?.source !== 'burette-interactions-panel' || typeof message.open !== 'boolean') return;
     if (message.open === interactionsPanelOpen) return;
     interactionsPanelOpen = message.open;
