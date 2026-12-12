@@ -1,6 +1,20 @@
-# HTTPS-only Codex plugin
+# Burette Cloud distribution
 
-## Decision
+## Desktop installation
+
+The desktop installer stages the verified workspace with the Burette Cloud
+connection under the existing `burette-cloud-viewer@burette-cloud` identity.
+The HTTPS connection uses `workspace=desktop` to omit the hosted app, file,
+thread and mention entrypoints. One on-device workspace handles them, including
+local MVSX Stories and private files. The hosted inspection tools remain
+available separately within this same installation. No local path is forwarded
+to HTTPS. Follow the existing consent rules for hosted processing.
+
+After checking the activated version, the installer retires the old separate
+widget. Existing tabs may keep their original viewer until reopened. The
+downloadable public ZIP remains HTTPS-only and contains no local bridge.
+
+## Hosted distribution
 
 Ship `plugins/burette-cloud` as a distinct plugin that connects directly to the
 already hosted Burette service. Reuse `apps/burette-public-plugin` rather than

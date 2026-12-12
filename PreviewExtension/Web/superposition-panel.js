@@ -168,7 +168,8 @@
       }
       resultSection.hidden = false;
       const summary = element('div', 'buret-superposition-result-summary');
-      summary.append(element('strong', '', result.methodLabel || result.method || 'Superposition'));
+      const method = result.method === 'auto-native' ? 'Automatic alignment' : result.methodLabel;
+      summary.append(element('strong', '', method || result.method || 'Superposition'));
       summary.append(element('span', '', `Reference: ${result.referenceLabel || '—'}`));
       resultBody.append(summary);
       for (const pair of result.pairs || []) {

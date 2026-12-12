@@ -104,3 +104,21 @@ test('animated story frames preserve Illustrative ignoreLight without mutating s
   await x.plugin.state.setSnapshot(animated);
   assert.equal(x.calls.find(c => c[0] === 'snapshot')[1], animated);
 });
+
+test('Automatic reduces default MVS sticks while keeping explicit sizes and colors', async () => {
+  const x = setup();
+  const repr = x.snapshot.data.tree.transforms[2];
+  repr.params = {
+    type: { name: 'ball-and-stick', params: { sizeFactor: 0.5, sizeAspectRatio: 0.5 } },
+    colorTheme: { name: 'uniform', params: { value: 0x72c4ff } },
+    sizeTheme: { name: 'uniform', params: { value: 1 } },
+  };
+  const custom = structuredClone(repr);
+  custom.params.sizeTheme.params.value = 0.6;
+  x.snapshot.data.tree.transforms.push(custom);
+  await x.plugin.state.setSnapshot(x.snapshot);
+  const loaded = x.calls.find(c => c[0] === 'snapshot')[1].data.tree.transforms;
+  assert.ok(loaded[2].params.type.params.sizeFactor < repr.params.type.params.sizeFactor);
+  assert.equal(loaded.at(-1).params.type.params.sizeFactor, 0.5);
+  assert.deepEqual(loaded[2].params.colorTheme, repr.params.colorTheme);
+});

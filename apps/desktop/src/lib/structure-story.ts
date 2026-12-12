@@ -23,6 +23,7 @@ export type StructureStory = {
   source?: "mvs";
   key?: string | null;
   isPlaying?: boolean;
+  images?: { path: string; src: string }[];
   descriptionFormat?: "markdown" | "plaintext";
 };
 
@@ -45,6 +46,14 @@ export function structureStoryFromViewerMessage(body: Record<string, unknown> | 
     const stepIndex = boundedInteger(body.stepIndex, 0, MAX_STEP_COUNT - 1);
     const stepCount = boundedInteger(body.stepCount, 1, MAX_STEP_COUNT);
     const stage = boundedString(current?.title, MAX_STAGE_LENGTH);
+    const images = [];
+    let budget = 700_000;
+    for (const image of Array.isArray(body.images) ? body.images.slice(0, 4) : []) {
+      if (typeof image?.path !== "string" || image.path.length > 512 || typeof image.src !== "string"
+        || image.src.length > budget || !/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/u.test(image.src)) continue;
+      images.push({ path: image.path, src: image.src });
+      budget -= image.src.length;
+    }
     const summary = boundedString(current?.description, MAX_SUMMARY_LENGTH) || "No description for this Story step.";
     if (!documentId || !fileName || !stage || stepIndex === null || stepCount === null || stepIndex >= stepCount) return null;
     return {
@@ -56,6 +65,7 @@ export function structureStoryFromViewerMessage(body: Record<string, unknown> | 
       summary,
       comparison: null,
       source: "mvs",
+      ...(images.length ? { images } : {}),
       key: boundedString(current?.key, 256) || null,
       isPlaying: body.isPlaying === true,
       descriptionFormat: current?.descriptionFormat === "plaintext" ? "plaintext" : "markdown",

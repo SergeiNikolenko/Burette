@@ -1711,6 +1711,10 @@ sync_burette_codex_plugin() {{
   if [ -f "$HOME/.codex/plugins/burette-widget-marketplace/plugins/burette/assets/native-workspace.html" ]; then
     staged_plugin="$HOME/.codex/plugins/burette-widget-marketplace/plugins/burette"
   fi
+  local cloud_workspace="$HOME/.codex/plugins/burette-cloud-marketplace/plugins/burette-cloud-viewer"
+  if [ -f "$cloud_workspace/assets/native-workspace.html" ]; then
+    staged_plugin="$cloud_workspace"
+  fi
   if [ -f "$staged_plugin/assets/native-workspace.html" ]; then
     local required
     for required in assets/native-workspace.html assets/native-workspace/manifest.json assets/local-viewer.html mcp/registrations/local-viewer/register.mjs scripts/mcp-app-session.mjs; do

@@ -363,6 +363,13 @@ function collectMvsResources(document) {
     Object.values(value).forEach(visit);
   };
   visit(document);
+  for (const step of Array.isArray(document.snapshots) ? document.snapshots : []) {
+    if (!step || step.metadata?.description_format === 'plaintext') continue;
+    const text = String(step.metadata?.description || '');
+    for (const match of text.matchAll(/!\[[^\]\n]*\]\(((?:[\w.-]+\/)*[\w.-]+\.(?:png|jpe?g|webp))\)/giu)) {
+      resources.add(match[1]);
+    }
+  }
   return [...resources].filter(Boolean);
 }
 

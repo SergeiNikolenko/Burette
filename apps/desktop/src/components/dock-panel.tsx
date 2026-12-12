@@ -1575,12 +1575,12 @@ function StructureStoryPanel({ story, document, actions, visible }: { story: Str
           <div className="structure-brief-card-header">
             <div>
               <small>Step {story.stepIndex + 1} of {story.stepCount}</small>
-              <h3>{story.stage}</h3>
+              {!(story.descriptionFormat === "markdown" && /^#{1,6}\s/u.test(story.summary)) && <h3>{story.stage}</h3>}
             </div>
           </div>
-          <p className="structure-story-file" title={story.fileName}>{story.fileName}</p>
+          {story.source !== "mvs" && <p className="structure-story-file" title={story.fileName}>{story.fileName}</p>}
           {story.descriptionFormat === "markdown" ? (
-            <StoryMarkdown text={story.summary} />
+            <StoryMarkdown text={story.summary} images={story.images} />
           ) : (
             <p className="structure-story-summary">{story.summary}</p>
           )}

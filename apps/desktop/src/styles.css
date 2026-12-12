@@ -3653,13 +3653,13 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font: 400 13px/1.52 -apple-system, BlinkMacSystemFont, sans-serif;
+  font: 400 14px/1.55 -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .structure-story-markdown > :first-child { margin-top: 0; }
 .structure-story-markdown > :last-child { margin-bottom: 0; }
 .structure-story-markdown :is(h1, h2, h3, h4) { margin: 18px 0 7px; font-weight: 650; line-height: 1.25; }
 .structure-story-markdown h1, .structure-story-markdown h2 { font-size: 18px; }
-.structure-story-markdown h3 { font-size: 15px; }
+.structure-story-markdown h3 { font-size: 16px; white-space: normal; overflow: visible; }
 .structure-story-markdown h4 { font-size: 13px; }
 .structure-story-card .structure-story-markdown p { margin: 0 0 12px; color: inherit; font: inherit; }
 .structure-story-markdown :is(ul, ol) { margin: 0 0 13px; padding-left: 20px; }
@@ -3667,10 +3667,17 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
 .structure-story-markdown ol { list-style: decimal; }
 .structure-story-markdown li { margin: 3px 0; }
 .structure-story-markdown code { padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--text-primary) 9%, transparent); font: 500 .92em ui-monospace, monospace; }
-.structure-story-markdown table { width: 100%; margin: 10px 0 15px; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
-.structure-story-markdown :is(th, td) { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-.structure-story-markdown th { background: color-mix(in srgb, var(--text-primary) 6%, transparent); font-weight: 650; }
-.structure-story-markdown tr:last-child td { border-bottom: 0; }
+.structure-story-markdown pre { overflow-x: auto; padding: 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 5%, transparent); }
+.structure-story-markdown pre code { font-size: 12px; background: none; padding: 0; }
+.structure-story-markdown blockquote { margin: 12px 0; border-left: 3px solid var(--border); padding-left: 12px; }
+.structure-story-markdown img { display: block; max-width: 100%; max-height: 40vh; object-fit: contain; margin: 12px auto; border-radius: 8px; }
+.structure-story-markdown .story-table { overflow-x: auto; margin: 12px 0; }
+.structure-story-markdown table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 13px; }
+.structure-story-markdown :is(th, td) { padding: 12px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.structure-story-markdown [align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
+.structure-story-markdown [align="center"] { text-align: center; }
+.structure-story-markdown th { font-weight: 500; }
+.structure-story-markdown tbody tr:last-child td { border-bottom: 0; }
 
 .structure-story-controls {
   display: grid;
