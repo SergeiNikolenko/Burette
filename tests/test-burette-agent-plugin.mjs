@@ -120,12 +120,12 @@ const requiredPreviewRuntimeAssets = [
   "trajectory-smoothing.js",
   "openchemlib/openchemlib.js",
 ];
-assert.match(installScript, /\.codex", "plugins", "burette-widget-marketplace"/);
+assert.match(installScript, /\.codex", "plugins", marketplaceName \+ "-marketplace"/);
 assert.match(installScript, /"plugin", "marketplace", "add", marketplaceRoot, "--json"/);
 assert.match(installScript, /"plugin", "add", pluginId, "--json"/);
 assert.match(installScript, /"plugin", "list", "--json"/);
 assert.match(installScript, /"plugin", "remove", legacyPluginId, "--json"/);
-assert.match(installScript, /\.\/plugins\/burette/);
+assert.match(installScript, /\.\/plugins\/" \+ pluginName/);
 assert.match(installScript, /readPluginVersion/);
 assert.match(installScript, /"mcp\/lib\/server-bundle\.mjs"/);
 assert.match(installScript, /"preview-web\/viewer\.js"/);
