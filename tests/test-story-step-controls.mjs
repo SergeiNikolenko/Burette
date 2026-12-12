@@ -85,10 +85,11 @@ for (const mode of ['orthographic', 'perspective']) {
   cells.set('model', model);
   cells.set('frames', { obj: { data: { frameCount: 4 } } });
   const frames = [];
+  const scrub = source.slice(source.indexOf('  function installScrubNumberField('), source.indexOf('  function formatTrajectoryTimeNs('));
   const setup = source.slice(source.indexOf('  function storyTrajectoryModel('), source.indexOf('  function renderMolstarStoryControls('));
   const count = source.slice(source.indexOf('  function nativeTrajectoryFrameCount('), source.indexOf('  function nativeTrajectoryModelTransform('));
   const { sync, done } = new Function('document', 'window', 'activeViewer', 'setNativeTrajectoryPoseDirect',
-    `let molstarStoryStepQueue = Promise.resolve(); ${count} ${setup}
+    `let molstarStoryStepQueue = Promise.resolve(); ${count} ${scrub} ${setup}
      return { sync: syncStoryTrajectory, done: () => molstarStoryStepQueue };`)(
     document, window, { plugin }, async index => { frames.push(index); model.transform.params.modelIndex = index; },
   );
@@ -96,12 +97,17 @@ for (const mode of ['orthographic', 'perspective']) {
   sync(root, story);
   let slider = root.querySelector('input');
   assert.equal(slider.value, '3');
-  const speed = root.querySelector('select');
+  const speed = root.querySelector('input[type=number]');
+  for (const [input, expected] of [['0', '0.1'], ['65', '60'], ['', '60'], ['7.5', '7.5']]) {
+    speed.value = input;
+    speed.dispatchEvent(new window.Event('change'));
+    assert.equal(speed.value, expected);
+  }
   speed.value = '5';
   speed.dispatchEvent(new window.Event('change'));
   sync(root, { current: { id: 'still' } });
   sync(root, story);
-  assert.equal(root.querySelector('select').value, '5');
+  assert.equal(root.querySelector('input[type=number]').value, '5');
   slider = root.querySelector('input');
   root.querySelector('button').click();
   await done();
@@ -137,4 +143,55 @@ for (const mode of ['orthographic', 'perspective']) {
   place(card, anchor);
   assert.ok(parseFloat(card.style.left) > 250);
   assert.equal(card.style.maxHeight, '');
+}
+
+{
+  const expanded = new Set();
+  const reconcile = new Function('sceneTreeExpandedRefs', 'sceneTreeKnownRefs',
+    `let sceneTreeMenuRef = '', sceneTreeSelectedRef = '';
+    ${source.slice(source.indexOf('  function reconcileSceneTreeExpansion('), source.indexOf('  function sceneTreeActionButton('))}
+    return reconcileSceneTreeExpansion;`)(expanded, new Set());
+  const node = (ref, children = [], typeClass = 'Object') => ({ ref, children, typeClass });
+  const component = node('ligand');
+  const tree = [node('file', [node('model', [component])]), node('labels', [node('text', [], 'Representation3D')])];
+  reconcile(tree);
+  component.children.push(node('sticks', [], 'Representation3D'));
+  reconcile(tree);
+  assert.deepEqual([...expanded], ['file', 'model']);
+  expanded.add('ligand');
+  expanded.delete('model');
+  reconcile(tree);
+  assert.deepEqual([...expanded], ['file', 'ligand']);
+  reconcile([]);
+  reconcile(tree);
+  assert.deepEqual([...expanded], ['file', 'model']);
+}
+
+{
+  const syncIgnoreLight = new Function(
+    `${source.slice(source.indexOf('  async function syncMolstarIgnoreLight('), source.indexOf('  async function applyMolstarNonIllustrativePostprocessing('))}
+    return syncMolstarIgnoreLight;`)();
+  const updates = [];
+  const cells = new Map([
+    ['mesh', { transform: { transformer: { id: 'mvs.shape-representation-3d' }, params: {} }, obj: { data: { repr: { props: { ignoreLight: false } }, sourceData: { params: { ignoreLight: {} } } } } }],
+    ['label', { transform: { transformer: { id: 'mvs.shape-representation-3d' }, params: {} }, obj: { data: { repr: { props: { fontFamily: 'sans' } }, sourceData: { params: { fontFamily: {} } } } } }],
+  ]);
+  let committed = 0;
+  const plugin = {
+    managers: { structure: { hierarchy: { current: { structures: [] } } } },
+    state: {
+      data: {
+        cells,
+        build: () => ({
+          to: cell => ({ update: fn => updates.push([cell, fn(cell.transform.params)]) }),
+          commit: async () => { committed++; },
+        }),
+      },
+    },
+  };
+  await syncIgnoreLight(plugin, true);
+  assert.equal(committed, 1);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0][0], cells.get('mesh'));
+  assert.deepEqual(updates[0][1], { ignoreLight: true });
 }

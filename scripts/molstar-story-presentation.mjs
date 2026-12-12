@@ -3,10 +3,11 @@
 function styleTree(tree, illustrative = true) {
   const transforms = tree?.transforms;
   if (!Array.isArray(transforms)) return tree;
-  const meshParents = new Set();
+  const litPrimitiveParents = new Set();
   for (const transform of transforms) {
-    if (transform?.transformer === 'mvs.mvs-build-primitive-shape' && transform.params?.kind === 'mesh') {
-      meshParents.add(transform.ref);
+    if (transform?.transformer === 'mvs.mvs-build-primitive-shape'
+      && (transform.params?.kind === 'mesh' || transform.params?.kind === 'lines')) {
+      litPrimitiveParents.add(transform.ref);
     }
   }
   let changed = false;
@@ -30,7 +31,7 @@ function styleTree(tree, illustrative = true) {
         },
       };
     }
-    if (illustrative && String(transform?.transformer || '').endsWith('shape-representation-3d') && meshParents.has(transform.parent)) {
+    if (illustrative && String(transform?.transformer || '').endsWith('shape-representation-3d') && litPrimitiveParents.has(transform.parent)) {
       if (transform.params?.ignoreLight === true) return transform;
       changed = true;
       return { ...transform, params: { ...(transform.params || {}), ignoreLight: true } };
@@ -87,7 +88,7 @@ function automaticTree(tree, appearance) {
     }
     return true;
   });
-  return { ...tree, transforms };
+  return styleTree({ ...tree, transforms }, appearance === 'illustrative');
 }
 
 export function installAutomaticStoryPresentation(plugin, presentation) {

@@ -1816,8 +1816,11 @@
     const manager = activeViewer?.plugin?.managers?.snapshot;
     const entries = manager?.state?.entries ? Array.from(manager.state.entries) : [];
     const hasStoryKey = entries.some(entry => typeof entry?.key === 'string' && entry.key.trim());
-    const isMultipleStateMvs = activeMolstarPrepared?.kind === 'mvs'
-      && (activeMolstarPrepared.mvsKind === 'multiple' || entries.length > 1 || hasStoryKey);
+    const mvsPrepared = activeMolstarPrepared?.kind === 'mvs'
+      ? activeMolstarPrepared
+      : (activeDynamicSceneBasePrepared?.kind === 'mvs' ? activeDynamicSceneBasePrepared : null);
+    const isMultipleStateMvs = Boolean(mvsPrepared)
+      && (mvsPrepared.mvsKind === 'multiple' || entries.length > 1 || hasStoryKey);
     if (!manager || !isMultipleStateMvs || entries.length === 0) {
       return {
         available: false,
@@ -2122,6 +2125,8 @@
     renderMolstarStoryControls();
     const root = document.querySelector('.buret-molstar-story');
     if (root) syncStoryTrajectory(root, molstarStoryState());
+    syncDynamicSceneControls(activeViewer);
+    repositionDockingPoseControlsForLayout();
     updateSceneTreeStoryCaption();
     reportMolstarStoryToHost();
   }
@@ -2246,6 +2251,7 @@
       };
     }
     molstarStoryReportedAt = 0;
+    ensureDynamicSceneObserver(viewer);
     syncMolstarStoryUi();
   }
 
@@ -2366,7 +2372,13 @@
     })();
   });
 
-  window.BuretteViewerActions = { run: executeBuretteAgentAction };
+  window.BuretteViewerActions = {
+    async run(action, requestOwner) {
+      if (action?.type !== 'dispose_viewer') return executeBuretteAgentAction(action, requestOwner);
+      disposeActiveMolstarViewer();
+      return { ok: true };
+    },
+  };
 
   let hostedMcpActionsApplied = false;
   let hostedMcpSceneInitialized = false;
@@ -5004,7 +5016,7 @@
       const poseCount = Number(activeMolstarPrepared.poseCount || 0);
       const activePose = readTrajectoryControlIndex(activeConfig, activeMolstarPrepared, poseCount || 1);
       await applyDockingPoseCollectionVisibility(activeViewer, activeMolstarPrepared, activePose, { focus: false });
-      document.querySelector('.buret-docking-poses')?.dispatchEvent(new Event('buret-pose-selection-changed'));
+      document.querySelector('.buret-docking-poses:not(.buret-molstar-story)')?.dispatchEvent(new Event('buret-pose-selection-changed'));
       return;
     }
     await reloadActiveMolstarStructure();
@@ -8230,7 +8242,7 @@
     repositionDockingPoseControlsForLayout(mainRect);
 
     const computeRect = visibleRect('[data-buret-action="generate-3d-conformer"]');
-    const posesRect = visibleRect('.buret-docking-poses');
+    const posesRect = visibleRect('.buret-docking-poses:not(.buret-molstar-story)') || visibleRect('.buret-molstar-story');
     let computeTop = viewportControlsTop;
     if (computeRect && posesRect && rectsOverlapX(computeRect, posesRect, FLOATING_LAYOUT_GAP)
       && computeTop < posesRect.bottom + FLOATING_LAYOUT_GAP
@@ -9108,8 +9120,6 @@ SOFTWARE.
     return build([rootRef]);
   }
 
-  // Everything opens on first sight, the way the Mol* tree does; rows are compact
-  // enough that a whole structure still fits without scrolling.
   function reconcileSceneTreeExpansion(nodes) {
     const present = new Set();
     // Gate on the first render where a node actually has children: Mol* builds the
@@ -9120,7 +9130,9 @@ SOFTWARE.
         present.add(node.ref);
         if (node.children.length && !sceneTreeKnownRefs.has(node.ref)) {
           sceneTreeKnownRefs.add(node.ref);
-          sceneTreeExpandedRefs.add(node.ref);
+          if (node.children.some(child => child.typeClass !== 'Representation3D')) {
+            sceneTreeExpandedRefs.add(node.ref);
+          }
         }
         walk(node.children);
       }
@@ -9334,7 +9346,7 @@ SOFTWARE.
     } else {
       body.replaceChildren(root, ...(segmentation ? [segmentation] : []));
     }
-    document.querySelector('.buret-docking-poses')?.dispatchEvent(new Event('buret-scene-tree-rendered'));
+    document.querySelector('.buret-docking-poses:not(.buret-molstar-story)')?.dispatchEvent(new Event('buret-scene-tree-rendered'));
     updateSceneTreeStoryCaption();
     requestAnimationFrame(() => root.classList.add('buret-tree-animate'));
     const hovered = sceneTreeHoverRef
@@ -14349,6 +14361,17 @@ SOFTWARE.
     // Restores and the change handler's normalising write update the digits too.
     input.addEventListener('input', () => { if (document.activeElement !== input) roll(input.value); });
     input.addEventListener('change', () => queueMicrotask(() => roll(input.value)));
+  }
+
+  function trajectorySpeedField(speed, maxLoopFps) {
+    const speedField = document.createElement('label');
+    speedField.className = 'buret-docking-pose-speed-field';
+    const speedUnit = document.createElement('span');
+    speedUnit.className = 'buret-docking-pose-speed-unit';
+    speedUnit.textContent = 'fps';
+    speedField.append(speed, speedUnit);
+    installScrubNumberField(speed, { min: 0.1, max: Math.round(maxLoopFps * 100) / 100, format: formatTrajectoryFps });
+    return speedField;
   }
 
   function formatTrajectoryFps(value) {
@@ -19436,8 +19459,15 @@ SOFTWARE.
     for (const cell of plugin.state.data.cells.values()) {
       if (!String(cell.transform.transformer.id || '').endsWith('shape-representation-3d')) continue;
       const params = cell.transform.params;
-      if (!params || !('ignoreLight' in params) || params.ignoreLight === ignoreLight) continue;
-      update.to(cell).update(old => ({ ...old, ignoreLight }));
+      const reprProps = cell.obj?.data?.repr?.props;
+      const providerParams = cell.obj?.data?.sourceData?.params;
+      const supportsIgnoreLight = (params && 'ignoreLight' in params)
+        || (reprProps && 'ignoreLight' in reprProps)
+        || (providerParams && 'ignoreLight' in providerParams);
+      if (!supportsIgnoreLight) continue;
+      const currentIgnoreLight = params && 'ignoreLight' in params ? params.ignoreLight : reprProps?.ignoreLight;
+      if (currentIgnoreLight === ignoreLight) continue;
+      update.to(cell).update(old => ({ ...(old || {}), ignoreLight }));
       changed = true;
     }
     if (changed) await update.commit();
@@ -21705,7 +21735,19 @@ SOFTWARE.
   }
 
   function syncDynamicSceneControls(viewer) {
-    if (!viewer?.plugin || viewer !== activeViewer || molstarStoryState().available) return;
+    if (!viewer?.plugin || viewer !== activeViewer) return;
+    const story = molstarStoryState();
+    if (story.isPlaying) {
+      if (activeMolstarPrepared?.liveDynamicScene === true) {
+        const base = activeDynamicSceneBasePrepared;
+        activeDynamicSceneBasePrepared = null;
+        activeDynamicSceneSignature = '';
+        resetDockingSceneVisibilityState(viewer);
+        activeMolstarPrepared = base;
+        disposeDockingPoseControls();
+      }
+      return;
+    }
     const live = liveSuperpositionRootStructures(viewer);
     const signature = dynamicSceneRefSignature(viewer, live);
     if (activeMolstarPrepared?.liveDynamicScene === true) {
@@ -21718,7 +21760,7 @@ SOFTWARE.
         installDockingPoseControls(viewer, base);
         return;
       }
-      if (signature === activeDynamicSceneSignature && document.querySelector('.buret-docking-poses')) return;
+      if (signature === activeDynamicSceneSignature && document.querySelector('.buret-docking-poses:not(.buret-molstar-story)')) return;
       const previousState = activeDockingSceneVisibilityState?.viewer === viewer ? activeDockingSceneVisibilityState : null;
       const previousStyleByRef = new Map();
       if (previousState) {
@@ -21732,7 +21774,9 @@ SOFTWARE.
         const label = superpositionStructureLabel(viewer, wrapper, index);
         return { label, format: superpositionStructureFormat(label), poseRef: wrapper.cell.transform.ref };
       });
-      const nextActiveIndex = Math.max(0, previousActiveRef ? poses.findIndex(pose => pose.poseRef === previousActiveRef) : 0);
+      const matchedPrevious = previousActiveRef ? poses.findIndex(pose => pose.poseRef === previousActiveRef) : -1;
+      const nextActiveIndex = Math.max(0, matchedPrevious);
+      if (matchedPrevious < 0 && story.available) setSdfPoseMode('all');
       activeMolstarPrepared = {
         ...activeMolstarPrepared,
         poseCount: poses.length,
@@ -21963,6 +22007,10 @@ SOFTWARE.
     root.style.top = clampedTop + 'px';
     root.style.right = 'auto';
     root.style.bottom = 'auto';
+    if (root.classList.contains('buret-molstar-story')) {
+      const paired = document.querySelector('.buret-docking-poses:not(.buret-molstar-story)');
+      if (paired && paired.dataset.defaultPosition === '1') applyDefaultDockingPoseControlsPosition(paired, mainRect);
+    }
     syncSceneTreeClearance(root);
   }
 
@@ -21985,14 +22033,17 @@ SOFTWARE.
       if (root) sceneTreeClearanceObserver?.observe(root);
     }
     const corner = visibleRect('#buret-viewport-corner');
-    const rect = root?.isConnected ? root.getBoundingClientRect() : null;
+    const bars = Array.from(document.querySelectorAll('.buret-docking-poses')).filter(el => el.isConnected && isVisible(el));
     let clearance = 0;
-    if (corner && rect?.width) {
+    if (corner && bars.length) {
       const treeTop = corner.bottom + FLOATING_LAYOUT_GAP;
       const treeRight = corner.left + (document.getElementById('buret-scene-tree')?.offsetWidth || 272);
-      const sharesColumn = rect.left < treeRight && rect.right > corner.left;
-      const reachesTree = rect.top < treeTop + FLOATING_LAYOUT_GAP && rect.bottom + FLOATING_LAYOUT_GAP > treeTop;
-      if (sharesColumn && reachesTree) clearance = Math.ceil(rect.bottom + FLOATING_LAYOUT_GAP - treeTop);
+      for (const bar of bars) {
+        const rect = bar.getBoundingClientRect();
+        const sharesColumn = rect.left < treeRight && rect.right > corner.left;
+        const reachesTree = rect.top < treeTop + clearance + FLOATING_LAYOUT_GAP && rect.bottom + FLOATING_LAYOUT_GAP > treeTop;
+        if (sharesColumn && reachesTree) clearance = Math.max(clearance, Math.ceil(rect.bottom + FLOATING_LAYOUT_GAP - treeTop));
+      }
     }
     document.documentElement.style.setProperty('--buret-scene-tree-clearance', `${clearance}px`);
   }
@@ -22006,6 +22057,11 @@ SOFTWARE.
   }
 
   function restoreDockingPoseControlsPosition(root) {
+    if (!root.classList.contains('buret-molstar-story') && visibleRect('.buret-molstar-story')) {
+      root.dataset.defaultPosition = '1';
+      applyDefaultDockingPoseControlsPosition(root);
+      return;
+    }
     let restored = false;
     try {
       const raw = window.localStorage && window.localStorage.getItem('buret.dockingPoseControls.position');
@@ -22028,6 +22084,10 @@ SOFTWARE.
   }
 
   function defaultDockingPoseControlsTop(root, bounds) {
+    if (!root.classList.contains('buret-molstar-story')) {
+      const storyRect = visibleRect('.buret-molstar-story');
+      if (storyRect) return Math.ceil(storyRect.bottom + FLOATING_LAYOUT_GAP);
+    }
     const toolbarRect = visibleRect('#buret-toolbar');
     if (!toolbarRect) return bounds.top;
     // The controls shrink to the room beside the toolbar, so only a row too short
@@ -22042,7 +22102,9 @@ SOFTWARE.
     root.dataset.defaultPosition = '1';
     const bounds = dockingPoseControlsBounds(mainRect);
     const top = defaultDockingPoseControlsTop(root, bounds);
-    moveDockingPoseControls(root, dockingPoseControlsBounds(mainRect, top).left, top, mainRect);
+    const storyRect = !root.classList.contains('buret-molstar-story') ? visibleRect('.buret-molstar-story') : null;
+    const left = storyRect ? storyRect.left : dockingPoseControlsBounds(mainRect, top).left;
+    moveDockingPoseControls(root, left, top, mainRect);
   }
 
   function repositionDockingPoseControls(root, mainRect = visibleRect('.msp-plugin .msp-layout-main')) {
@@ -22056,8 +22118,10 @@ SOFTWARE.
   }
 
   function repositionDockingPoseControlsForLayout(mainRect = visibleRect('.msp-plugin .msp-layout-main')) {
-    const root = document.querySelector('.buret-docking-poses');
-    if (root) repositionDockingPoseControls(root, mainRect);
+    const storyRoot = document.querySelector('.buret-molstar-story');
+    const poseRoot = document.querySelector('.buret-docking-poses:not(.buret-molstar-story)');
+    if (storyRoot) repositionDockingPoseControls(storyRoot, mainRect);
+    if (poseRoot) repositionDockingPoseControls(poseRoot, mainRect);
   }
 
   function initDockingPoseControlsDrag(root) {
@@ -22453,7 +22517,7 @@ SOFTWARE.
   }
 
   function currentTrajectoryPlaybackSnapshot() {
-    const root = document.querySelector('.buret-docking-poses');
+    const root = document.querySelector('.buret-docking-poses:not(.buret-molstar-story)');
     if (!root) return null;
     const slider = root.querySelector('.buret-docking-pose-slider');
     const speed = root.querySelector('.buret-docking-pose-speed');
@@ -22471,7 +22535,7 @@ SOFTWARE.
   async function restoreTrajectoryPlaybackSnapshot(snapshot) {
     if (!snapshot) return;
     if (activeStructurePoseSetter) await activeStructurePoseSetter(snapshot.frameIndex);
-    const root = document.querySelector('.buret-docking-poses');
+    const root = document.querySelector('.buret-docking-poses:not(.buret-molstar-story)');
     const speed = root?.querySelector('.buret-docking-pose-speed');
     if (speed && snapshot.fps) {
       speed.value = snapshot.fps;
@@ -23224,8 +23288,11 @@ SOFTWARE.
     const id = story.current?.id;
     const model = !story.isPlaying && id && storyTrajectoryModel(plugin);
     const old = root.querySelector('.buret-story-trajectory');
-    if (model && old?.step === id && old.modelRef === model.ref && old.frameCount === model.frameCount) return;
-    old?.stop();
+    if (model && old?.step === id && old.modelRef === model.ref && old.frameCount === model.frameCount) {
+      old.refresh(model.params?.modelIndex ?? 0);
+      return;
+    }
+    old?.dispose();
     old?.remove();
     if (!model) return;
     const row = document.createElement('div');
@@ -23240,18 +23307,21 @@ SOFTWARE.
     slider.min = '1';
     slider.max = String(model.frameCount);
     slider.setAttribute('aria-label', 'Trajectory frame');
-    const speed = document.createElement('select');
-    speed.setAttribute('aria-label', 'Trajectory speed');
-    for (const fps of [1, 2, 5, 10, 15, 20, 30]) {
-      const option = document.createElement('option');
-      option.textContent = `${fps} fps`;
-      option.value = String(fps);
-      speed.append(option);
-    }
+    slider.className = 'buret-docking-pose-slider';
+    const speed = document.createElement('input');
+    speed.type = 'number';
+    speed.className = 'buret-docking-pose-speed';
+    speed.setAttribute('aria-label', 'Trajectory speed in frames per second');
+    speed.min = '0.1';
+    speed.step = '0.1';
+    speed.inputMode = 'decimal';
+    const maxFps = 60;
     speed.value = String(viewerSpeeds.get(plugin) ?? 10);
+    const speedField = trajectorySpeedField(speed, maxFps);
     const count = document.createElement('span');
     const display = index => {
       slider.value = String(index + 1);
+      slider.style.setProperty('--buret-slider-fill', `${100 * index / (model.frameCount - 1)}%`);
       count.textContent = `${slider.value}/${slider.max}`;
       slider.setAttribute('aria-valuetext', `Frame ${slider.value} of ${slider.max}`);
     };
@@ -23266,6 +23336,13 @@ SOFTWARE.
       play.setAttribute('aria-pressed', String(value));
     };
     row.stop = () => setPlaying(false);
+    const pauseHidden = () => { if (document.hidden && playing) row.stop(); };
+    document.addEventListener('visibilitychange', pauseHidden);
+    row.dispose = () => {
+      row.stop();
+      document.removeEventListener('visibilitychange', pauseHidden);
+    };
+    row.refresh = index => { if (!playing) display(index); };
     const seek = index => {
       const request = generation;
       const current = () => request === generation && row.isConnected && activeViewer?.plugin === plugin
@@ -23279,7 +23356,7 @@ SOFTWARE.
         if (!current()) return;
         display(index);
         if (playing) {
-          const delay = Math.max(0, 1000 / Number(speed.value) - (performance.now() - start));
+          const delay = Math.max(0, 1000 / (viewerSpeeds.get(plugin) ?? 10) - (performance.now() - start));
           timer = window.setTimeout(() => seek((index + 1) % target.frameCount), delay);
         }
       }).catch(error => {
@@ -23297,15 +23374,19 @@ SOFTWARE.
       if (playing) seek(Number(slider.value) % model.frameCount);
     });
     row.stop();
-    display(model.params.modelIndex);
+    display(model.params?.modelIndex ?? 0);
     speed.addEventListener('change', () => {
+      const fps = speed.valueAsNumber;
+      speed.value = formatTrajectoryFps(Number.isFinite(fps)
+        ? Math.min(maxFps, Math.max(Number(speed.min), Math.round(fps * 10) / 10))
+        : viewerSpeeds.get(plugin) ?? 10);
       viewerSpeeds.set(plugin, Number(speed.value));
       if (playing) {
         setPlaying(true);
         seek(Number(slider.value) % model.frameCount);
       }
     });
-    row.append(play, slider, count, speed);
+    row.append(play, slider, count, speedField);
     root.querySelector('.buret-docking-pose-main').after(row);
   }
 
@@ -23324,7 +23405,7 @@ SOFTWARE.
     }
     // A document that already drives the pose/trajectory toolbar keeps it: two
     // overlays would fight for the same corner and the same saved position.
-    if (document.querySelector('.buret-docking-poses:not(.buret-molstar-story)')) return;
+    if (document.querySelector('.buret-docking-poses:not(.buret-molstar-story)') && activeMolstarPrepared?.liveDynamicScene !== true) return;
 
     const currentEntry = entries.find(entry => entry.current) || entries[0];
     const root = document.createElement('div');
@@ -23382,7 +23463,12 @@ SOFTWARE.
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Story states');
     const setListOpen = (value) => {
-      if (value) setSceneTreeOpen(false);
+      if (value) {
+        setSceneTreeOpen(false);
+        const poseBar = document.querySelector('.buret-docking-poses:not(.buret-molstar-story).buret-docking-poses-files-open');
+        poseBar?.classList.remove('buret-docking-poses-files-open');
+        poseBar?.querySelector('.buret-docking-pose-current')?.setAttribute('aria-expanded', 'false');
+      }
       root.classList.toggle('buret-docking-poses-files-open', value);
       current.setAttribute('aria-expanded', value ? 'true' : 'false');
       if (!value) hideMolstarStoryDetails();
@@ -23427,6 +23513,7 @@ SOFTWARE.
         setListOpen(false);
         root.querySelector('.buret-story-trajectory')?.stop();
       }
+      repositionDockingPoseControlsForLayout();
     };
     collapse.addEventListener('click', () => setControlsCollapsed(!root.classList.contains('buret-docking-poses-collapsed')));
     current.addEventListener('click', () => setListOpen(!root.classList.contains('buret-docking-poses-files-open')));
@@ -23440,14 +23527,18 @@ SOFTWARE.
     root.append(main, list);
     document.body.append(root);
     restoreDockingPoseControlsPosition(root);
-    root.__buretStoryDragCleanup = initDockingPoseControlsDrag(root);
+    const releaseDrag = initDockingPoseControlsDrag(root);
+    root.__buretStoryDragCleanup = () => {
+      root.querySelector('.buret-story-trajectory')?.dispose();
+      releaseDrag?.();
+    };
     if (listWasOpen) setListOpen(true);
     document.body.classList.add('buret-docking-pose-controls-active');
   }
 
-  function installDockingPoseControls(viewer, prepared) {
-    document.querySelector('.buret-docking-poses')?.remove();
-    syncSceneTreeClearance(null);
+  function disposeDockingPoseControls() {
+    document.querySelector('.buret-docking-poses:not(.buret-molstar-story)')?.remove();
+    syncSceneTreeClearance(document.querySelector('.buret-molstar-story') || null);
     activeStructureAlignmentControl?.destroy?.();
     if (dockingPoseKeydownDisposer) {
       dockingPoseKeydownDisposer();
@@ -23461,14 +23552,18 @@ SOFTWARE.
     activeStructurePoseSetter = null;
     activeStructureAlignmentControl = null;
     activeTrajectoryPlaybackControl = null;
-    document.body.classList.remove('buret-docking-pose-controls-active');
+    if (!document.querySelector('.buret-docking-poses')) document.body.classList.remove('buret-docking-pose-controls-active');
+  }
+
+  function installDockingPoseControls(viewer, prepared) {
+    disposeDockingPoseControls();
     if (!prepared) {
       if (typeof syncDynamicSceneControls === 'function') syncDynamicSceneControls(viewer);
       return;
     }
     const overlayAvailable = structureOverlayAvailable(prepared);
     const overlayToggleAvailable = structureOverlayToggleAvailable(prepared);
-    if (prepared.poseCount <= 1 && !overlayAvailable) {
+    if (!(Number(prepared.poseCount) > 1) && !overlayAvailable) {
       if (prepared.poseCount === 1) notifyDockingPoseChanged(0, prepared);
       if (typeof syncDynamicSceneControls === 'function') syncDynamicSceneControls(viewer);
       return;
@@ -23544,7 +23639,7 @@ SOFTWARE.
       };
       return;
     }
-    if (prepared.poseCount <= 1) return;
+    if (!(Number(prepared.poseCount) > 1)) return;
     const restoredSession = prepared.kind === 'session' && prepared.nativeTrajectoryControls === true;
     const playbackRestore = restoredSession ? null : pendingTrajectoryPlaybackRestore;
     pendingTrajectoryPlaybackRestore = null;
@@ -23987,14 +24082,7 @@ SOFTWARE.
     const maxLoopFps = minimumTrajectoryLoopDelay(prepared) > 0 ? trajectoryDelayToFps(minimumTrajectoryLoopDelay(prepared), prepared) : 240;
     speed.value = playbackRestore?.fps || formatTrajectoryFps(Math.min(maxLoopFps, readTrajectoryLoopFps(activeConfig, prepared)));
     speed.title = 'Target source frames per second; under load frames may be skipped and speed is capped, not guaranteed redraw FPS';
-    // The rate carries its unit, so a bare number never reads as a stray count.
-    const speedField = document.createElement('label');
-    speedField.className = 'buret-docking-pose-speed-field';
-    const speedUnit = document.createElement('span');
-    speedUnit.className = 'buret-docking-pose-speed-unit';
-    speedUnit.textContent = 'fps';
-    speedField.append(speed, speedUnit);
-    installScrubNumberField(speed, { min: 0.1, max: Math.round(maxLoopFps * 100) / 100, format: formatTrajectoryFps });
+    const speedField = trajectorySpeedField(speed, maxLoopFps);
     const slider = document.createElement('input');
     slider.className = 'buret-docking-pose-slider';
     slider.type = 'range';
@@ -24095,6 +24183,7 @@ SOFTWARE.
       sceneComparison?.sync();
       slider.max = String(controlBounds.count);
       slider.value = String(activePose - controlBounds.start + 1);
+      slider.style?.setProperty('--buret-slider-fill', `${100 * (activePose - controlBounds.start) / Math.max(1, controlBounds.count - 1)}%`);
       slider.dataset.globalFrameIndex = String(activePose);
       const activeSegmentIndex = activeTrajectorySegment(activePose).index;
       const selected = hasPoseGroups ? selectedPoseIndices() : null;
@@ -24145,6 +24234,14 @@ SOFTWARE.
     root.addEventListener('buret-pose-selection-changed', updateControls);
     const setFileListOpen = (open) => {
       if (!fileList) return;
+      if (open) {
+        const storyBar = document.querySelector('.buret-molstar-story.buret-docking-poses-files-open');
+        if (storyBar) {
+          storyBar.classList.remove('buret-docking-poses-files-open');
+          storyBar.querySelector('.buret-docking-pose-current')?.setAttribute('aria-expanded', 'false');
+          hideMolstarStoryDetails();
+        }
+      }
       if (open && hasPoseGroups) {
         // The pose picker is the same Atlas menu as Style and the 3D menu.
         window.BuretteNativeViewerMenus?.styleMenu?.(fileList, activeConfig?.themeTokens, resolveViewerTheme());
@@ -24941,6 +25038,7 @@ SOFTWARE.
         }
       }
       if (event.shiftKey) return; // Shift+arrows rotate the camera.
+      if (document.querySelector('.buret-molstar-story') && !root.contains(event.target)) return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         if (activePose > stepBounds(activePose).start) void setPose(activePose - 1, { userStep: true });
@@ -32995,7 +33093,22 @@ SOFTWARE.
     setMolstarStructureDirty(false);
     clearMolstarEditUndoHistory();
     resetXyzFrameOverlayState(activeViewer);
-    const viewer = activeViewer || window.BuretteViewer || window.BuretteViewer;
+    molstarStoryStateCleanup?.();
+    molstarStoryStateCleanup = null;
+    clearTimeout(molstarStoryPresentationRestoreTimer);
+    molstarStoryPresentationRestoreTimer = 0;
+    disposeDockingPoseControls();
+    resetDynamicSceneState();
+    for (const disposer of viewportControlsDisposers) disposer();
+    viewportControlsDisposers = [];
+    sceneTreeStateDisposer?.();
+    sceneTreeStateDisposer = null;
+    clearTimeout(sceneTreeRenderHandle);
+    sceneTreeRenderHandle = 0;
+    sceneTreeExpandedRefs.clear();
+    sceneTreeKnownRefs.clear();
+    const viewer = activeViewer || window.BuretteViewer;
+    viewer?.__buretteAutomaticStory?.();
     window.molstar?.BuretteResizeInteraction?.dispose(viewer);
     if (resizeState.standaloneWindowViewer === viewer) resizeState.standaloneWindowViewer = null;
     try { viewer?.plugin?.dispose?.(); } catch (_) {}
@@ -33011,8 +33124,6 @@ SOFTWARE.
     molstarBrowserAnnotationTargetCleanup = null;
     molstarPointerTargetsCleanup?.();
     molstarPointerTargetsCleanup = null;
-    molstarStoryStateCleanup?.();
-    molstarStoryStateCleanup = null;
     if (molstarWindowResizeHandler) {
       window.removeEventListener('resize', molstarWindowResizeHandler);
       molstarWindowResizeHandler = null;
@@ -33026,7 +33137,6 @@ SOFTWARE.
     trajectorySmoothingState = null;
     updateSdfPoseButton(null);
     activeMolstarCacheBuster = null;
-    window.BuretteViewer = null;
     window.BuretteViewer = null;
   }
 
