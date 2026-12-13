@@ -397,12 +397,13 @@ assert.equal(alignmentCommits, 1);
   const scheduled = [];
   let open = true, sideMenusClosed = 0;
   const context = {
-    window, document, root, label, fileList, fileButtons, fileTargets, hasPoseGroups: true,
+    window, document, root, label, fileList, fileButtons, fileTargets, hasPoseGroups: true, hasTrajectorySegments: false, prepared: {},
     activePose: 0, Node: window.Node, Element: window.Element,
     isFileListOpen: () => open, setFileListOpen: value => { open = value; },
     scheduleSliderInputPose: index => scheduled.push(index), editPoseVisibility: (action, index) => scheduled.push([action, index]), fileListDisposer: null,
     setPose: index => { scheduled.push(index); return Promise.resolve(); },
     dockingPinnedPoseState: { activeHidden: false }, activeSdfPoseMode: 'single',
+    setSdfPoseMode: () => {}, updateStructureOverlayToggleButton: () => {}, notifyStructureOverlayModeChanged: () => {}, all: null, activeMolstarPrepared: null,
     updatePoseDots() {}, selectedPoseIndices: () => new Set(),
     isDockingPoseKeyboardTarget: () => false,
     closeSceneTreeMenu: () => { sideMenusClosed++; document.getElementById('buret-scene-tree-menu')?.remove(); },
@@ -614,4 +615,214 @@ console.log('Docking All control and agent changes keep picker checks synchroniz
   assert.equal(scope.pick(6).ref, 'comparison-model', 'ordinary unrelated structures retain selection semantics');
   delete plugin.managers;
   assert.equal(scope.pick(6).ref, 'comparison-model', 'minimal runtimes without a hierarchy retain cell fallback');
+}
+
+{
+  const { Window } = await import('happy-dom');
+  const window = new Window();
+  const document = window.document;
+  try {
+    const root = document.createElement('div');
+    root.className = 'buret-docking-poses buret-docking-poses-structure-scene';
+    const label = document.createElement('button');
+    label.className = 'buret-docking-pose-current';
+    const fileList = document.createElement('div');
+    fileList.className = 'buret-docking-pose-files';
+    const fileButtons = [0, 1].map(() => document.createElement('button'));
+    fileButtons.forEach(btn => fileList.append(btn));
+    root.append(label, fileList);
+    document.body.append(root);
+    const scheduled = [];
+    const modes = [];
+    let mode = 'all';
+    let overlayUpdates = 0;
+    let overlayNotifies = 0;
+    let open = true;
+    const context = {
+      window, document, root, label, fileList, fileButtons, fileTargets: [0, 1],
+      hasPoseGroups: false, hasTrajectorySegments: false, prepared: { dockingSceneMode: 'structureAll' },
+      activePose: 0, Node: window.Node, Element: window.Element,
+      isFileListOpen: () => open, setFileListOpen: value => { open = value; },
+      scheduleSliderInputPose: index => scheduled.push(['hover', index]),
+      editPoseVisibility: () => {}, fileListDisposer: null,
+      setPose: (index, options) => { scheduled.push(['pose', index, options?.userStep]); return Promise.resolve(); },
+      dockingPinnedPoseState: { activeHidden: false },
+      get activeSdfPoseMode() { return mode; },
+      setSdfPoseMode: next => { mode = next; modes.push(next); },
+      updateStructureOverlayToggleButton: () => { overlayUpdates += 1; },
+      notifyStructureOverlayModeChanged: () => { overlayNotifies += 1; },
+      all: document.createElement('button'), activeMolstarPrepared: null,
+      updatePoseDots() {}, selectedPoseIndices: () => new Set(),
+    };
+    const eventsStart = source.indexOf("    if (fileList) {\n      label.addEventListener('click'");
+    const eventsEnd = source.indexOf('    if (story && storyPanel)', eventsStart);
+    runInNewContext(source.slice(eventsStart, eventsEnd), context);
+    fileButtons[1].dispatchEvent(new window.PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    assert.deepEqual(scheduled, [], 'hovering a multi-structure row must not switch the active structure');
+    fileButtons[0].click();
+    assert.deepEqual(modes, ['single'], 'clicking a structure row exits All mode');
+    assert.deepEqual(scheduled, [['pose', 0, true]], 'clicking the current index while in All mode still isolates it');
+    assert.equal(overlayUpdates, 1);
+    assert.equal(overlayNotifies, 1);
+    assert.equal(open, false);
+    context.fileListDisposer?.();
+  } finally { await window.happyDOM.close(); }
+}
+
+{
+  const { Window } = await import('happy-dom');
+  const window = new Window({ url: 'https://burette.test/' });
+  const document = window.document;
+  try {
+    window.innerWidth = 900;
+    window.innerHeight = 600;
+    const saved = new Map();
+    const storage = {
+      getItem: key => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, String(value)),
+      removeItem: key => saved.delete(key),
+    };
+    const storyRoot = document.createElement('div');
+    storyRoot.className = 'buret-docking-poses buret-molstar-story';
+    storyRoot.dataset.defaultPosition = '0';
+    storyRoot.getBoundingClientRect = () => ({ left: 100, top: 20, width: 260, height: 32 });
+    const poseRoot = document.createElement('div');
+    poseRoot.className = 'buret-docking-poses';
+    poseRoot.dataset.defaultPosition = '0';
+    poseRoot.getBoundingClientRect = () => ({ left: 140, top: 80, width: 220, height: 32 });
+    document.body.append(storyRoot, poseRoot);
+    const dragSlice = [
+      'dockingPoseControlsBounds',
+      'moveDockingPoseControls',
+      'dockingPosePositionStorageKey',
+      'saveDockingPoseControlsPosition',
+      'repositionDockingPoseControls',
+    ].map(extract).join('\n');
+    const scope = {
+      window: { innerWidth: 900, innerHeight: 600, localStorage: storage },
+      document,
+      TOOLBAR_MARGIN: 12,
+      FLOATING_LAYOUT_GAP: 12,
+      DOCKING_POSE_ROW_MIN_WIDTH: 224,
+      DOCKING_POSE_POSITION_VERSION: '8',
+      visibleRect: selector => {
+        if (selector === '#buret-viewport-corner') return { left: 12, right: 200, top: 12, bottom: 52, width: 188, height: 40 };
+        if (selector === '#buret-toolbar') return { left: 480, right: 888, top: 12, bottom: 44, width: 408, height: 32 };
+        return null;
+      },
+      applyDefaultDockingPoseControlsPosition() {},
+      syncSceneTreeClearance() {},
+    };
+    runInNewContext(dragSlice, scope);
+    scope.moveDockingPoseControls(storyRoot, 24, 16, null);
+    assert.equal(storyRoot.style.left, '24px', 'custom drag must not jump around corner chrome');
+    assert.equal(storyRoot.classList.contains('buret-docking-poses-compact'), false, 'custom drag must not flip compact mode');
+    scope.saveDockingPoseControlsPosition(storyRoot);
+    scope.saveDockingPoseControlsPosition(poseRoot);
+    assert.ok(saved.has('buret.molstarStoryControls.position'));
+    assert.ok(saved.has('buret.dockingPoseControls.position'));
+    saved.clear();
+    storyRoot.classList.add('buret-docking-poses-dragging');
+    storyRoot.style.left = '300px';
+    scope.repositionDockingPoseControls(storyRoot, null);
+    assert.equal(storyRoot.style.left, '300px', 'reposition must skip while dragging');
+    assert.equal(saved.size, 0, 'reposition must not save to localStorage');
+    storyRoot.classList.remove('buret-docking-poses-dragging');
+    scope.repositionDockingPoseControls(storyRoot, null);
+    assert.equal(saved.size, 0, 'reposition on resize must not save to localStorage');
+  } finally { await window.happyDOM.close(); }
+}
+
+{
+  const { Window } = await import('happy-dom');
+  const window = new Window({ url: 'https://burette.test/' });
+  const document = window.document;
+  try {
+    const root = document.createElement('div');
+    root.className = 'buret-docking-poses buret-molstar-story';
+    root.dataset.defaultPosition = '1';
+    const main = document.createElement('div');
+    main.className = 'buret-docking-pose-main';
+    root.append(main);
+    document.body.append(root);
+    let rectLeft = 100;
+    let rectTop = 40;
+    root.getBoundingClientRect = () => ({ left: rectLeft, top: rectTop, width: 220, height: 32 });
+    const moves = [];
+    let saves = 0;
+    const scope = {
+      window,
+      document,
+      clearTimeout: id => window.clearTimeout(id),
+      moveDockingPoseControls: (_el, left, top) => {
+        rectLeft = left;
+        rectTop = top;
+        moves.push([left, top]);
+      },
+      saveDockingPoseControlsPosition: () => { saves += 1; },
+      repositionDockingPoseControls() {},
+    };
+    runInNewContext(extract('initDockingPoseControlsDrag'), scope);
+    const cleanup = scope.initDockingPoseControlsDrag(root);
+    main.dispatchEvent(new window.PointerEvent('pointerdown', { pointerId: 1, button: 0, buttons: 1, pointerType: 'mouse', clientX: 110, clientY: 50, bubbles: true }));
+    window.dispatchEvent(new window.PointerEvent('pointermove', { pointerId: 1, buttons: 1, pointerType: 'mouse', clientX: 160, clientY: 90, bubbles: true }));
+    assert.equal(root.classList.contains('buret-docking-poses-dragging'), true);
+    assert.deepEqual(moves, [[150, 80]]);
+    window.dispatchEvent(new window.PointerEvent('pointerup', { pointerId: 1, button: 0, buttons: 0, pointerType: 'mouse', clientX: 160, clientY: 90, bubbles: true }));
+    assert.equal(root.classList.contains('buret-docking-poses-dragging'), false);
+    assert.equal(saves, 1);
+    window.dispatchEvent(new window.PointerEvent('pointermove', { pointerId: 1, buttons: 1, pointerType: 'mouse', clientX: 200, clientY: 120, bubbles: true }));
+    assert.equal(moves.length, 1);
+    main.dispatchEvent(new window.PointerEvent('pointerdown', { pointerId: 2, button: 0, buttons: 1, pointerType: 'mouse', clientX: 160, clientY: 90, bubbles: true }));
+    window.dispatchEvent(new window.PointerEvent('pointermove', { pointerId: 2, buttons: 1, pointerType: 'mouse', clientX: 200, clientY: 120, bubbles: true }));
+    assert.equal(root.classList.contains('buret-docking-poses-dragging'), true);
+    window.dispatchEvent(new window.PointerEvent('pointermove', { pointerId: 2, buttons: 0, pointerType: 'mouse', clientX: 220, clientY: 140, bubbles: true }));
+    assert.equal(root.classList.contains('buret-docking-poses-dragging'), false);
+    assert.equal(saves, 1);
+    cleanup();
+  } finally { await window.happyDOM.close(); }
+}
+
+{
+  let appliedProps = null;
+  const scope = {
+    molstarOutlineBrightness: 1,
+    readMolstarOutlineBrightness: () => 1,
+    molstarOutlineColor: () => 0x000000,
+    molstarHasTranslucentNonWater: () => false,
+  };
+  runInNewContext(extract('enableMolstarIllustrativeOutline'), scope);
+  scope.enableMolstarIllustrativeOutline({
+    plugin: {
+      canvas3d: {
+        props: {
+          postprocessing: {
+            outline: { name: 'off', params: {} },
+            occlusion: {
+              name: 'on',
+              params: {
+                multiScale: { name: 'off', params: {} },
+                radius: 7,
+                bias: 0.9,
+                blurKernelSize: 15,
+                blurDepthBias: 0.5,
+                samples: 32,
+                resolutionScale: 1,
+                color: 0x111111,
+                transparentThreshold: 0.4,
+              },
+            },
+          },
+        },
+        setProps: props => { appliedProps = props; },
+      },
+    },
+  });
+  assert.equal(appliedProps.multiSample.mode, 'off');
+  assert.equal(appliedProps.postprocessing.occlusion.name, 'on');
+  assert.equal(appliedProps.postprocessing.occlusion.params.blurKernelSize, 11);
+  assert.equal(appliedProps.postprocessing.occlusion.params.samples, 16);
+  assert.equal(appliedProps.postprocessing.occlusion.params.resolutionScale, 0.5);
+  assert.equal(appliedProps.postprocessing.occlusion.params.radius, 7);
+  assert.equal(appliedProps.postprocessing.occlusion.params.color, 0x111111);
 }

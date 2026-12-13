@@ -528,8 +528,8 @@ function WorkspaceAppLayout({
           </div>
           <header className="topbar">
             <EditorTabs group={fullViewGroup ?? "main"} state={layoutState} actions={actions} readOnly={hostedMcpWidget} />
-            {/* Codex keeps "Open in" at the end of the thread header, left of the right dock. */}
-            {!hostedMcpWidget ? <div className="topbar-actions"><OpenInEditorMenu state={layoutState} actions={actions} /></div> : null}
+            {/* Standalone desktop keeps "Open in" at the end of the topbar; the Codex MCP host already renders its own Open menu above the expanded widget frame. */}
+            {!hostedMcpWidget && !window.BuretteMcpWorkspace ? <div className="topbar-actions"><OpenInEditorMenu state={layoutState} actions={actions} /></div> : null}
           </header>
         </>
       )}

@@ -1042,6 +1042,7 @@
     } finally {
       subscription?.unsubscribe?.();
     }
+    state.plugin?.canvas3d?.setProps?.({ multiSample: { mode: 'off' } });
     state.sceneVersion++;
     warnings.push('MVS loading is delegated directly to Mol* viewer.loadMvsData.');
     return { format, loaded: true };
@@ -1091,6 +1092,7 @@
     } else {
       throw coded('INVALID_ARGS', `Unsupported story action: ${action}.`);
     }
+    state.plugin?.canvas3d?.setProps?.({ multiSample: { mode: 'off' } });
     state.sceneVersion++;
     return { action, ...storySummary() };
   }

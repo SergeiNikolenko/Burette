@@ -80,10 +80,84 @@ for (const mode of ['orthographic', 'perspective']) {
   root.innerHTML = '<div class="buret-docking-pose-main"></div>';
   const cells = new Map();
   const manager = { state: { current: 'motion', isPlaying: false } };
-  const plugin = { managers: { snapshot: manager }, state: { data: { cells } } };
-  const model = { transform: { ref: 'model', parent: 'frames', transformer: { id: 'ms-plugin.model-from-trajectory' }, params: { modelIndex: 2 } } };
+  let stateUpdates = 0;
+  let failCommit = false;
+  const plugin = {
+    managers: { snapshot: manager },
+    state: {
+      data: {
+        cells,
+        build: () => {
+          let targetRef = '';
+          let updater = null;
+          return {
+            to(ref) {
+              targetRef = ref;
+              return {
+                update(fn) {
+                  updater = fn;
+                  return this;
+                },
+                commit: async () => {
+                  if (failCommit) throw new Error('commit failed');
+                  const cell = cells.get(targetRef);
+                  if (cell && updater) {
+                    cell.transform.params = updater(cell.transform.params);
+                    cell.obj = { data: { modelIndex: cell.transform.params.modelIndex } };
+                    stateUpdates += 1;
+                  }
+                },
+              };
+            },
+          };
+        },
+      },
+    },
+  };
+  class MockCustomProperties {
+    constructor() {
+      this.disposed = false;
+    }
+    dispose() {
+      this.disposed = true;
+    }
+  }
+  const sharedSymmetry = { spacegroup: 'P1' };
+  const sharedBonds = { count: 1 };
+  const makeFrame = (i) => ({
+    id: `orig-${i}`,
+    modelNum: i + 1,
+    atomicConformation: { id: `conf-${i}`, x: new Float32Array([i, i + 1]), y: new Float32Array([0, 1]), z: new Float32Array([0, 0]) },
+    customProperties: new MockCustomProperties(),
+    _dynamicPropertyData: Object.assign(Object.create(null), {
+      __Center__: [i, 0, 0],
+      __UnwrappedConformation__: () => ({}),
+      __PeriodicBox__: { size: [10, 10, 10] },
+      model_symmetry: sharedSymmetry,
+      index_pair_bonds: sharedBonds,
+    }),
+  });
+  const origFrames = [0, 1, 2, 3].map(makeFrame);
+  const origTrajectory = {
+    frameCount: origFrames.length,
+    duration: origFrames.length,
+    representative: origFrames[0],
+    getFrameAtIndex: i => origFrames[i],
+  };
+  const model = { transform: { ref: 'model', parent: 'frames', transformer: { id: 'ms-plugin.model-from-trajectory' }, params: { modelIndex: 2 } }, obj: { data: {} } };
   cells.set('model', model);
-  cells.set('frames', { obj: { data: { frameCount: 4 } } });
+  cells.set('frames', { obj: { data: origTrajectory, props: { label: 'Trajectory' } } });
+  window.BuretteTrajectorySmoothing = {
+    smoothCoordinates({ frames: inputFrames }) {
+      const smoothed = [0, 1, 2, 3, 4, 5].map(i => ({
+        x: new Float32Array([i * 0.5, i * 0.5 + 1]),
+        y: new Float32Array([0, 1]),
+        z: new Float32Array([0, 0]),
+      }));
+      assert.equal(inputFrames.length, 4);
+      return { frames: smoothed, frameCount: smoothed.length };
+    },
+  };
   const frames = [];
   const scrub = source.slice(source.indexOf('  function installScrubNumberField('), source.indexOf('  function formatTrajectoryTimeNs('));
   const setup = source.slice(source.indexOf('  function storyTrajectoryModel('), source.indexOf('  function renderMolstarStoryControls('));
@@ -95,8 +169,13 @@ for (const mode of ['orthographic', 'perspective']) {
   );
   const story = { current: { id: 'motion' }, isPlaying: false };
   sync(root, story);
-  let slider = root.querySelector('input');
+  let slider = root.querySelector('input[type=range]');
   assert.equal(slider.value, '3');
+  let loop = root.querySelector('[data-buret-story-trajectory-loop]');
+  assert.equal(loop.textContent, 'Loop');
+  let smooth = root.querySelector('.buret-trajectory-smooth-button');
+  assert.equal(smooth.textContent, 'Smooth');
+  assert.equal(smooth.getAttribute('aria-pressed'), 'false');
   const speed = root.querySelector('input[type=number]');
   for (const [input, expected] of [['0', '0.1'], ['65', '60'], ['', '60'], ['7.5', '7.5']]) {
     speed.value = input;
@@ -108,10 +187,14 @@ for (const mode of ['orthographic', 'perspective']) {
   sync(root, { current: { id: 'still' } });
   sync(root, story);
   assert.equal(root.querySelector('input[type=number]').value, '5');
-  slider = root.querySelector('input');
-  root.querySelector('button').click();
+  slider = root.querySelector('input[type=range]');
+  loop = root.querySelector('[data-buret-story-trajectory-loop]');
+  smooth = root.querySelector('.buret-trajectory-smooth-button');
+  loop.click();
+  assert.equal(loop.textContent, 'Stop');
   await done();
-  root.querySelector('button').click();
+  loop.click();
+  assert.equal(loop.textContent, 'Loop');
   assert.equal(slider.value, '4');
   for (const value of ['3', '1']) {
     slider.value = value;
@@ -119,12 +202,58 @@ for (const mode of ['orthographic', 'perspective']) {
   }
   await done();
   assert.deepEqual(frames, [3, 0]);
-  root.querySelector('button').click();
+  smooth.click();
+  assert.equal(smooth.disabled, true);
+  assert.equal(slider.disabled, true);
+  assert.equal(loop.disabled, true);
+  await done();
+  assert.equal(smooth.disabled, false);
+  assert.equal(slider.disabled, false);
+  assert.equal(loop.disabled, false);
+  assert.equal(smooth.getAttribute('aria-pressed'), 'true');
+  const smoothedTraj = cells.get('frames').obj.data;
+  assert.equal(smoothedTraj.frameCount, 6);
+  const sm0 = smoothedTraj.getFrameAtIndex(0);
+  const sm1 = smoothedTraj.getFrameAtIndex(1);
+  assert.ok(sm0.customProperties instanceof MockCustomProperties);
+  assert.ok(sm1.customProperties instanceof MockCustomProperties);
+  assert.notEqual(sm0.customProperties, origFrames[0].customProperties);
+  assert.notEqual(sm0.customProperties, sm1.customProperties);
+  sm0.customProperties.dispose();
+  assert.equal(origFrames[0].customProperties.disposed, false);
+  assert.equal(sm1.customProperties.disposed, false);
+  assert.equal('__Center__' in sm0._dynamicPropertyData, false);
+  assert.equal('__UnwrappedConformation__' in sm0._dynamicPropertyData, false);
+  assert.equal('__PeriodicBox__' in sm0._dynamicPropertyData, false);
+  assert.equal(sm0._dynamicPropertyData.model_symmetry, sharedSymmetry);
+  assert.equal(sm0._dynamicPropertyData.index_pair_bonds, sharedBonds);
+  assert.deepEqual(sm1._dynamicPropertyData.__TrajectoryInfo__, { index: 1, size: 6 });
+  assert.equal(slider.max, '6');
+  assert.equal(stateUpdates, 1);
+  smooth.click();
+  await done();
+  assert.equal(smooth.getAttribute('aria-pressed'), 'false');
+  assert.equal(cells.get('frames').obj.data, origTrajectory);
+  assert.equal(slider.max, '4');
+  assert.equal(stateUpdates, 2);
+  const trajObjBeforeError = cells.get('frames').obj;
+  failCommit = true;
+  smooth.click();
+  await done();
+  failCommit = false;
+  assert.equal(cells.get('frames').obj, trajObjBeforeError);
+  assert.equal(root.querySelector('.buret-story-trajectory').frameCount, 4);
+  assert.equal(smooth.getAttribute('aria-pressed'), 'false');
+  assert.equal(slider.max, '4');
+  assert.equal(smooth.disabled, false);
+  assert.equal(slider.disabled, false);
+  assert.equal(loop.disabled, false);
+  loop.click();
   manager.state.current = 'still';
   cells.clear();
   sync(root, { current: { id: 'still' } });
   await done();
-  assert.equal(root.querySelector('input'), null);
+  assert.equal(root.querySelector('input[type=range]'), null);
   assert.deepEqual(frames, [3, 0]);
   await window.happyDOM.close();
 }
@@ -194,4 +323,72 @@ for (const mode of ['orthographic', 'perspective']) {
   assert.equal(updates.length, 1);
   assert.equal(updates[0][0], cells.get('mesh'));
   assert.deepEqual(updates[0][1], { ignoreLight: true });
+}
+
+{
+  const { Window } = await import('happy-dom');
+  const window = new Window();
+  const document = window.document;
+  try {
+    const renderSource = source.slice(
+      source.indexOf('  function renderMolstarStoryControls()'),
+      source.indexOf('  function disposeDockingPoseControls()'),
+    );
+    let detailsHidden = 0;
+    const entries = [
+      { id: 'step-1', index: 0, name: 'Intro', current: true },
+      { id: 'step-2', index: 1, name: 'Pocket', current: false },
+    ];
+    const scope = {
+      window,
+      document,
+      molstarStoryState: () => ({ available: true, isPlaying: false }),
+      molstarStoryControlEntries: () => entries,
+      updateMolstarStoryControls: () => false,
+      hideMolstarStoryDetails: () => { detailsHidden += 1; },
+      activeMolstarPrepared: null,
+      sceneTreeIconElement: () => document.createElement('span'),
+      APP_ICON_DATA: { Menu: {}, ChevronRight: {}, ChevronDown: {}, InfoCircle: {}, Check: {} },
+      installHoverNameMarquee() {},
+      activeConfig: {},
+      resolveViewerTheme: () => 'light',
+      setSceneTreeOpen() {},
+      createMarqueeRowName: (_btn, text) => {
+        const span = document.createElement('span');
+        span.textContent = text;
+        return span;
+      },
+      storyStepListLabel: name => name,
+      scheduleMolstarStoryDetails() {},
+      scheduleMolstarStoryDetailsHide() {},
+      controlMolstarStory: () => Promise.resolve(),
+      reportMolstarStoryToHost: () => Promise.resolve(),
+      repositionDockingPoseControlsForLayout() {},
+      styleDockingPoseSurface() {},
+      restoreDockingPoseControlsPosition() {},
+      initDockingPoseControlsDrag: () => () => {},
+    };
+    const render = new Function(
+      ...Object.keys(scope),
+      `let molstarStoryDetailsTimer = 0; ${renderSource}; return renderMolstarStoryControls;`,
+    )(...Object.values(scope));
+    render();
+    const root = document.querySelector('.buret-molstar-story');
+    const trigger = root.querySelector('.buret-docking-pose-current');
+    const firstOption = root.querySelector('.buret-docking-pose-file');
+    trigger.click();
+    assert.equal(root.classList.contains('buret-docking-poses-files-open'), true);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    firstOption.focus();
+    const escapeEvent = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    firstOption.dispatchEvent(escapeEvent);
+    assert.equal(escapeEvent.defaultPrevented, true);
+    assert.equal(root.classList.contains('buret-docking-poses-files-open'), false);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, trigger);
+    assert.ok(detailsHidden >= 2);
+    root.__buretStoryDragCleanup?.();
+  } finally {
+    await window.happyDOM.close();
+  }
 }
