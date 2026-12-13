@@ -363,6 +363,13 @@ below the scene in tall or narrow workspaces if the lower group is free.
 Closing the panel restores previews in the step list. The preview uses the
 space below the list when that offers more room than its right edge.
 
+Use the left and right arrow keys to navigate when the viewer has focus.
+Story uses the authored view until the reader moves the camera. During that
+session, steps that share the same reference resource, model, assembly and
+placement follow the last manual view, including when a ligand changes.
+Use the same reference resource across steps to preserve that continuity.
+Reset the camera to return to authored views for that reference.
+
 To include motion in a step, bundle one multi-frame XYZ or multi-model PDB
 resource in the archive, parse it in that snapshot and set the structure's
 zero-based `model_index` to the starting frame. Keep a consistent atom order.
@@ -380,8 +387,8 @@ per step within 512 KiB total. The viewer only reads archive images, omits raw
 HTML and falls back to alt text for unavailable images. Only the displayed step
 sends image data to its panel. Tool observations remain text-only.
 
-Pause the Story to inspect frames. Leaving the step ends frame playback. Returning loads the
-authored starting frame. For a fixed reference, include a single-frame
+Pause the Story to inspect frames. Leaving the step stops playback. In Auto, returning
+to that step restores the last selected frame. For a fixed reference, include a single-frame
 resource. Use a bounded sample from long runs and give the original frame
 indices and sampling interval in its caption.
 
