@@ -453,7 +453,7 @@ const controlContext = vm.createContext({
   minimumTrajectoryLoopDelay: () => 0, trajectoryDelayToFps: () => 240,
   postHostMessage: () => {}, updateViewportAnimateState: () => {}, xyzSingleFrameSceneActive: () => false,
   trajectoryPoseLabel: (prepared, label, index) => `${label} ${index + 1} / ${prepared.poseCount}`,
-  restoreDockingPoseControlsPosition: () => {}, installScrubNumberField: () => {}, installDockingPoseInteractionIsolation: () => {}, installDockingPoseHoverSuppression: () => {}, initDockingPoseControlsDrag: () => {},
+  styleDockingPoseSurface: () => {}, restoreDockingPoseControlsPosition: () => {}, installScrubNumberField: () => {}, installDockingPoseInteractionIsolation: () => {}, installDockingPoseHoverSuppression: () => {}, initDockingPoseControlsDrag: () => {},
   clearMolstarTrajectoryHover: () => {}, afterNativeTrajectoryPaint: () => Promise.resolve(), readNativeTrajectoryPositionFromDom: () => null,
 });
 const controlFunctions = ['agentActionFailure', 'agentFrameIndexFailure', 'setStructurePoseFromAction', 'nativeTrajectoryFrameCount', 'nativeTrajectoryModelTransform', 'readNativeTrajectoryPosition', 'readTrajectoryControlIndex',

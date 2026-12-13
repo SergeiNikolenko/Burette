@@ -104,6 +104,7 @@ export const ThemeAuto = /* @__PURE__ */ appIcon("ThemeAuto");
 export const Orbit = /* @__PURE__ */ appIcon("Orbit");
 export const Focus = /* @__PURE__ */ appIcon("Focus");
 export const GripVertical = /* @__PURE__ */ appIcon("GripVertical");
+export const Menu = /* @__PURE__ */ appIcon("Menu");
 export const GripHorizontal = /* @__PURE__ */ appIcon("GripHorizontal");
 export const Move = /* @__PURE__ */ appIcon("Move");
 export const MoveHorizontal = /* @__PURE__ */ appIcon("MoveHorizontal");

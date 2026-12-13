@@ -110,7 +110,7 @@ test('multiple models in a Story remain under step navigation', () => {
   const entries = ['overview', 'detail'].map(key => ({ key, snapshot: { id: key } }));
   const activeViewer = { plugin: { managers: { snapshot: { state: { entries, current: 'detail' } } } } };
   const context = {
-    activeViewer, activeMolstarPrepared: { kind: 'mvs' }, activeConfig: {},
+    activeViewer, activeMolstarPrepared: { kind: 'mvs' }, activeDynamicSceneBasePrepared: null, activeConfig: {},
     liveSuperpositionRootStructures: () => ['a', 'b', 'c', 'd'].map(ref => ({ cell: { transform: { ref } } })),
     dynamicSceneRefSignature: () => 'abcd', structureOverlayAvailable: () => false,
     superpositionStructureLabel: (_, wrapper) => wrapper.cell.transform.ref,

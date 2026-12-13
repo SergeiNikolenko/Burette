@@ -67,7 +67,8 @@ For example, use frame 0 for an overview, the moving sequence on the next
 step, and a separate single-frame resource for a fixed close-up. Keep atom
 order and topology consistent. Use one moving model per step.
 
-Pause Story playback. **Play frames** and the slider explore this step
+Pause Story playback. The unified trajectory playback bar (**Loop** / **Stop**,
+frame slider, **fps** scrub field, and **Smooth**) explores this step
 independently. Frame numbers on screen start at 1. Check two distinct frames,
 pause, advance and return. Verify the geometry changes and the starting frame
 is restored. Record actual source frame indices, sampling stride and time
@@ -108,6 +109,10 @@ show a representative sample and retain the original separately.
   (~`0.035–0.045 × distance` in Å, e.g. `4.5–5.0` at ~`125 Å` overview vs
   `1.5–2.0` at ~`40 Å` close-up) and place labels outside the molecular
   silhouette shifted toward the camera so helices never slice through text.
+- **Legible sticks, CPK heteroatoms & offset callouts:** Keep `ball_and_stick`
+  slim (`size_factor: 0.45–0.65`), apply thematic colors to carbons only so CPK
+  heteroatoms (N/O/S/P) remain immediately readable, and use offset callouts
+  with leader lines whenever labels would otherwise crowd the pocket.
 - **Compact archives & in-place updates:** Strip hydrogens when not required and
   package binder-only overlay files instead of duplicating the receptor PDB so
   `.mvsx` archives stay small and open fast. When iterating on a Story that is

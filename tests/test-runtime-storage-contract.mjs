@@ -72,7 +72,6 @@ assert.deepEqual(storageConstants(gridViewer), sortedPairs([
 ]));
 
 assert.deepEqual(literalStorageKeys(viewer), [
-  "buret.dockingPoseControls.position",
   "buret.dockingPoseControls.position.version",
   "buret.sequence.height",
   "buret.toolbar.collapsed",
@@ -84,6 +83,9 @@ assert.deepEqual(literalStorageKeys(viewer), [
 ]);
 assert.deepEqual(literalStorageKeys(gridViewer), []);
 
+assert.match(viewer, /function dockingPosePositionStorageKey\(root\)/);
+assert.match(viewer, /\? 'buret\.molstarStoryControls\.position'/);
+assert.match(viewer, /: 'buret\.dockingPoseControls\.position'/);
 assert.match(viewer, /return `\$\{SDF_CONTEXT_STYLE_STORAGE_KEY\}\.\$\{documentId\}`/);
 assert.match(viewer, /return `\$\{SDF_CONTEXT_STYLE_STORAGE_KEY\}\.fallback-\$\{stableTextHash\(fallback\)\}`/);
 assert.match(viewer, /return `\$\{SDF_CONTEXT_OPACITY_STORAGE_KEY\}\.\$\{documentId\}`/);
