@@ -266,7 +266,10 @@ export function useAppViewerStateMessages({
       if (!story) return true;
       setStructureStories((previous) => ({ ...previous, [story.documentId]: story }));
       // Receiving Story metadata must not change the user's panel layout.
-      if (body.type === "openStructureStory") openDockTab("right", "story");
+      if (body.type === "openStructureStory") {
+        if (story.source === "mvs") toggleDockTab("right", "story");
+        else openDockTab("right", "story");
+      }
       return true;
     }
 

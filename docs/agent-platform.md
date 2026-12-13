@@ -12,6 +12,26 @@ omit compute tools and Jobs/Chemical Space/folding panels. Browser agent shells
 with a compute backend retain those capabilities. Unsaved sketches have no
 filesystem application actions. Annotation batches belong to one page/document
 and are cleared when it is replaced or the user returns to Recent files.
+In Annotate mode, click an atom or drag a region to comment. The wheel zooms
+the structure, and holding Space temporarily returns the canvas to camera
+controls. Use the information button to open or close Story. Notes and captured
+images stay with the current Story step and trajectory frame. Closing Annotate
+keeps pending notes on the open page. The trash button discards the current
+view's notes after confirmation. Send includes the current view only.
+When the camera or viewport changes, the old region disappears from the
+canvas. Its note remains available under Other views. A saved screenshot
+keeps the original framing. Each view holds up to 20 notes. If text and
+structured selections exceed 256 KiB, reduce the selection or shorten notes
+before sending. The draft remains editable.
+
+In a Story, open Scene to see the current step and its structures and annotations.
+Hover over a component or its callout to highlight the pair. Double-click to
+focus the camera. A single unambiguous label can name a component, with its
+original chain or residue ID retained. Ambiguous selections keep their source
+names. On a single untransformed multi-model trajectory starting at frame one,
+Auto can follow a callout with a unique atom at its original endpoint. Author
+moving callouts with explicit atom selectors whenever possible.
+
 Workspace navigation uses a sidebar toggle, or an icon menu in compact cards;
 it has no redundant product-title button. File and molecular toolbar text share
 the same typography when they occupy one header band.
@@ -335,12 +355,11 @@ space below the list when that offers more room than its right edge.
 To include motion in a step, bundle one multi-frame XYZ or multi-model PDB
 resource in the archive, parse it in that snapshot and set the structure's
 zero-based `model_index` to the starting frame. Keep a consistent atom order.
-When exactly one multi-frame model is available, **Play frames** and a
-one-based slider control it independently of **Play Story**. Choose 1, 2, 5,
-10, 15, 20 or 30 fps. The viewer waits for the current frame to finish before
-starting another. It retains speed when revisiting a step. Large, high-resolution
-Story views temporarily reduce rendering resolution during direct rotation or
-zoom and restore it at rest. Auto uses slimmer default MVS ball-and-stick
+When exactly one multi-frame model is available, **Loop** and a
+one-based slider control it independently of **Play Story**. Choose 0.1 to 60 fps.
+**Smooth** switches between the original and smoothed trajectories. The viewer waits for the current frame to finish before
+starting another. It retains speed when revisiting a step. Story views keep their rendering resolution
+during rotation and zoom. Auto uses slimmer default MVS ball-and-stick
 geometry and respects non-default size factors.
 
 The Story panel accepts Markdown lists, quotes, code and tables. Add a bundled

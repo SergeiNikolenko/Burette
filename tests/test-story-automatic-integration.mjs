@@ -34,8 +34,9 @@ try {
     precompile: async () => {},
   };
   let presets = 0;
+  let preset = 'automatic';
   BuretteStory.install(plugin, {
-    settings: () => ({ preset: 'automatic', appearance: 'illustrative' }),
+    settings: () => ({ preset, appearance: 'illustrative' }),
     appearance: () => plugin.managers.structure.component.setOptions({
       ...plugin.managers.structure.component.state.options, ignoreLight: true,
     }),
@@ -109,6 +110,74 @@ try {
     }), (step ? colors.slice().reverse() : colors).map(color => ['uniform', color, step ? 0.65 : 1, true]));
   }
   console.log('Four independent Story colors, opacity and cached return passed');
+
+  const sample = await readFile(new URL('../samples/mini.pdb', import.meta.url), 'utf8');
+  const atoms = sample.split('\n').filter(line => line.startsWith('ATOM')).join('\n')
+    .replace('   0.722   1.271', '  -1.204   0.176');
+  const frames = ['0.000', '4.000'].map((x, i) =>
+    `MODEL        ${i + 1}\n${atoms.replace('   0.000   0.000   0.000', `   ${x}   0.000   0.000`)}\nENDMDL\n`);
+  const resourcesByStep = frames.map((_, i) => ({
+    name: `motion-${i}.pdb`, content: new TextEncoder().encode(frames.slice(0, i + 1).join('') + 'END\n'),
+  }));
+  const callout = (text, end) => ({
+    kind: 'primitives', params: { label_background_color: '#224488' }, children: [
+      { kind: 'primitive', params: { kind: 'tube', start: [10, 10, 10], end, radius: 0.2 } },
+      { kind: 'primitive', params: { kind: 'label', position: [10, 10, 10], text, label_size: 2 } },
+    ],
+  });
+  const motion = await createMVSX({ kind: 'multiple', metadata: { version: '1' },
+    snapshots: resourcesByStep.map(({ name }) => ({
+      metadata: { key: name, title: name, linger_duration_ms: 1000, transition_duration_ms: 0 },
+      root: { kind: 'root', children: [
+        { ...snapshots[0].root.children[0], params: { url: name } },
+        callout('Target', [0, 0, 0]),
+        callout('Ambiguous', [-1.204, 0.176, 0]),
+        callout('Unbound', [0.001, 0, 0]),
+      ] },
+    })),
+  }, resourcesByStep);
+  await loadMVSData(plugin, motion, 'mvsx', { replaceExisting: true });
+  const state = plugin.state.data;
+  const anchorPositions = () => Object.fromEntries([...state.cells.values()]
+    .filter(c => c.transform.transformer.id === 'mvs.mvs-inline-primitive-data')
+    .map(c => {
+      const { primitives, positionCache } = c.obj.data;
+      const [{ params: { end } }, { params: { text } }] = primitives;
+      return [text, Array.isArray(end) ? end : positionCache.get(JSON.stringify(end))[1].center.map(Math.fround)];
+    }));
+  const expected = { Target: [0, 0, 0], Ambiguous: [-1.204, 0.176, 0], Unbound: [0.001, 0, 0] };
+  assert.deepEqual(anchorPositions(), expected);
+  const camera = plugin.canvas3d.camera;
+  const text = [...state.cells.values()].find(c => c.obj?.data?.repr?.renderObjects?.[0]?.type === 'text').obj.data.repr;
+  const values = text.renderObjects[0].values;
+  for (const mode of ['perspective', 'orthographic']) {
+    Object.assign(camera.viewport, { width: 840, height: 685 });
+    camera.setState({ mode, position: [0, 0, -40], target: [0, 0, 0], up: [0, 1, 0], radius: 30, radiusMax: 30 }, 0);
+    camera.update();
+    const range = mode === 'perspective' ? Math.hypot(10, 10, 50) : 50;
+    const base = values.aDepth.ref.value[0] * 0.95;
+    const lift = values.uOffsetZ.ref.value + base;
+    assert.ok(lift * 50 / range > 10.2, 'text and background render in front of the nearest face of the tube');
+    const magnification = mode === 'perspective' ? (range - base) / (range - lift) : 1;
+    assert.ok(Math.abs(values.uSizeFactor.ref.value * magnification - text.props.sizeFactor) < 1e-6);
+    assert.equal(values.uOffsetX.ref.value, 0);
+    camera.viewport.width = mode === 'perspective' ? 338 : 420;
+    camera.update();
+    assert.ok(values.uOffsetX.ref.value > 0, 'the left callout moves inside the narrower Story viewport');
+    camera.viewport.width = 840;
+    camera.update();
+    assert.equal(values.uOffsetX.ref.value, 0, 'closing Story restores the authored placement');
+  }
+  for (const option of ['automatic', 'automatic', 'default']) {
+    preset = option;
+    await manager.applyNext(1);
+    const model = plugin.managers.structure.hierarchy.current.structures[0].model.cell.transform;
+    await state.build().to(model.ref).update({ ...model.params, modelIndex: 1 }).commit();
+    assert.deepEqual(anchorPositions(), { ...expected, Target: option === 'automatic' ? [4, 0, 0] : [0, 0, 0] });
+    await manager.applyNext(-1);
+    assert.deepEqual(anchorPositions(), expected);
+  }
+  console.log('Story callouts track unique atoms on seek and cached return only in Auto');
 } finally {
   plugin.dispose();
   dom.happyDOM.abort();

@@ -142,3 +142,20 @@ test('Automatic keeps Illustrative ignoreLight on primitive shapes even when str
   assert.equal(loaded.find(t => t.ref === 'lines-shape').params.ignoreLight, true);
   assert.equal(loaded.find(t => t.ref === 'label-shape').params, undefined);
 });
+
+test('Auto widens only thin callout leaders ending at a label and preserves the source', async () => {
+  const x = setup();
+  const callout = (end, radius) => ({
+    transformer: 'mvs.mvs-inline-primitive-data',
+    params: { node: { params: { label_background_color: 'red' }, children: [
+      { params: { kind: 'label', position: [1, 2, 3], label_size: 2.5 } },
+      { params: { kind: 'tube', start: [0, 0, 0], end, radius } },
+    ] } },
+  });
+  x.snapshot.data.tree.transforms.push(callout([1, 2, 3], 0.16), callout([1, 2, 0], 0.16), callout([1, 2, 3], 0.4));
+  const before = structuredClone(x.snapshot);
+  await x.plugin.state.setSnapshot(x.snapshot);
+  const loaded = x.calls.find(c => c[0] === 'snapshot')[1].data.tree.transforms;
+  assert.deepEqual(loaded.slice(-3).map(t => t.params.node.children[1].params.radius), [2.5 * 0.085, 0.16, 0.4]);
+  assert.deepEqual(x.snapshot, before);
+});

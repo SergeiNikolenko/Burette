@@ -3,6 +3,8 @@
 .native-workspace-sidebar-top {flex:none; display:flex; align-items:center; height:48px; padding:0 8px}
 .app-shell[data-native-workspace-chrome] .native-workspace-sidebar-top {height:var(--chrome-height)}
 /* Sidebar and content share the host's surface, so a hairline parts them. */
+.native-workspace-sidebar .sidebar-section {grid-template-columns:minmax(0,1fr)}
+.native-workspace-sidebar .native-workspace-page {min-width:0}
 .sidebar.native-workspace-sidebar::after {background:var(--workspace-edge-border)}
 .native-workspace-section-title {margin:0 0 0 4px; padding:2px 4px; color:var(--color-text-tertiary); font-size:var(--text-base); line-height:21px; font-weight:500}
 /* Codex lists chats as text-only rows below the icon rows. */

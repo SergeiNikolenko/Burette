@@ -101,7 +101,7 @@ try {
       ['lbl-bg-shape', {
         transform: { ref: 'lbl-bg-shape', parent: 'lbl-bg-builder', transformer: { id: 'mvs.shape-representation-3d' }, params: {} },
         obj: { data: {
-          repr: { props: { background: true, backgroundOpacity: 0.5, backgroundMargin: 0.2, borderWidth: 0.15, borderColor: 0, fontWeight: 'normal' } },
+          repr: { props: { sizeFactor: 1, background: true, backgroundOpacity: 0.5, backgroundMargin: 0.2, borderWidth: 0.15, borderColor: 0, fontWeight: 'normal' } },
           sourceData: { data: { options: { label_background_color: '#1d4ed8' }, primitives: [{ params: { kind: 'label', text: 'ECL1' } }], node: { custom: {} } } },
         } },
       }],
@@ -176,7 +176,8 @@ try {
   assert.equal(mvs.getCommits(), 1);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.backgroundOpacity, 1);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.borderWidth, 0);
-  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.fontWeight, 'bold');
+  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.fontWeight, 'normal');
+  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.sizeFactor, 1.1);
   assert.equal(mvs.cellMap.get('lbl-custom-shape').transform.params.backgroundOpacity, undefined, 'explicit molstar_label_params stays untouched');
   assert.equal(mvs.cellMap.get('lbl-bare-shape').obj.data.repr.props.background, true, 'bare white MVS label gets opaque dark pill on light background');
   assert.equal(mvs.cellMap.get('tree-lbl').transform.params.type.params.background, true, 'white mvs-custom-label gets opaque dark pill on light background');
@@ -187,6 +188,16 @@ try {
   assert.equal(mvs.cellMap.get('lbl-bare-shape').obj.data.repr.props.background, false, 'auto light pill reverts cleanly in dark mode');
   assert.equal(mvs.cellMap.get('tree-lbl').transform.params.type.params.background, false, 'mvs-custom-label auto pill reverts cleanly in dark mode');
   assert.equal(mvs.cellMap.get('tree-colored-lbl').transform.params.type.params.borderColor, 0x0f172a, 'colored mvs-custom-label gets dark knockout halo in dark mode');
+  const legacy = makeMvsHarness(false);
+  const callout = legacy.cellMap.get('lbl-bg-shape').obj.data;
+  Object.assign(callout.repr.props, { backgroundOpacity: 0.96, alpha: 0.98, borderWidth: 0 });
+  callout.sourceData.data.options.label_opacity = 0.98;
+  for (const light of [false, true, false]) {
+    await legacy.runNormalize(light);
+    const { alpha, backgroundOpacity, borderWidth } = callout.repr.props;
+    assert.deepEqual({ alpha, backgroundOpacity, borderWidth }, { alpha: 1, backgroundOpacity: 1, borderWidth: 0 },
+      'Illustrative must outline the opaque callout, not individual letter strokes on a translucent background');
+  }
   assert.deepEqual(errors, []);
   console.log('Mol* label theme: existing/new distance, angle, dihedral and atom labels passed');
 } finally {
