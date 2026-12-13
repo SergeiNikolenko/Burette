@@ -66,7 +66,7 @@
           </div>
         </div>
         <button class="buret-button buret-grip" type="button" data-drag-handle aria-label="Collapse controls" aria-expanded="true" title="Collapse controls">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h2v2H8V5Zm6 0h2v2h-2V5ZM8 11h2v2H8v-2Zm6 0h2v2h-2v-2ZM8 17h2v2H8v-2Zm6 0h2v2h-2v-2Z" fill="currentColor"/></svg>
+          <span data-buret-mode-icon="GripVertical" aria-hidden="true"></span>
         </button>
           <div class="buret-xyzrender-popover hidden" data-buret-xyzrender-popover role="dialog" aria-label="xyzrender controls">
             <div class="buret-xyzrender-popover-header">
@@ -178,7 +178,7 @@
           <span class="buret-scene-tree-header-actions">
           <button class="buret-scene-tree-header-action" type="button" data-buret-action="scene-tree-expand-all" aria-label="Collapse all" title="Collapse all"></button>
           <button class="buret-scene-tree-header-action" type="button" data-buret-action="scene-tree-close" aria-label="Close scene tree" title="Close scene tree">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <span data-buret-mode-icon="X" aria-hidden="true"></span>
           </button>
           </span>
         </div>
