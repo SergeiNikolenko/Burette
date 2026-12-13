@@ -2302,7 +2302,14 @@
     });
     if (subscription?.unsubscribe) {
       const restoreClickBindings = molstarStoryState().available ? installStoryClickBindings(viewer.plugin) : null;
+      const clearReadout = restoreClickBindings && window.molstar?.BuretteStory?.installReadout?.(viewer.plugin, {
+        closeIcon: () => sceneTreeIconElement(APP_ICON_DATA.X),
+        blocked: () => molstarLassoEnabled || !!molstarMeasureSession
+          || document.documentElement.classList.contains('buret-annotating')
+          || document.querySelector('[data-buret-molstar-annotation-target]')
+      });
       molstarStoryStateCleanup = () => {
+        clearReadout?.();
         restoreClickBindings?.();
         subscription.unsubscribe();
         if (molstarStoryReportTimer) clearTimeout(molstarStoryReportTimer);
