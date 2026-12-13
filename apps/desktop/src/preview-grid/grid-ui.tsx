@@ -1,5 +1,5 @@
 import React from "react";
-import { Copy, Cube, Download, Edit, Grid, Search } from "../components/ui/app-icons";
+import { Bolt, Copy, Cube, Download, Edit, Focus, Grid, Layers, Search } from "../components/ui/app-icons";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { GridSelectMenu } from "./grid-select-menu";
@@ -154,28 +154,11 @@ function ControlTooltip({ label, children }: { label: string; children: React.Re
   </Tooltip>;
 }
 
-function Icon({ paths }: { paths: React.ReactNode }) {
-  return (
-    <svg
-      className="ab-ico"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths}
-    </svg>
-  );
-}
-
 const ICONS = {
   generate3d: <Cube className="ab-ico" aria-hidden="true" />,
-  optimize: <Icon paths={<><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>} />,
-  energy: <Icon paths={<path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z" />} />,
-  align: <Icon paths={<><path d="m12 2 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5" /></>} />,
+  optimize: <Focus className="ab-ico" aria-hidden="true" />,
+  energy: <Bolt className="ab-ico" aria-hidden="true" />,
+  align: <Layers className="ab-ico" aria-hidden="true" />,
   cluster: <Grid className="ab-ico" aria-hidden="true" />,
   findSimilar: <Search className="ab-ico" aria-hidden="true" />,
   exportDiverse: <Download className="ab-ico" aria-hidden="true" />,

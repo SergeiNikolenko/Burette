@@ -2273,7 +2273,7 @@ assert.match(styles, /\.pin-hit/);
 assert.match(styles, /\.tab-scroll-region \{[^}]*width: max-content;[^}]*flex: 0 1 auto/s);
 assert.match(styles, /\.tab-strip-spacer \{[^}]*min-width: 0;[^}]*flex: 1 1 28px/s);
 assert.match(styles, /\.tab-shell \{[^}]*position: relative/s);
-assert.match(styles, /\.tab \{[^}]*height: 32px;[^}]*border-radius: 10px;/s);
+assert.match(styles, /\.tab \{[^}]*height: 26px;[^}]*border-radius: 8px;/s);
 assert.match(styles, /--tab-width: clamp\(90px,[^;]*240px\);/);
 assert.doesNotMatch(styles, /\.tab(?:\.active|:hover) \{[^}]*backdrop-filter:/s);
 assert.doesNotMatch(styles, /\.app-shell\s*\{[^}]*backdrop-filter:/s);
@@ -2281,13 +2281,13 @@ assert.doesNotMatch(styles, /\.dock-panel\s*\{[^}]*will-change:\s*width,\s*heigh
 // The close button sits inside the pill's right padding from the start and
 // only fades in; sliding it in from outside forced every tab to reserve the
 // slide distance on top of the button, which spread the strip out.
-assert.match(styles, /\.tab-close \{[^}]*inset-inline-end: 7px;[^}]*transform: translateY\(-50%\);/s);
+assert.match(styles, /\.tab-close \{[^}]*inset-inline-end: 5px;[^}]*transform: translateY\(-50%\);/s);
 assert.doesNotMatch(styles, /\.tab-close \{[^}]*translate\(100%/s);
 // Every tab reserves exactly the close button's room before hover reveals it,
 // so nothing shifts on hover and inactive tabs carry no dead space.
-assert.match(styles, /\.tab \{[^}]*padding: 4px 29px 4px 10px;/s);
+assert.match(styles, /\.tab \{[^}]*padding: 0 26px 0 9px;/s);
 // A tab with no close button (pinned, read-only) closes up on the right.
-assert.match(styles, /\.tab-shell > \.tab:last-child \{ padding-right: 10px; \}/);
+assert.match(styles, /\.tab-shell > \.tab:last-child \{ padding-right: 9px; \}/);
 assert.match(styles, /\.tab-shell\[data-active\] \.tab-close \{[^}]*opacity: 1;[^}]*pointer-events: auto;[^}]*background: transparent;/s);
 assert.match(styles, /\.tab-shell:hover \.tab-close/);
 assert.match(styles, /\.tab-shell:focus-within \.tab-close \{[^}]*opacity: 1;[^}]*pointer-events: auto;/s);
@@ -3771,8 +3771,10 @@ assert.match(sidebarSurface, /state\.projectsOpen/);
 assert.match(sidebarSurface, /actions\.toggleProjectsOpen/);
 assert.match(sidebarSurface, /actions\.setExpandedProjectIds/);
 assert.match(sidebarSurface, /openSidebarFile\(item\.path, permanent/);
-assert.match(sidebarSurface, /from "@\/components\/ui\/app-icon-data"/);
-assert.match(sidebarSurface, /from "@hugeicons\/react"/);
+assert.match(sidebarSurface, /from "\.\.\/ui\/app-icons"/);
+assert.match(sidebarSurface, /from "\.\.\/ui\/animated-icons"/);
+assert.match(sidebarFileBrowser, /<AnimatedSearchIcon size=\{16\} \/>/);
+assert.match(sidebarFileBrowser, /<AnimatedComposeIcon size=\{16\} \/>/);
 assert.doesNotMatch(sidebarSurface, /from "\.\.\/system-icon"/);
 assert.match(sidebarFileBrowser, /actions\.setSidebarQuery\(""\); actions\.openCommandPalette\(\)/);
 assert.doesNotMatch(sidebarFileBrowser, /from "\.\.\/shortcut-tooltip"/);
@@ -4004,7 +4006,9 @@ assert.match(themesSection, /function AdvancedSection/);
 assert.match(themesSection, /labels=\{\{ system: "System", custom: "Use custom font value" \}\}/);
 assert.match(settingsPanel, /const defaultRendererModeOptions: Array<ViewerPreferences\["rendererMode"\]> = \["auto", "molstar", "xyzrender-external"\]/);
 assert.doesNotMatch(settingsPanel, /function visibleRendererModeOptions\(current: ViewerPreferences\["rendererMode"\]\)/);
-assert.match(settingsPanel, /preferenceRow<"molstarStyle">\("Default style", "[^"]+", preferences\.molstarStyle, structureStyleOptions, defaultPreferences\.molstarStyle, \(molstarStyle\) => actions\.setPreference\("molstarStyle", molstarStyle\), structureStyleLabels\)/);
+assert.match(settingsPanel, /preferenceRow<"molstarStyle">\("Default style", "[^"]*", preferences\.molstarStyle, structureStyleOptions, defaultPreferences\.molstarStyle, \(molstarStyle\) => actions\.setPreference\("molstarStyle", molstarStyle\), structureStyleLabels\)/);
+assert.match(gridCss, /#0000FF.*#829fff/i);
+assert.match(gridCss, /#7F4C19.*#d9824b/i);
 for (const style of ["default", "illustrative", "illustrative-surface", "polymer-ligand", "cartoon", "ball-and-stick", "spacefill", "line", "molecular-surface", "blob-surface"]) {
   assert.match(settingsPanel, new RegExp(`"?${style}"?: "[A-Z][a-z ]+",`));
 }
@@ -4186,7 +4190,7 @@ assert.match(styles, /--control-fill: rgb\(244 244 244\)/);
 // Codex has no rule under the toolbar row.
 assert.doesNotMatch(styles, /\.app-shell::after \{/);
 assert.doesNotMatch(styles, /\.topbar::after/);
-assert.match(styles, /\.tab \{[\s\S]*border-radius: 10px;/);
+assert.match(styles, /\.tab \{[\s\S]*border-radius: 8px;/);
 assert.match(styles, /\.tab-close \{[\s\S]*border-radius: 8px;/);
 assert.match(styles, /\.dock-tab \{[\s\S]*border-radius: 10px;/);
 assert.doesNotMatch(welcome, /new-tab-description/);

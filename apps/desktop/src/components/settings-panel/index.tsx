@@ -172,25 +172,25 @@ export function SettingsPanel({ location, state, actions, extensions }: { locati
                 <SettingsSection
                   title="Structure rendering"
                   rows={[
-                    preferenceRow<"rendererMode">("Mode", "Preferred renderer for direct previews. Files opened normally use Auto; use Open As to choose a renderer for one file.", preferences.rendererMode, defaultRendererModeOptions, defaultPreferences.rendererMode, (rendererMode) => actions.setPreference("rendererMode", rendererMode), { auto: "Auto", molstar: "Interactive 3D", "xyzrender-external": "3D render" }),
-                    preferenceRow<"molstarStyle">("Default style", "Representation and lighting used when a structure opens.", preferences.molstarStyle, structureStyleOptions, defaultPreferences.molstarStyle, (molstarStyle) => actions.setPreference("molstarStyle", molstarStyle), structureStyleLabels),
+                    preferenceRow<"rendererMode">("Mode", "", preferences.rendererMode, defaultRendererModeOptions, defaultPreferences.rendererMode, (rendererMode) => actions.setPreference("rendererMode", rendererMode), { auto: "Auto", molstar: "Interactive 3D", "xyzrender-external": "3D render" }),
+                    preferenceRow<"molstarStyle">("Default style", "", preferences.molstarStyle, structureStyleOptions, defaultPreferences.molstarStyle, (molstarStyle) => actions.setPreference("molstarStyle", molstarStyle), structureStyleLabels),
                     {
                       label: "Desktop preview limit",
-                      description: "Maximum source file size the desktop app opens in the structure viewer.",
+                      description: "Maximum source file size opened directly",
                       control: <RangeControl value={preferences.desktopPreviewLimitMiB} min={1} max={1024} step={1} suffix="MiB" onChange={(desktopPreviewLimitMiB) => actions.setPreference("desktopPreviewLimitMiB", desktopPreviewLimitMiB)} />,
                       reset: () => actions.setPreference("desktopPreviewLimitMiB", defaultPreferences.desktopPreviewLimitMiB),
                       isModified: preferences.desktopPreviewLimitMiB !== defaultPreferences.desktopPreviewLimitMiB,
                     },
                     {
                       label: "Conformer set candidates",
-                      description: "How many conformers to ask the engine for before RMSD pruning.",
+                      description: "Candidates generated before RMSD pruning",
                       control: <RangeControl value={preferences.conformerCandidateCount} min={8} max={256} step={8} onChange={(conformerCandidateCount) => actions.setPreference("conformerCandidateCount", conformerCandidateCount)} />,
                       reset: () => actions.setPreference("conformerCandidateCount", defaultPreferences.conformerCandidateCount),
                       isModified: preferences.conformerCandidateCount !== defaultPreferences.conformerCandidateCount,
                     },
                     {
                       label: "Conformer set RMSD pruning",
-                      description: "Minimum RMSD used while pruning generated conformer sets. Lower values keep more poses.",
+                      description: "Minimum RMSD cutoff in Å",
                       control: <RangeControl value={preferences.conformerRmsdCutoff} min={0} max={3} step={0.25} onChange={(conformerRmsdCutoff) => actions.setPreference("conformerRmsdCutoff", conformerRmsdCutoff)} />,
                       reset: () => actions.setPreference("conformerRmsdCutoff", defaultPreferences.conformerRmsdCutoff),
                       isModified: preferences.conformerRmsdCutoff !== defaultPreferences.conformerRmsdCutoff,
@@ -209,32 +209,32 @@ export function SettingsPanel({ location, state, actions, extensions }: { locati
                       actionRow(
                         "Status",
                         // xtb --version is a banner with the build host; show the number only.
-                        state.xtbStatus?.installed ? ["Ready", state.xtbStatus.version?.match(/\d+(?:\.\d+)+/u)?.[0]].filter(Boolean).join(" · ") : state.xtbStatus?.installHint ?? "xTB status has not been checked.",
+                        state.xtbStatus?.installed ? ["Ready", state.xtbStatus.version?.match(/\d+(?:\.\d+)+/u)?.[0]].filter(Boolean).join(" · ") : state.xtbStatus ? "Not installed" : "Not checked",
                         "Check",
                         () => void actions.checkXtbStatus(),
                       ),
                       actionRow(
                         "Executable",
-                        state.xtbStatus?.executablePath ?? "No xTB executable found.",
+                        state.xtbStatus?.executablePath ?? "Not found",
                         "Use existing…",
                         () => void actions.chooseXtbExecutable(),
                       ),
                       actionRow(
                         "Selection",
-                        state.xtbStatus?.selectedExecutablePath ? "An explicit executable is selected." : "Burette is discovering xTB automatically.",
+                        state.xtbStatus?.selectedExecutablePath ? "Custom path" : "Automatic",
                         "Use automatically",
                         () => void actions.clearXtbExecutableSelection(),
                         !state.xtbStatus?.selectedExecutablePath,
                       ),
                       actionRow(
                         "Managed runtime",
-                        "Install xTB in an isolated Burette environment.",
+                        "",
                         "Install managed",
                         () => void actions.installXtb(),
                       ),
                       actionRow(
                         "Runs",
-                        "Open recent and active xTB jobs.",
+                        "",
                         "Jobs",
                         () => {
                           actions.openDockTab("bottom", "jobs");
@@ -262,8 +262,8 @@ export function SettingsPanel({ location, state, actions, extensions }: { locati
                   title="Files and projects"
                   rows={[
                     actionRow("Project folder", state.workspacePath ?? "No active project folder.", "Open", () => void actions.openWorkspaceFolder(), !state.workspacePath),
-                    actionRow("Add project folder", "Choose a folder to show in the sidebar project list.", "Choose", () => void actions.chooseWorkspace()),
-                    actionRow("Recent structures", "Clear saved recent structure entries.", "Clear", actions.clearRecentStructures, state.recentStructures.length === 0, true),
+                    actionRow("Add project folder", "", "Choose", () => void actions.chooseWorkspace()),
+                    actionRow("Recent structures", "", "Clear", actions.clearRecentStructures, state.recentStructures.length === 0, true),
                   ]}
                 />
               ) : null}
@@ -271,10 +271,10 @@ export function SettingsPanel({ location, state, actions, extensions }: { locati
                 <SettingsSection
                   title="System"
                   rows={[
-                    ...(isMacPlatform() ? [actionRow("Quick Look", "Refresh Finder preview registration and cache.", "Reset", () => void actions.resetQuickLook(), false, true)] : []),
-                    actionRow("Logs", isMacPlatform() ? "Open the Quick Look extension log folder." : "Open the Burette log folder.", "Open", () => void actions.openLogs()),
-                    actionRow("Diagnostics", "Export logs, environment, size report, performance marks, and recent errors.", "Export", () => void actions.exportDiagnostics()),
-                    actionRow("Runtime doctor", "Check external runtime availability for molecular workflows.", "Run", () => void actions.runExternalRuntimeDoctor()),
+                    ...(isMacPlatform() ? [actionRow("Quick Look", "Refresh Finder preview registration", "Reset", () => void actions.resetQuickLook(), false, true)] : []),
+                    actionRow("Logs", "", "Open", () => void actions.openLogs()),
+                    actionRow("Diagnostics", "", "Export", () => void actions.exportDiagnostics()),
+                    actionRow("Runtime doctor", "", "Run", () => void actions.runExternalRuntimeDoctor()),
                     ...maintenanceCacheRows,
                   ]}
                 />
@@ -336,106 +336,94 @@ function xtbSettingsRows(
   return [
     {
       label: "Method",
-      description: "GFN2 is the default for small-molecule single-point and optimization jobs.",
       control: <SelectControl value={settings.method} options={["gfn2", "gfn1", "gfn0", "gfnff"]} labels={XTB_METHOD_LABELS} onChange={(method) => update("method", method as XtbSettings["method"])} />,
       reset: () => update("method", defaultXtbSettings.method),
       isModified: settings.method !== defaultXtbSettings.method,
     },
     {
       label: "Solvent",
-      description: "Solvent name for ALPB, GBSA, COSMO, or CPCM-X.",
       control: <SelectControl value={settings.solvent} options={XTB_SOLVENT_OPTIONS} labels={XTB_SOLVENT_LABELS} onChange={(solvent) => update("solvent", solvent)} />,
       reset: () => update("solvent", defaultXtbSettings.solvent),
       isModified: settings.solvent !== defaultXtbSettings.solvent,
     },
     {
       label: "Solvation model",
-      description: "Continuum solvation model passed to xTB.",
       control: <SelectControl value={settings.solvationModel} options={["none", "alpb", "gbsa", "cosmo", "cpcmx"]} labels={XTB_SOLVATION_LABELS} onChange={(solvationModel) => update("solvationModel", solvationModel as XtbSettings["solvationModel"])} />,
       reset: () => update("solvationModel", defaultXtbSettings.solvationModel),
       isModified: settings.solvationModel !== defaultXtbSettings.solvationModel,
     },
     {
       label: "Optimization level",
-      description: "Geometry optimization level for --opt and --ohess.",
       control: <SelectControl value={settings.optLevel} options={["loose", "normal", "tight", "verytight"]} labels={XTB_OPT_LEVEL_LABELS} onChange={(optLevel) => update("optLevel", optLevel as XtbSettings["optLevel"])} />,
       reset: () => update("optLevel", defaultXtbSettings.optLevel),
       isModified: settings.optLevel !== defaultXtbSettings.optLevel,
     },
     {
       label: "Charge",
-      description: "Total molecular charge passed as --chrg.",
       control: <RangeControl value={settings.charge} min={-5} max={5} step={1} onChange={(charge) => update("charge", charge)} />,
       reset: () => update("charge", defaultXtbSettings.charge),
       isModified: settings.charge !== defaultXtbSettings.charge,
     },
     {
       label: "Unpaired electrons",
-      description: "Spin setting passed as --uhf.",
       control: <RangeControl value={settings.uhf} min={0} max={10} step={1} onChange={(uhf) => update("uhf", uhf)} />,
       reset: () => update("uhf", defaultXtbSettings.uhf),
       isModified: settings.uhf !== defaultXtbSettings.uhf,
     },
     {
       label: "Threads",
-      description: "Passed as --parallel and OMP_NUM_THREADS. Zero leaves xTB automatic.",
+      description: "0 uses automatic thread count",
       control: <RangeControl value={settings.threads} min={0} max={32} step={1} onChange={(threads) => update("threads", threads)} />,
       reset: () => update("threads", defaultXtbSettings.threads),
       isModified: settings.threads !== defaultXtbSettings.threads,
     },
     {
       label: "Accuracy",
-      description: "SCC accuracy passed as --acc; lower is more strict.",
+      description: "Lower values increase SCC convergence strictness",
       control: <RangeControl value={settings.accuracy} min={0.05} max={10} step={0.05} onChange={(accuracy) => update("accuracy", accuracy)} />,
       reset: () => update("accuracy", defaultXtbSettings.accuracy),
       isModified: settings.accuracy !== defaultXtbSettings.accuracy,
     },
     {
       label: "Electronic temperature",
-      description: "Electronic temperature in Kelvin passed as --etemp.",
-      control: <RangeControl value={settings.electronicTemperature} min={50} max={5000} step={50} onChange={(electronicTemperature) => update("electronicTemperature", electronicTemperature)} />,
+      control: <RangeControl value={settings.electronicTemperature} min={50} max={5000} step={50} suffix="K" onChange={(electronicTemperature) => update("electronicTemperature", electronicTemperature)} />,
       reset: () => update("electronicTemperature", defaultXtbSettings.electronicTemperature),
       isModified: settings.electronicTemperature !== defaultXtbSettings.electronicTemperature,
     },
     {
       label: "MD temperature",
-      description: "Thermostat temperature in Kelvin for MD and metadynamics.",
-      control: <RangeControl value={settings.mdTemperature} min={50} max={2000} step={10} onChange={(mdTemperature) => update("mdTemperature", mdTemperature)} />,
+      control: <RangeControl value={settings.mdTemperature} min={50} max={2000} step={10} suffix="K" onChange={(mdTemperature) => update("mdTemperature", mdTemperature)} />,
       reset: () => update("mdTemperature", defaultXtbSettings.mdTemperature),
       isModified: settings.mdTemperature !== defaultXtbSettings.mdTemperature,
     },
     {
       label: "MD time",
-      description: "Total dynamics length in picoseconds. Longer runs produce longer trajectories.",
-      control: <RangeControl value={settings.mdTimePs} min={0.05} max={100} step={0.05} onChange={(mdTimePs) => update("mdTimePs", mdTimePs)} />,
+      control: <RangeControl value={settings.mdTimePs} min={0.05} max={100} step={0.05} suffix="ps" onChange={(mdTimePs) => update("mdTimePs", mdTimePs)} />,
       reset: () => update("mdTimePs", defaultXtbSettings.mdTimePs),
       isModified: settings.mdTimePs !== defaultXtbSettings.mdTimePs,
     },
     {
       label: "MD step",
-      description: "Integration step in femtoseconds for MD and metadynamics.",
-      control: <RangeControl value={settings.mdStepFs} min={0.1} max={10} step={0.1} onChange={(mdStepFs) => update("mdStepFs", mdStepFs)} />,
+      control: <RangeControl value={settings.mdStepFs} min={0.1} max={10} step={0.1} suffix="fs" onChange={(mdStepFs) => update("mdStepFs", mdStepFs)} />,
       reset: () => update("mdStepFs", defaultXtbSettings.mdStepFs),
       isModified: settings.mdStepFs !== defaultXtbSettings.mdStepFs,
     },
     {
       label: "Trajectory snapshots",
-      description: "Requested trajectory frame count for MD/metadyn output and the metadynamics bias snapshot count.",
       control: <RangeControl value={settings.mdSnapshots} min={1} max={1000} step={1} onChange={(mdSnapshots) => update("mdSnapshots", mdSnapshots)} />,
       reset: () => update("mdSnapshots", defaultXtbSettings.mdSnapshots),
       isModified: settings.mdSnapshots !== defaultXtbSettings.mdSnapshots,
     },
     {
       label: "Save run files",
-      description: "Store xTB run directories such as xtb_optimize_N next to the input structure. Turn off to use temporary storage.",
+      description: "Keep output directory next to the input structure",
       control: <ToggleControl label="Save xTB run files" checked={settings.saveRunFiles} onChange={(saveRunFiles) => update("saveRunFiles", saveRunFiles)} />,
       reset: () => update("saveRunFiles", defaultXtbSettings.saveRunFiles),
       isModified: settings.saveRunFiles !== defaultXtbSettings.saveRunFiles,
     },
     {
       label: "Timeout",
-      description: "Maximum runtime for ordinary xTB jobs in seconds.",
-      control: <RangeControl value={settings.timeoutSeconds} min={30} max={1200} step={30} onChange={(timeoutSeconds) => update("timeoutSeconds", timeoutSeconds)} />,
+      control: <RangeControl value={settings.timeoutSeconds} min={30} max={1200} step={30} suffix="s" onChange={(timeoutSeconds) => update("timeoutSeconds", timeoutSeconds)} />,
       reset: () => update("timeoutSeconds", defaultXtbSettings.timeoutSeconds),
       isModified: settings.timeoutSeconds !== defaultXtbSettings.timeoutSeconds,
     },

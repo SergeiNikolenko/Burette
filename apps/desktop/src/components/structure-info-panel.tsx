@@ -6,7 +6,8 @@ import { compositionStyleMenu } from "./composition-style-menu";
 import { isAbsoluteNativeFilePath } from "../lib/native-menu-paths";
 import { basename } from "../lib/sidebar-projects";
 import { XTB_METHOD_LABELS, XTB_OPT_LEVEL_LABELS, XTB_SOLVATION_LABELS, XTB_SOLVENT_LABELS, XTB_SOLVENT_OPTIONS } from "../lib/chemistry-settings";
-import { ChevronRight as AppChevronRight, Eye as AppEye, EyeOff as AppEyeOff, Delete as AppDelete, Stopwatch, DotsHorizontal } from "./ui/app-icons";
+import { ChevronRight as AppChevronRight, Eye as AppEye, EyeOff as AppEyeOff, Delete as AppDelete, Stopwatch } from "./ui/app-icons";
+import { AnimatedMoreIcon } from "./ui/animated-icons";
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { showNativeContextMenu } from "./native-context-menu";
@@ -374,7 +375,7 @@ export function StructureInfoPanel({ gridFilterModel, document, textDocument, do
           {!hostedMcpWidget && !document.virtual && isAbsoluteNativeFilePath(document.path) ? (
             <TooltipProvider><Tooltip><TooltipTrigger asChild>
               <Button type="button" variant="ghost" size="icon-2xs" aria-label="File actions" aria-haspopup="menu" onClick={showFileActionsMenu}>
-                <DotsHorizontal aria-hidden />
+                <AnimatedMoreIcon size={16} />
               </Button>
             </TooltipTrigger><TooltipContent>File actions</TooltipContent></Tooltip></TooltipProvider>
           ) : null}
@@ -2125,7 +2126,7 @@ function TextFileInfoPanel({ document, dockDrops, actions }: { document: TextFil
           <span>{document.extension ? document.extension.toUpperCase() : "FILE"}</span>
           <TooltipProvider><Tooltip><TooltipTrigger asChild>
             <Button type="button" variant="ghost" size="icon-2xs" aria-label="File actions" aria-haspopup="menu" onClick={showFileActionsMenu}>
-              <DotsHorizontal aria-hidden />
+              <AnimatedMoreIcon size={16} />
             </Button>
           </TooltipTrigger><TooltipContent>File actions</TooltipContent></Tooltip></TooltipProvider>
         </div>
@@ -2587,12 +2588,14 @@ type EngineTool = {
 function EngineToolNotice({ tools, onCheck }: { tools: EngineTool[]; onCheck: () => void }) {
   const missing = tools.filter((tool) => !tool.installed);
   if (missing.length === 0) return null;
-  return <div className="grid gap-2">
-    {missing.map(tool => <div key={tool.name} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+  return <div className="grid gap-1">
+    {missing.map((tool, index) => <div key={tool.name} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-1 pl-2 text-sm">
       <span>{tool.name}: <span className="text-(--color-text-secondary)">not installed</span></span>
-      {tool.install ? <Button type="button" variant="secondary" size="xs" onClick={tool.install}>Install</Button> : null}
+      <div className="flex items-center gap-1.5">
+        {index === 0 ? <Button type="button" variant="ghost" size="xs" onClick={onCheck}>Check</Button> : null}
+        {tool.install ? <Button type="button" variant="secondary" size="xs" onClick={tool.install}>Install</Button> : null}
+      </div>
     </div>)}
-    <Button type="button" variant="ghost" size="xs" className="justify-self-start" onClick={onCheck}>Check again</Button>
   </div>;
 }
 

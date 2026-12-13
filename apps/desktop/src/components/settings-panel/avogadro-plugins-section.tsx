@@ -4,6 +4,7 @@ import { FEATURE_LABELS, pluginLinkUrl, type AvogadroPlugin, type AvogadroPlugin
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { SearchInput } from "../ui/search-input";
+import { AnimatedSearchIcon } from "../ui/animated-icons";
 import { ChevronDown, ChevronRight } from "../ui/app-icons";
 import "./avogadro-plugins-section.css";
 
@@ -43,7 +44,7 @@ export function AvogadroPluginsSection({ catalog, onRetry, openLink, renderPlugi
     <h2 id={headingId}>Avogadro plugins</h2>
     <Card className="settings-card">
       <div className="avogadro-plugins-toolbar">
-        <SearchInput className="avogadro-plugins-search" name="avogadroPluginSearch" aria-label="Search Avogadro plugins" placeholder="Search plugins"
+        <SearchInput className="avogadro-plugins-search" name="avogadroPluginSearch" icon={<AnimatedSearchIcon />} aria-label="Search Avogadro plugins" placeholder="Search plugins"
           maxLength={120} value={query} onValueChange={value => { setQuery(value); setPage(0); }} />
         {catalog.status === "loading" && <span role="status" className="text-sm">Loading…</span>}
       </div>

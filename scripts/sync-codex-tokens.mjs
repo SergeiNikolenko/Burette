@@ -15,8 +15,10 @@ import { join } from 'node:path';
 const root = new URL('../', import.meta.url);
 const atlasArg = process.argv.indexOf('--atlas');
 const atlas = (atlasArg > 0 ? process.argv[atlasArg + 1] : '~/Documents/Projects/InterfaceAtlas').replace(/^~/, homedir());
-const assets = join(atlas, 'snapshot-26.1007/assets');
-const sheet = (await readdir(assets)).find((name) => /^app-shared-.*\.css$/.test(name));
+const snapshotDirs = (await readdir(atlas)).filter((name) => /^snapshot-\d+\.\d+$/.test(name)).sort();
+const snapshotDir = snapshotDirs.at(-1) ?? 'snapshot';
+const assets = join(atlas, snapshotDir, 'assets');
+const sheet = (await readdir(assets)).find((name) => /^app-shared-.*\.css$/.test(name) || /^[0-9a-f]{10,}\.css$/.test(name));
 if (!sheet) throw new Error(`No app-shared stylesheet under ${assets}`);
 const css = await readFile(join(assets, sheet), 'utf8');
 

@@ -12,6 +12,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { ArrowRotateCcw, Delete, Edit, KeystrokeSearch } from "@/components/ui/app-icons";
+import { AnimatedSearchIcon } from "@/components/ui/animated-icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -109,7 +110,7 @@ export function KeyboardShortcutsSection() {
   return (
     <section className="keyboard-shortcuts-section" aria-label="Keyboard shortcuts">
       <div className="keyboard-shortcuts-controls">
-        <SearchInput className="keyboard-shortcuts-search" name="shortcutSearch" value={query} onValueChange={setQuery}
+        <SearchInput className="keyboard-shortcuts-search" name="shortcutSearch" value={query} onValueChange={setQuery} icon={<AnimatedSearchIcon />}
           placeholder={searchByKeys ? "Press shortcut to search" : "Search shortcuts"} aria-label="Search shortcuts"
           readOnly={searchByKeys} clearable={!searchByKeys} onKeyDown={onSearchKeyDown} onBlur={() => setSearchByKeys(false)}
           trailing={<ShortcutTooltip label="Search by keystrokes">

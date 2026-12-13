@@ -29,6 +29,7 @@
     "dompurify": "^3.4.16",
     "eve-raphael": "0.5.0",
     "events": "3.3.0",
+    "fflate": "0.8.3",
     "gifenc": "^1.0.3",
     "gifuct-js": "^2.1.2",
     "hast-util-to-jsx-runtime": "^2.3.6",
@@ -36,6 +37,7 @@
     "ketcher-core": "3.18.0",
     "ketcher-react": "3.18.0",
     "ketcher-standalone": "3.18.0",
+    "lottie-web": "5.13.0",
     "marked": "18.0.14",
     "mermaid": "^12.0.0",
     "miew": "0.11.1",
@@ -61,7 +63,6 @@
     "unified": "^11.0.5",
     "utif": "3.1.0",
     "vfile": "^6.0.3",
-    "xz-decompress": "0.2.3",
-    "fflate": "0.8.3"
+    "xz-decompress": "0.2.3"
   }
 }

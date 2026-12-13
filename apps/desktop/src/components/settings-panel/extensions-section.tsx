@@ -8,7 +8,7 @@ import { avogadroPluginRunner, type createAvogadroPluginRunner } from "../../lib
 import { pluginRowParts } from "./avogadro-plugin-controls";
 import { isTauriRuntime } from "../../lib/tauri";
 import { Button } from "../ui/button";
-import { DotsHorizontal } from "../ui/app-icons";
+import { AnimatedMoreIcon } from "../ui/animated-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import type { ShellActions } from "../types";
 import { CrystalsBrowser } from "./crystals-browser";
@@ -101,7 +101,7 @@ export function ExtensionsSection({ extensions, catalog: providedCatalog, plugin
           aria-label={extensions.installed ? "Remove Crystals" : "Install Crystals"}
           onClick={() => { void run(extensions.installed ? extensions.remove : extensions.installCrystals); }}>{extensions.installed ? "Remove" : "Install"}</Button>}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button ref={linkButton} variant="ghost" size="icon-toolbar" aria-label="Crystals links"><DotsHorizontal aria-hidden /></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button ref={linkButton} variant="ghost" size="icon-toolbar" aria-label="Crystals links"><AnimatedMoreIcon size={16} /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => openLink("Source")}>Source</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => openLink("Issues")}>Report an issue</DropdownMenuItem>

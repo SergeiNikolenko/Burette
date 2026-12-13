@@ -71,7 +71,7 @@ function Button({
         appAction && (toolbar ? "h-(--spacing-token-button-composer) rounded-(--radius-button-toolbar) px-(--spacing-button-toolbar-inline) py-0 text-sm leading-[18px] [&_svg]:size-4"
           // Codex settings Select trigger: the toolbar button with 12px insets and a
           // 14px tertiary chevron.
-          : size === "settings" ? "h-(--spacing-token-button-composer) max-w-full justify-between rounded-(--radius-button-toolbar) px-3 py-0 text-sm leading-[18px] [&>svg:last-child]:size-3.5 [&>svg:last-child]:text-(--color-text-tertiary)"
+          : size === "settings" ? "h-(--spacing-token-button-composer) max-w-full justify-between rounded-full px-3 py-0 text-sm leading-[18px] [&>svg:last-child]:size-3.5 [&>svg:last-child]:text-(--color-text-tertiary)"
           : size === "xs" ? "h-6 rounded-(--radius-button-action) px-2 py-0 text-xs leading-4"
           : "rounded-(--radius-button-action) px-4 py-1.5 text-base leading-[18px]"),
         size === "icon-toolbar" && "aspect-square shrink-0 px-0",

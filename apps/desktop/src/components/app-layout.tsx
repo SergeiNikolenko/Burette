@@ -13,7 +13,7 @@ import { usePanelEdgeVariables } from "./ui/use-panel-edge-variables";
 import { SidebarFileOperations } from "./sidebar/file-operations";
 import { WorkspaceMenus } from "./workspace-menus";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowLeft, ArrowRight, SidebarLeft, SidebarLeftHidden } from "@/components/ui/app-icons";
+import { ChevronLeft, ChevronRight, SidebarLeft, SidebarLeftHidden } from "@/components/ui/app-icons";
 import { RightDockToggle } from "./workspace-panes/right-dock-toggle";
 import { FullViewExitButton } from "./workspace-panes/full-view-exit";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -474,32 +474,6 @@ function WorkspaceAppLayout({
         <>
           {!hostedMcpWidget ? (
             <div className="chrome-leading-controls" data-tauri-drag-region>
-              <div className="tab-history-controls" aria-label="Navigation history">
-                <ShortcutTooltip label="Back" shortcut={defaultShortcutLabel("view.navigate-back")}>
-                  <ToolbarButton
-                    type="button"
-                    className="tab-history-button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={actions.navigateBack}
-                    disabled={!actions.canNavigateBack}
-                    aria-label="Back"
-                  >
-                    <ArrowLeft size={16} aria-hidden />
-                  </ToolbarButton>
-                </ShortcutTooltip>
-                <ShortcutTooltip label="Forward" shortcut={defaultShortcutLabel("view.navigate-forward")}>
-                  <ToolbarButton
-                    type="button"
-                    className="tab-history-button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={actions.navigateForward}
-                    disabled={!actions.canNavigateForward}
-                    aria-label="Forward"
-                  >
-                    <ArrowRight size={16} aria-hidden />
-                  </ToolbarButton>
-                </ShortcutTooltip>
-              </div>
               {window.BuretteMcpWorkspace && !nativeExpanded ? (
                 <NativeWorkspaceMenu state={layoutState} actions={actions} />
               ) : (
@@ -518,6 +492,32 @@ function WorkspaceAppLayout({
                   </ToolbarButton>
                 </ShortcutTooltip>
               )}
+              <div className="tab-history-controls" aria-label="Navigation history">
+                <ShortcutTooltip label="Back" shortcut={defaultShortcutLabel("view.navigate-back")}>
+                  <ToolbarButton
+                    type="button"
+                    className="tab-history-button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={actions.navigateBack}
+                    disabled={!actions.canNavigateBack}
+                    aria-label="Back"
+                  >
+                    <ChevronLeft size={15} aria-hidden />
+                  </ToolbarButton>
+                </ShortcutTooltip>
+                <ShortcutTooltip label="Forward" shortcut={defaultShortcutLabel("view.navigate-forward")}>
+                  <ToolbarButton
+                    type="button"
+                    className="tab-history-button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={actions.navigateForward}
+                    disabled={!actions.canNavigateForward}
+                    aria-label="Forward"
+                  >
+                    <ChevronRight size={15} aria-hidden />
+                  </ToolbarButton>
+                </ShortcutTooltip>
+              </div>
             </div>
           ) : null}
           <div className="chrome-trailing-controls" ref={trailingControlsRef} data-tauri-drag-region>

@@ -2,7 +2,8 @@ import { useRef, useState, type RefObject } from "react";
 import type { SshConnection } from "../../lib/ssh-projects";
 import { isMacPlatform } from "../../lib/platform";
 import { NativeDropdownMenu } from "../native-dropdown-menu";
-import { DotsHorizontal, SidebarGlobe } from "../ui/app-icons";
+import { SidebarGlobe } from "../ui/app-icons";
+import { AnimatedMoreIcon } from "../ui/animated-icons";
 import { Button, ButtonStyleContext } from "../ui/button";
 import { Card } from "../ui/card";
 import { Switch } from "../ui/switch";
@@ -54,7 +55,7 @@ function ConnectionRow({ connection, onCheck, onRemove, onEnabledChange, onAddFo
       { kind: "item", id: "add-folder", text: "Add folder", disabled: busy || !connection.enabled, action: () => onAddFolder(connection.host) },
       { kind: "separator" },
       { kind: "item", id: "remove", text: "Remove connection", disabled: busy, action: () => setRemoving(true) },
-    ]} trigger={<Button ref={menuButton} variant="ghost" size="icon-sm" aria-label={`Options for ${connection.name}`}><DotsHorizontal size={16} aria-hidden /></Button>} />
+    ]} trigger={<Button ref={menuButton} variant="ghost" size="icon-sm" aria-label={`Options for ${connection.name}`}><AnimatedMoreIcon size={16} /></Button>} />
     <AlertDialog open={removing} onOpenChange={setRemoving}>
       <AlertDialogContent onCloseAutoFocus={event => { event.preventDefault(); (menuButton.current ?? returnFocus.current)?.focus(); }}>
         <AlertDialogHeader><AlertDialogTitle className="wrap-anywhere">Remove {connection.name}?</AlertDialogTitle><AlertDialogDescription>This removes the connection and its saved projects from Burette. Remote files are kept.</AlertDialogDescription></AlertDialogHeader>

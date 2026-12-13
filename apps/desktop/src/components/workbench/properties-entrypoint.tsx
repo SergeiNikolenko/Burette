@@ -18,7 +18,7 @@ export function PropertiesToolRow({ document, actions }: { document: ViewerDocum
   return (
     <Dialog open={open} onOpenChange={(value) => setOpened(value ? document : null)}>
       <div className="flex min-w-0 items-center gap-2 py-1" role="listitem">
-        <span className="min-w-0 flex-1 truncate px-2 text-sm">Properties</span>
+        <span className="min-w-0 flex-1 truncate px-2 text-sm text-(--color-text)">Properties</span>
         <DialogTrigger asChild><Button type="button" variant="secondary" size="xs" aria-label="Calculate properties">Calculate</Button></DialogTrigger>
       </div>
       <DialogContent variant="form" size="wide" className="flex max-h-[88vh] flex-col gap-4 overflow-y-auto" aria-describedby={undefined}>

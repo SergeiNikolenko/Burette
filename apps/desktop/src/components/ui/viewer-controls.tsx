@@ -154,8 +154,8 @@ export function ViewerControls({
     <div
       data-slot="viewer-controls"
       className={cn(
-        "bg-card flex h-10 flex-shrink-0 items-center gap-1 border-b px-2",
-        size === "sm" && "h-9 px-2",
+        "flex h-10 flex-shrink-0 items-center gap-1 border-b border-(--color-border-subtle) bg-transparent px-3",
+        size === "sm" && "h-9 px-2.5",
         className,
       )}
       {...props}
@@ -236,7 +236,7 @@ export function ViewerControlsSkeleton({
     <div
       data-slot="viewer-controls-skeleton"
       className={cn(
-        "bg-card flex h-10 flex-shrink-0 items-center gap-1 border-b px-2",
+        "flex h-10 flex-shrink-0 items-center gap-1 border-b border-(--color-border-subtle) bg-transparent px-3",
         className,
       )}
       {...props}

@@ -2114,6 +2114,14 @@ body.buret-grid-rail-dragging .buret-grid-rail-tick-pill {
 .buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) > rect[style*="fill:#FFFFFF"] { fill: transparent !important; }
 .buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) [style*="stroke:#000000"] { stroke: var(--buret-text) !important; }
 .buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) :is([style*="fill:#000000"], [fill="#000000"]) { fill: var(--buret-text) !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) [style*="stroke:#0000FF" i] { stroke: #829fff !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) :is([style*="fill:#0000FF" i], [fill="#0000FF" i]) { fill: #829fff !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) [style*="stroke:#FF0000" i] { stroke: #ff7979 !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) :is([style*="fill:#FF0000" i], [fill="#FF0000" i]) { fill: #ff7979 !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) [style*="stroke:#7F4C19" i] { stroke: #d9824b !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) :is([style*="fill:#7F4C19" i], [fill="#7F4C19" i]) { fill: #d9824b !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) [style*="stroke:#A01EEF" i] { stroke: #c084fc !important; }
+.buret-theme-dark svg[data-buret-rdkit-svg]:not(:is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) svg) :is([style*="fill:#A01EEF" i], [fill="#A01EEF" i]) { fill: #c084fc !important; }
 .buret-theme-dark :is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image, .buret-grid-table-fragment) { background: #ffffff; }
 .buret-theme-dark :is(.buret-grid-table-molecule, .buret-grid-table-molecule-popover-image):has(.buret-molecule-unavailable, .buret-molecule-error) { background: var(--buret-surface); }
 
