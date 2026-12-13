@@ -44,8 +44,8 @@
     {
       "path": "PreviewExtension/Web/molstar.js",
       "package": "molstar",
-      "bytes": 5559139,
-      "sha256": "sha256-Mzno2a1lPS6sGVD8M+17wdiO7pSa3RnAP3dfN9pytGk="
+      "bytes": 5559362,
+      "sha256": "sha256-XAow3no+K7wVm4IWPt7p1UMqN/5J/cPyNR10IjaPjyw="
     },
     {
       "path": "scripts/mvs-schema-validator.mjs",

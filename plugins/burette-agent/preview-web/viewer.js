@@ -415,7 +415,7 @@
     if (!target?.closest) return null;
     const control = target.closest(
       '#buret-toolbar button, .buret-viewport-rail button, ' +
-      '.buret-corner-toggle, .buret-docking-poses button, ' +
+      '.buret-corner-toggle, .buret-docking-poses button, #buret-scene-tree button, ' +
       '.msp-plugin button[aria-label], .msp-plugin button[title], ' +
       '.msp-plugin [role="button"][aria-label], .msp-plugin [role="button"][title], ' +
       '.msp-plugin select[aria-label], .msp-plugin select[title], ' +
@@ -496,9 +496,14 @@
     const width = tooltipRect.width || 160;
     const height = tooltipRect.height || 30;
     const center = rect.left + rect.width / 2;
-    const left = Math.min(window.innerWidth - margin - width, Math.max(margin, center - width / 2));
+    let left = Math.min(window.innerWidth - margin - width, Math.max(margin, center - width / 2));
     let top = rect.bottom + 8;
     if (top + height > window.innerHeight - margin) top = rect.top - height - 8;
+    const tree = control.closest?.('#buret-scene-tree')?.getBoundingClientRect();
+    if (tree && (tree.right + 8 + width <= window.innerWidth - margin || tree.left - 8 - width >= margin)) {
+      left = tree.right + 8 + width <= window.innerWidth - margin ? tree.right + 8 : tree.left - 8 - width;
+      top = Math.min(window.innerHeight - margin - height, rect.top + (rect.height - height) / 2);
+    }
     if (top < margin) top = margin;
     molstarControlTooltip.style.left = Math.round(left) + 'px';
     molstarControlTooltip.style.top = Math.round(top) + 'px';
@@ -1428,6 +1433,10 @@
       return result;
     }
     if (type === 'clear_selection') {
+      if (action.mark) {
+        releaseAnnotationMark(activeMolstarViewer()?.plugin, action.mark);
+        return { ok: true, command: 'clear_selection', result: { cleared: true } };
+      }
       clearMolstarPersistentMoleculePreview();
       return clearMolstarSelection();
     }
@@ -1686,11 +1695,33 @@
     return { ok: true, command: 'capture_scene', result: { capturedAt: new Date().toISOString(), scene, depiction, images } };
   }
 
-  // Annotate mode: report what lies under a screen rectangle (viewer client
-  // pixels) without moving the camera. In Mol*, `granularity: 'residue'` widens
-  // the atoms to whole residues and `select: true` adds them to the selection so
-  // the user sees what the note covers. The payload is bounded because the host
-  // forwards it into the agent's context.
+  const annotationSelections = new WeakMap();
+
+  function releaseAnnotationMark(plugin, mark) {
+    const marks = annotationSelections.get(plugin);
+    if (!marks?.has(mark)) return;
+    const removed = marks.get(mark);
+    marks.delete(mark);
+    const { Loci } = molstarStructureRuntime().StructureElement;
+    for (const entry of removed) {
+      let owned = entry.owned;
+      for (const remaining of marks.values()) {
+        for (const other of remaining) {
+          if (other.loci.structure !== owned.structure) continue;
+          const shared = Loci.intersect(owned, other.loci);
+          other.owned = Loci.union(other.owned, shared);
+          owned = Loci.subtract(owned, shared);
+        }
+      }
+      const structure = plugin.state.data.cells.get(entry.ref)?.obj?.data;
+      if (!structure || Loci.isEmpty(owned)) continue;
+      const current = plugin.managers.structure.selection.getLoci(structure);
+      if (!Loci.is(current)) continue;
+      const remaining = Loci.intersect(current, Loci.remap(owned, current.structure));
+      if (!Loci.isEmpty(remaining)) plugin.managers.interactivity.lociSelects.deselect({ loci: remaining }, false);
+    }
+  }
+
   async function describeAgentRegion(action) {
     const rect = action.rect || {};
     const left = Number(rect.left), top = Number(rect.top), width = Number(rect.width), height = Number(rect.height);
@@ -1732,9 +1763,12 @@
     if (canvas && canvasRect.width && canvasRect.height && hits(canvas)) {
       result.surface = 'molstar';
       let lociList;
-      if (width < 6 && height < 6) {
+      if (action.point === true || (width < 6 && height < 6)) {
         const pick = molstarPickFromCanvasPoint(canvas, left + width / 2, top + height / 2);
-        lociList = pick?.loci?.kind === 'element-loci' ? [pick.loci] : [];
+        const picked = pick?.loci;
+        const atom = picked?.kind === 'element-loci' || picked?.kind === 'bond-loci'
+          ? molstarContextTargetForPick(pick)?.atomLoci : null;
+        lociList = atom ? [atom] : [];
       } else {
         lociList = await molstarLassoProjectedLoci({ canvas, points: [
           { x: box.left, y: box.top }, { x: box.right, y: box.top }, { x: box.right, y: box.bottom }, { x: box.left, y: box.bottom }] });
@@ -1745,7 +1779,23 @@
       }
       if (action.select === true) {
         const selects = viewer.plugin.managers?.interactivity?.lociSelects;
-        for (const loci of lociList) selects?.select?.({ loci }, false);
+        const mark = typeof action.mark === 'string' && action.mark.length <= 64 && action.mark;
+        let marks = annotationSelections.get(viewer.plugin);
+        if (!marks) annotationSelections.set(viewer.plugin, marks = new Map());
+        const entries = [];
+        if (mark && marks.size >= 32) releaseAnnotationMark(viewer.plugin, marks.keys().next().value);
+        for (const loci of lociList) {
+          if (mark && selects) {
+            const parent = viewer.plugin.helpers.substructureParent.get(loci.structure, true);
+            if (!parent) continue;
+            const existing = viewer.plugin.managers.structure.selection.getLoci(loci.structure);
+            const Loci = StructureElement.Loci;
+            const owned = Loci.is(existing) ? Loci.subtract(loci, Loci.remap(existing, loci.structure)) : loci;
+            entries.push({ loci, owned, ref: parent.transform.ref });
+          }
+          selects?.select?.({ loci }, false);
+        }
+        if (mark && entries.length) marks.set(mark, entries);
       }
       Object.assign(result, molstarLociIdentities(lociList));
       return { ok: true, command: 'describe_region', result };
@@ -3308,9 +3358,7 @@
           if (custom.borderWidth === undefined && reprProps.borderWidth !== 0 && (reprProps.borderColor ?? 0) === 0) {
             patch.borderWidth = 0;
           }
-          if (custom.fontWeight === undefined && reprProps.fontWeight !== 'bold') {
-            patch.fontWeight = 'bold';
-          }
+          if (custom.sizeFactor === undefined && reprProps.sizeFactor === 1) patch.sizeFactor = 1.1;
         } else if (custom.background === undefined) {
           if (lightBackground && allTextWhite) {
             if (reprProps.background !== true || reprProps.backgroundColor !== 0x1e293b || reprProps.backgroundOpacity !== 1 || reprProps.borderWidth !== 0) {
@@ -8958,6 +9006,14 @@ SOFTWARE.
   // an element-symbol theme, which is how atom-level representations are painted.
   function sceneTreeRepresentationTint(representation) {
     const theme = representation?.cell?.transform?.params?.colorTheme;
+    if (theme?.name === 'mvs-multilayer') {
+      const carbon = theme.params?.layers?.filter(layer => {
+        const rows = layer.selection?.params?.args;
+        return rows?.length === 1 && rows[0].args?.type_symbol === 'C' && Object.keys(rows[0].args).length === 1;
+      });
+      const tint = carbon?.length === 1 && carbon[0].theme;
+      return tint?.name === 'uniform' && Number.isFinite(tint.params?.value) ? tint.params.value : null;
+    }
     if (theme?.name === 'uniform') {
       return Number.isFinite(theme.params?.value) ? theme.params.value : null;
     }
@@ -9006,7 +9062,7 @@ SOFTWARE.
     const stem = extensionMatch ? fileName.slice(0, -extensionMatch[0].length) : fileName;
     const words = stem
       .replace(/[_-]+/g, ' ')
-      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
       .replace(/\s+/g, ' ')
       .trim();
     let label = words;
@@ -9031,6 +9087,14 @@ SOFTWARE.
       if (kind) counts.set(kind, (counts.get(kind) || 0) + 1);
     }
     if (counts.size === 0) return null;
+    if (counts.get('label') === 1) {
+      const text = children.find(child => child.params?.kind === 'label')?.params?.text;
+      if (typeof text === 'string' && text.trim()) return { label: text.trim().slice(0, 256), note: '' };
+    }
+    const tooltip = children.length === 1 && children[0]?.params?.tooltip;
+    if (typeof tooltip === 'string' && tooltip.trim() && !tooltip.includes('<')) {
+      return { label: tooltip.split(/:\s/)[0].trim().slice(0, 256), note: '' };
+    }
     const total = Array.from(counts.values()).reduce((sum, count) => sum + count, 0);
     // A scene usually holds one primitive per row, so the plural form and a
     // count of "1" beside it would both be noise.
@@ -9039,6 +9103,8 @@ SOFTWARE.
       angle_measurement: ['Angle', 'Angles'],
       label: ['Label', 'Labels'],
       line: ['Line', 'Lines'],
+      lines: ['Lines', 'Lines'],
+      mesh: ['Mesh', 'Meshes'],
       tube: ['Tube', 'Tubes'],
       arrow: ['Arrow', 'Arrows'],
       ellipse: ['Ellipse', 'Ellipses'],
@@ -9097,6 +9163,7 @@ SOFTWARE.
   function sceneTreeNodes(viewer) {
     const state = viewer?.plugin?.state?.data;
     if (!state?.cells) return [];
+    const story = molstarStoryState().available;
     const cachedRoots = new Set();
     for (const scene of [activeSdfCollectionVisibilityState, activeDockingPoseCollectionState, activeXyzFrameOverlayState]) {
       if (scene?.viewer !== viewer) continue;
@@ -9161,8 +9228,11 @@ SOFTWARE.
             && state.cells.get(cell.transform.parent)?.obj?.data?.frameCount === 1;
           const plainStructure = cell.transform.transformer?.id === 'ms-plugin.structure-from-model'
             && siblingCount === 1 && cell.obj.label === 'Model' && childRefs.length > 0;
-          if (singleTrajectory || singleModel || plainStructure || (molstarStoryState().available && (
-            (['Trajectory', 'Model'].includes(objectName) && childRefs.length === 1)
+          if (singleTrajectory || singleModel || plainStructure || (story && (
+            (objectName === 'Trajectory' && childRefs.length === 1)
+            || (objectName === 'Model' && siblingCount === 1 && childRefs.length > 0)
+            || (cell.transform.transformer?.id === 'ms-plugin.parse-cif' && childRefs.length === 1)
+            || (cell.transform.transformer?.id === 'mvs.mvs-build-primitive-shape' && childRefs.length === 1)
             || cell.transform.transformer?.id === 'ms-plugin.structure-from-model'
           ))) {
             nodes.push(...build(chain));
@@ -9208,7 +9278,9 @@ SOFTWARE.
       }
       return nodes;
     };
-    return build([rootRef]);
+    const nodes = build([rootRef]);
+    if (!story || document.getElementById('buret-scene-tree')?.classList.contains('hidden')) return nodes;
+    return window.molstar?.BuretteStory?.describeScene?.(state, nodes) ?? nodes;
   }
 
   function reconcileSceneTreeExpansion(nodes) {
@@ -9250,6 +9322,17 @@ SOFTWARE.
     return button;
   }
 
+  function sceneTreeFocusRef(node) {
+    if (node.group !== 'annotations') return node.ref;
+    if (node.linkedRef) return node.linkedRef;
+    const cells = activeMolstarViewer()?.plugin?.state?.data?.cells;
+    const hasExtent = item => {
+      const data = cells?.get(item.ref)?.obj?.data;
+      return data?.boundary?.sphere || data?.sourceData?.boundary?.sphere || item.children.some(hasExtent);
+    };
+    return hasExtent(node) ? node.ref : '';
+  }
+
   function sceneTreeNodeElement(node) {
     const item = document.createElement('div');
     item.className = 'buret-tree-item';
@@ -9262,6 +9345,9 @@ SOFTWARE.
     const row = document.createElement('div');
     row.className = 'buret-tree-row';
     row.dataset.ref = node.ref;
+    if (node.linkedRef) row.dataset.linkedRef = node.linkedRef;
+    const focusRef = sceneTreeFocusRef(node);
+    if (focusRef) row.dataset.focusRef = focusRef;
 
     if (expandable) {
       const twisty = document.createElement('button');
@@ -9280,7 +9366,8 @@ SOFTWARE.
 
     const bar = document.createElement('span');
     bar.className = 'buret-tree-bar';
-    bar.style.background = SCENE_TREE_TYPE_COLOR[node.typeClass] || SCENE_TREE_TYPE_COLOR.Object;
+    bar.style.background = Number.isFinite(node.marker) ? sceneTreeColorHex(node.marker)
+      : SCENE_TREE_TYPE_COLOR[node.typeClass] || SCENE_TREE_TYPE_COLOR.Object;
     row.appendChild(bar);
 
     if (sceneTreeSelectedRef === node.ref) item.dataset.selected = 'true';
@@ -9303,7 +9390,13 @@ SOFTWARE.
       note.textContent = node.note;
       trigger.appendChild(note);
     }
-    trigger.title = node.note ? `${node.label} — ${node.note}` : node.label;
+    const detail = node.group === 'annotations' ? 'Annotation' : node.detail || node.note;
+    const description = [node.label, detail].filter(Boolean).join(' — ');
+    trigger.title = description;
+    if (focusRef && (node.group === 'annotations' || node.colorable)) {
+      trigger.setAttribute('aria-description', [detail, 'Double-click to focus'].filter(Boolean).join('. '));
+      trigger.title = `${description}. Double-click to focus`;
+    }
     row.appendChild(trigger);
 
     const actions = document.createElement('span');
@@ -9373,8 +9466,12 @@ SOFTWARE.
       return;
     }
     caption.classList.remove('hidden');
-    caption.textContent = `${story.stepIndex + 1}/${story.stepCount} · ${story.current?.title || 'Story state'}`;
-    caption.title = String(story.current?.title || '');
+    const index = story.stepIndex + 1;
+    const title = String(story.current?.title || '').trim().replace(/^(\d+)\s*[·.)]\s+/u,
+      (prefix, number) => Number(number) === index ? '' : prefix);
+    const position = `${index}/${story.stepCount}`;
+    caption.textContent = title && title !== `Step ${index}` ? `${position}  ${title}` : position;
+    caption.title = caption.textContent;
   }
 
   function sceneTreeSectionElement(title) {
@@ -9447,14 +9544,38 @@ SOFTWARE.
     updateSceneTreeExpandButton();
   }
 
+  function previewSceneTreeRow(row) {
+    const plugin = activeMolstarViewer()?.plugin;
+    const state = plugin?.state?.data;
+    if (!state?.cells || !window.molstar?.BuretteStory?.highlight) return;
+    const refs = [];
+    if (row && row.parentElement?.dataset.hidden !== 'true') {
+      const { children } = sceneTreeChildRefs(state);
+      const collect = ref => {
+        const cell = state.cells.get(ref);
+        if (!cell || cell.state?.isHidden) return;
+        if (cell.obj?.data?.repr?.getAllLoci) refs.push(ref);
+        else for (const child of children.get(ref) || []) collect(child);
+      };
+      collect(row.dataset.ref);
+      if (row.dataset.linkedRef) collect(row.dataset.linkedRef);
+    }
+    void window.molstar.BuretteStory.highlight(plugin, refs).catch(error => debug(`Scene highlight failed: ${error}`));
+  }
+
   // One block slides between rows instead of every row painting its own hover fill.
   function moveSceneTreeHighlight(row, options = {}) {
+    if ((row?.dataset.ref || '') !== sceneTreeHoverRef) previewSceneTreeRow(row);
     const highlight = document.querySelector('#buret-scene-tree .buret-tree-highlight');
-    if (!highlight) return;
-    const root = highlight.parentElement;
+    const root = highlight?.parentElement;
+    root?.querySelector('.buret-tree-row[data-linked]')?.removeAttribute('data-linked');
+    if (row?.dataset.linkedRef) {
+      const linked = root?.querySelector(`.buret-tree-row[data-ref="${CSS.escape(row.dataset.linkedRef)}"]`);
+      if (linked) linked.dataset.linked = 'true';
+    }
     if (!row || !root) {
       sceneTreeHoverRef = '';
-      highlight.classList.remove('buret-tree-highlight-active');
+      highlight?.classList.remove('buret-tree-highlight-active');
       return;
     }
     sceneTreeHoverRef = row.dataset.ref || '';
@@ -9696,7 +9817,8 @@ SOFTWARE.
       return sphere ? [sphere] : childRefs.flatMap(spheres);
     };
     try {
-      plugin.managers.camera.focusSpheres(spheres(ref), sphere => sphere, { durationMs: 250 });
+      const targets = spheres(ref);
+      if (targets.length) plugin.managers.camera.focusSpheres(targets, sphere => sphere, { durationMs: 250 });
     } catch (error) {
       debug('scene tree focus failed: ' + (error && error.message || String(error)));
     }
@@ -10915,7 +11037,8 @@ SOFTWARE.
     menu.appendChild(header);
 
     if (!measurementTargets.length) {
-      menu.appendChild(sceneTreeMenuItem('Focus', 'focus', { icon: SCENE_TREE_ICON.focus }));
+      const focusRef = sceneTreeFocusRef(node);
+      if (focusRef) menu.appendChild(sceneTreeMenuItem('Focus', 'focus', { icon: SCENE_TREE_ICON.focus, data: { ref: focusRef } }));
       menu.appendChild(sceneTreeMenuItem(node.hidden ? 'Show' : 'Hide', 'visibility', {
         icon: node.hidden ? SCENE_TREE_ICON.eyeOff : SCENE_TREE_ICON.eye
       }));
@@ -11237,8 +11360,8 @@ SOFTWARE.
 
   function onSceneTreeDoubleClick(event) {
     const row = event.target.closest('.buret-tree-row');
-    if (!row?.dataset.ref || event.target.closest('.buret-tree-actions, .buret-tree-twisty')) return;
-    focusSceneTreeNode(row.dataset.ref);
+    if (!row?.dataset.focusRef || event.target.closest('.buret-tree-actions, .buret-tree-twisty')) return;
+    focusSceneTreeNode(row.dataset.focusRef);
   }
 
   function onSceneTreeContextMenu(event) {
@@ -12789,6 +12912,9 @@ SOFTWARE.
       panel.addEventListener('pointerleave', () => moveSceneTreeHighlight(null));
       panel.addEventListener('focusin', event => {
         moveSceneTreeHighlight(event.target.closest('.buret-tree-row'));
+      });
+      panel.addEventListener('focusout', event => {
+        if (!panel.contains(event.relatedTarget)) moveSceneTreeHighlight(null);
       });
       initViewportPanelDrag(panel);
       window.addEventListener('resize', updateViewportCornerLayout);
@@ -23848,8 +23974,9 @@ SOFTWARE.
     openRight.type = 'button';
     openRight.className = 'buret-molstar-story-open';
     openRight.append(sceneTreeIconElement(APP_ICON_DATA.InfoCircle));
-    openRight.title = 'Open Story panel';
-    openRight.setAttribute('aria-label', 'Open Story panel');
+    openRight.title = 'Toggle Story panel';
+    openRight.setAttribute('aria-label', 'Story panel');
+    openRight.setAttribute('aria-pressed', String(document.body.classList.contains('buret-story-panel-open')));
     const list = document.createElement('div');
     list.className = 'buret-docking-pose-files';
     list.setAttribute('role', 'listbox');
@@ -30967,6 +31094,7 @@ SOFTWARE.
     if (event.source === window.parent && message?.source === 'burette-story-panel'
       && message.documentId === activeConfig?.documentId && typeof message.open === 'boolean') {
       document.body.classList.toggle('buret-story-panel-open', message.open);
+      document.querySelector('.buret-molstar-story-open')?.setAttribute('aria-pressed', String(message.open));
       if (message.open) hideMolstarStoryDetails();
       return;
     }

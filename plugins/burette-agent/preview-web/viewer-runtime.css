@@ -102,6 +102,9 @@ body .buret-molstar-story .buret-docking-pose-current { width:min(220px,30vw); }
 body .buret-molstar-story :is(.buret-docking-pose-previous,.buret-docking-pose-next,.buret-molstar-story-open) {
   width:28px; padding:6px; display:inline-flex; align-items:center; justify-content:center;
 }
+body .buret-molstar-story .buret-molstar-story-open[aria-pressed="true"] {
+  color:var(--buret-toolbar-color); background:var(--buret-toolbar-hover);
+}
 body .buret-molstar-story button svg { width:16px; height:16px; }
 body .buret-molstar-story .buret-docking-pose-previous svg { transform:rotate(180deg); }
 body .buret-tooltip {
@@ -578,6 +581,9 @@ body .msp-plugin .msp-highlight-info {
   line-height: 1.4em;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+body:has(#buret-scene-tree:hover) .msp-plugin .msp-highlight-info {
+  display: none;
 }
 body .msp-plugin .msp-snapshot-description-wrapper *,
 body .msp-plugin .msp-highlight-info * {
@@ -3991,9 +3997,9 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
   flex: 1 1 auto;
   overflow: hidden;
   color: var(--buret-molstar-muted-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4146,6 +4152,8 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
   box-shadow: 0 0 0 1px var(--buret-molstar-accent);
 }
 .buret-tree-label {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4153,13 +4161,22 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
   line-height: 1.25;
 }
 .buret-tree-note {
-  flex: 0 1 auto;
+  flex: 0 2 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--buret-molstar-muted-text);
   font-size: 10.5px;
+}
+.buret-scene-tree:has(.buret-scene-tree-story:not(.hidden)) .buret-tree-trigger {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+.buret-scene-tree:has(.buret-scene-tree-story:not(.hidden)) :is(.buret-tree-label, .buret-tree-note) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .buret-tree-actions {
   display: flex;
@@ -4187,6 +4204,9 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
 /* The picked row keeps a mark of its own so a left click reads as having done
    something even when the hover block has moved on. A coloured outline shouted
    over a panel that is otherwise greyscale; a flat tint carries it quietly. */
+.buret-tree-row[data-linked] {
+  background: var(--buret-molstar-hover-background);
+}
 .buret-tree-item[data-selected="true"] > .buret-tree-row {
   background: color-mix(in srgb, var(--buret-molstar-text) 9%, transparent);
   border-radius: 8px;
