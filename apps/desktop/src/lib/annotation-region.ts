@@ -30,6 +30,7 @@ export type AnnotationImage = { data: string; mimeType: string };
 
 const REGION_TIMEOUT_MS = 8000;
 const MAX_TEXT = 1200;
+const MAX_ANNOTATION_MESSAGE_BYTES = 256 * 1024;
 // Keep DOM ownership local: frame references must never enter agent payloads.
 const regionFrames = new WeakMap<RegionTarget, { frame: HTMLIFrameElement; mark: string }>();
 
@@ -229,13 +230,17 @@ export function annotationContext(documentTitle: string, annotations: Annotation
 // The Codex native widget posts the batch into the chat as one message; every
 // other surface (desktop, browser shell) has no chat, so Send copies it.
 export async function deliverAnnotations(documentTitle: string, annotations: Annotation[], snapshot?: AnnotationImage | null, documentId?: string): Promise<"sent" | "copied"> {
-  const text = annotationText(documentTitle, annotations);
   const workspace = window.BuretteMcpWorkspace;
   if (!workspace?.sendAnnotations) {
-    await writeClipboardText(text);
+    await writeClipboardText(annotationText(documentTitle, annotations));
     return "copied";
   }
+  const context = annotationContext(documentTitle, annotations);
+  const message = { text: context.content[0].text, context };
+  if (new TextEncoder().encode(JSON.stringify(message)).byteLength > MAX_ANNOTATION_MESSAGE_BYTES) {
+    throw new Error("This batch is too large to send. Your notes are saved. Shorten the comments or remove a large selection and try again.");
+  }
   const image = snapshot ?? await captureAnnotatedView(annotations, documentId).catch(() => null);
-  await workspace.sendAnnotations({ text, context: annotationContext(documentTitle, annotations), image });
+  await workspace.sendAnnotations({ ...message, image });
   return "sent";
 }

@@ -62,6 +62,7 @@ export function useAnnotationViewer(input: SceneInput) {
       const style = doc.createElement("style");
       if (!through) style.textContent = ".msp-plugin canvas {cursor:crosshair!important;touch-action:none}";
       doc.head.append(style);
+      doc.documentElement.classList.add("buret-annotating");
       const readFrame = () => {
         const slider = doc.querySelector<HTMLInputElement>(".buret-story-trajectory .buret-docking-pose-slider")
           ?? doc.querySelector<HTMLInputElement>(".buret-docking-pose-slider");
@@ -82,6 +83,7 @@ export function useAnnotationViewer(input: SceneInput) {
       detach = () => {
         if (pointer != null) latest().onCancel();
         style.remove();
+        doc.documentElement.classList.remove("buret-annotating");
         resize?.disconnect();
         draw?.unsubscribe();
         observer.disconnect();

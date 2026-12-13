@@ -565,6 +565,9 @@ body .msp-plugin .msp-highlight-info {
 body.buret-app-viewer:not(.burette-mobile-host) .msp-plugin .msp-highlight-toast-wrapper {
   bottom: 52px;
 }
+html.buret-annotating body:not(.burette-mobile-host) .msp-plugin .msp-highlight-toast-wrapper {
+  bottom: 112px;
+}
 /* Long labels (e.g. a whole polymer sequence) keep their last lines, where the residue and chain are.
    Overflow is clipped at the padding box, so the vertical inset is a transparent border filled by the
    background: clipped text stops short of the edge. The visible outline is a shadow. */

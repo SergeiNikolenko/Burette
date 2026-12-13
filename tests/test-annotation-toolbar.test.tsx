@@ -227,6 +227,29 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     await updateControls(false, '1');
     await render(1);
     expect(host.textContent).toContain('Annotating · 0');
+    const picked = Array.from({ length: 96 }, (_, atomIndex) => ({
+      atomIndex, chain: 'A', compId: 'BTN', sequence: 300, atomName: 'C1',
+    }));
+    for (let index = 1; index <= 20; index++) {
+      await pointer(canvas, 'pointerdown');
+      await pointer(canvas, 'pointerup');
+      await act(async () => { reply(pick, { surface: 'molstar', atomCount: 96, atomIdentities: picked }); });
+      await fill('Ω'.repeat(1200) + index);
+      if (index < 20) await click('.annotation-submit');
+    }
+    const lastPick = pick;
+    await pointer(canvas, 'pointerdown');
+    await pointer(canvas, 'pointerup');
+    expect(pick).toBe(lastPick);
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('20 annotations');
+    expect(host.querySelectorAll('.annotation-pin')).toHaveLength(20);
+    await click('.annotation-send');
+    expect(sent).toHaveLength(1);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
+    expect(host.querySelectorAll('.annotation-pin')).toHaveLength(20);
+    await click('.annotation-pin');
+    expect(host.querySelector('input')?.value).toBe('Ω'.repeat(1200) + 1);
   } finally {
     await act(async () => root.unmount());
     useWorkspacePanesStore.setState({ selectedTabs: previousSelection });

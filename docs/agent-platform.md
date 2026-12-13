@@ -20,7 +20,9 @@ keeps pending notes on the open page. The trash button discards the current
 view's notes after confirmation. Send includes the current view only.
 When the camera or viewport changes, the old region disappears from the
 canvas. Its note remains available under Other views. A saved screenshot
-keeps the original framing.
+keeps the original framing. Each view holds up to 20 notes. If text and
+structured selections exceed 256 KiB, reduce the selection or shorten notes
+before sending. The draft remains editable.
 
 In a Story, open Scene to see the current step and its structures and annotations.
 Hover over a component or its callout to highlight the pair. Double-click to

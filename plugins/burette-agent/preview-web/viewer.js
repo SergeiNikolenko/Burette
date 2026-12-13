@@ -500,9 +500,19 @@
     let top = rect.bottom + 8;
     if (top + height > window.innerHeight - margin) top = rect.top - height - 8;
     const tree = control.closest?.('#buret-scene-tree')?.getBoundingClientRect();
-    if (tree && (tree.right + 8 + width <= window.innerWidth - margin || tree.left - 8 - width >= margin)) {
-      left = tree.right + 8 + width <= window.innerWidth - margin ? tree.right + 8 : tree.left - 8 - width;
-      top = Math.min(window.innerHeight - margin - height, rect.top + (rect.height - height) / 2);
+    if (tree) {
+      const fitsRight = tree.right + 8 + width <= window.innerWidth - margin;
+      if (fitsRight || tree.left - 8 - width >= margin) {
+        left = fitsRight ? tree.right + 8 : tree.left - 8 - width;
+        top = Math.min(window.innerHeight - margin - height, rect.top + (rect.height - height) / 2);
+      } else if (tree.bottom + 8 + height <= window.innerHeight - margin) {
+        top = tree.bottom + 8;
+      } else if (tree.top - 8 - height >= margin) {
+        top = tree.top - 8 - height;
+      } else {
+        hideMolstarControlTooltip();
+        return;
+      }
     }
     if (top < margin) top = margin;
     molstarControlTooltip.style.left = Math.round(left) + 'px';

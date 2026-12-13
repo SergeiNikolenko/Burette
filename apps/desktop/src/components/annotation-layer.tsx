@@ -11,6 +11,7 @@ import "./annotation-layer.css";
 
 const CLICK_BOX = 16;
 const MAX_ANNOTATIONS = 20;
+const NOTE_LIMIT = `This view has ${MAX_ANNOTATIONS} annotations. Send them or remove one before adding another.`;
 const MAX_VIEWS = 64;
 const MAX_IMAGES = 8;
 const COMPOSER_WIDTH = 320;
@@ -257,9 +258,13 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
       return;
     }
     if (!comment || !layerRef.current) return;
+    if (annotations.length >= MAX_ANNOTATIONS) {
+      setPhase({ kind: "error", message: NOTE_LIMIT });
+      return;
+    }
     const annotation = { id: nextId.current++, projection: current.projection, rect: current.rect, pin: current.pin, comment, target: current.target ?? null };
     updateScene(batch => ({ ...batch, draft: null, snapshot: null, capturing: current.target === undefined,
-      annotations: [...batch.annotations, annotation].slice(0, MAX_ANNOTATIONS) }));
+      annotations: [...batch.annotations, annotation] }));
     const target = current.target !== undefined ? current.target : await (current.pending ?? describeRegion(layerRef.current, current.rect, granularity));
     clearRegionSelection([{ ...annotation, target }]);
     if (current.target === undefined) {
@@ -285,10 +290,15 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   }
 
   function beginDrag(event: ScenePoint) {
-    if (confirmDiscard || menuOpen || original || capturing || sending || phase.kind === "done" || spaceHeld || annotations.length >= MAX_ANNOTATIONS) return false;
+    if (confirmDiscard || menuOpen || original || busy || spaceHeld) return false;
     if (!roomForNotes()) return false;
+    const adding = draft?.id == null && Boolean(draft?.comment.trim());
     if (draft?.comment.trim()) void commitDraft(draft);
     else if (draft) cancelDraft();
+    if (annotations.length + Number(adding) >= MAX_ANNOTATIONS) {
+      setPhase({ kind: "error", message: NOTE_LIMIT });
+      return false;
+    }
     setDrag({ x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY });
     return true;
   }
