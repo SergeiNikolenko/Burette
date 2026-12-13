@@ -166,3 +166,43 @@ test('A callout names only a uniquely identified component, even on a moving fra
   assert.equal(render(ligand, unbound)[1].linkedRef, undefined);
   assert.equal(render(chain, label, moving)[0].label, 'X501');
 });
+
+test('Story names a verified contour but never attributes an open or ambiguous path', async () => {
+  const { describeStoryScene } = await import('../scripts/molstar-story-tree.mjs');
+  const render = (...shapes) => {
+    const cells = new Map(shapes.map((params, i) => [i, { obj: { data: { primitives: [{ params }] } } }]));
+    return describeStoryScene({ cells }, shapes.map((shape, i) => ({
+      ref: i, label: shape.kind === 'lines' ? 'Lines' : 'Boundary', group: 'annotations', children: [],
+    })))[0].label;
+  };
+  const ellipse = { kind: 'ellipse', major_axis: [2, 0, 0], minor_axis: [0, 1, 0], center: [0, 0, 1] };
+  const points = Array.from({ length: 12 }, (_, i) => i * Math.PI / 6);
+  const path = { kind: 'lines',
+    vertices: points.flatMap(a => [2 * Math.cos(a), Math.sin(a), 1]),
+    indices: points.flatMap((_, i) => [i, (i + 1) % points.length]),
+  };
+  assert.equal(render(path, ellipse), 'Outline — Boundary');
+  assert.equal(render(path, ellipse, ellipse), 'Lines');
+  assert.equal(render({ ...path, indices: path.indices.slice(0, -2) }, ellipse), 'Lines');
+  assert.equal(render(path, { ...ellipse, center: [0, 0, 2] }), 'Lines');
+});
+
+test('Short selections use actual residue names, chain and insertion codes', async () => {
+  const { describeStoryScene } = await import('../scripts/molstar-story-tree.mjs');
+  const column = (...values) => ({ value: index => values[index] });
+  const atomicHierarchy = {
+    atoms: { auth_comp_id: column('GLY', 'GLY', 'ASN') },
+    chains: { auth_asym_id: column('B') },
+    residues: { auth_seq_id: column(12, 13), pdbx_PDB_ins_code: column('', 'A') },
+  };
+  const unit = { model: { atomicHierarchy }, chainIndex: [0, 0, 0], residueIndex: [0, 0, 1], elements: [0, 1, 2] };
+  const data = { units: [unit], atomicResidueCount: 2, elementCount: 3, isAtomic: true };
+  const cells = new Map([['part', { obj: { data }, transform: { transformer: { id: 'ms-plugin.structure-component' } } }]]);
+  const read = label => {
+    const [row] = describeStoryScene({ cells }, [{ ref: 'part', label, children: [{ ref: 'sticks', children: [] }] }]);
+    return [row.label, row.note];
+  };
+  assert.deepEqual(read('Polymer'), ['Chain B', '2 residues']);
+  assert.deepEqual(read('B: 2 residues (auth)'), ['G12 N13A', 'Chain B']);
+  assert.deepEqual(read('Named site'), ['Named site', '3 atoms']);
+});

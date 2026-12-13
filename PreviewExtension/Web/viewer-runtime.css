@@ -4166,6 +4166,15 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
   color: var(--buret-molstar-muted-text);
   font-size: 10.5px;
 }
+.buret-scene-tree:has(.buret-scene-tree-story:not(.hidden)) .buret-tree-trigger {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+.buret-scene-tree:has(.buret-scene-tree-story:not(.hidden)) :is(.buret-tree-label, .buret-tree-note) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
 .buret-tree-actions {
   display: flex;
   align-items: center;

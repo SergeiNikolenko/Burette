@@ -3341,8 +3341,8 @@
           && primitives.every(item => isWhiteMvsColorValue(item?.params?.label_color));
         const patch = {};
         if (hasAuthoredBg) {
-          if (custom.backgroundOpacity === undefined && reprProps.backgroundOpacity !== 0.96) {
-            patch.backgroundOpacity = 0.96;
+          if (custom.backgroundOpacity === undefined && reprProps.backgroundOpacity !== 1) {
+            patch.backgroundOpacity = 1;
           }
           if ((options.label_opacity === undefined || Number(options.label_opacity) >= 0.85) && reprProps.alpha !== undefined && reprProps.alpha < 1) {
             patch.alpha = 1;
@@ -9378,7 +9378,7 @@ SOFTWARE.
     trigger.title = description;
     if (node.linkedRef || node.colorable) {
       trigger.setAttribute('aria-description', [detail, 'Double-click to focus'].filter(Boolean).join('. '));
-      trigger.title = `${description}. Double-click to focus`.slice(0, 96);
+      trigger.title = `${description}. Double-click to focus`;
     }
     row.appendChild(trigger);
 

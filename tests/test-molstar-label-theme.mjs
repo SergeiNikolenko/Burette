@@ -174,7 +174,7 @@ try {
   const mvs = makeMvsHarness(true);
   await mvs.runNormalize(true);
   assert.equal(mvs.getCommits(), 1);
-  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.backgroundOpacity, 0.96);
+  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.backgroundOpacity, 1);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.borderWidth, 0);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.fontWeight, 'normal');
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.sizeFactor, 1.1);
@@ -188,6 +188,16 @@ try {
   assert.equal(mvs.cellMap.get('lbl-bare-shape').obj.data.repr.props.background, false, 'auto light pill reverts cleanly in dark mode');
   assert.equal(mvs.cellMap.get('tree-lbl').transform.params.type.params.background, false, 'mvs-custom-label auto pill reverts cleanly in dark mode');
   assert.equal(mvs.cellMap.get('tree-colored-lbl').transform.params.type.params.borderColor, 0x0f172a, 'colored mvs-custom-label gets dark knockout halo in dark mode');
+  const legacy = makeMvsHarness(false);
+  const callout = legacy.cellMap.get('lbl-bg-shape').obj.data;
+  Object.assign(callout.repr.props, { backgroundOpacity: 0.96, alpha: 0.98, borderWidth: 0 });
+  callout.sourceData.data.options.label_opacity = 0.98;
+  for (const light of [false, true, false]) {
+    await legacy.runNormalize(light);
+    const { alpha, backgroundOpacity, borderWidth } = callout.repr.props;
+    assert.deepEqual({ alpha, backgroundOpacity, borderWidth }, { alpha: 1, backgroundOpacity: 1, borderWidth: 0 },
+      'Illustrative must outline the opaque callout, not individual letter strokes on a translucent background');
+  }
   assert.deepEqual(errors, []);
   console.log('Mol* label theme: existing/new distance, angle, dihedral and atom labels passed');
 } finally {
