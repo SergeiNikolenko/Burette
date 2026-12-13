@@ -2235,6 +2235,37 @@
     });
   }
 
+  function installStoryClickBindings(plugin) {
+    const restore = [];
+    for (const cell of plugin.state.behaviors.cells.values()) {
+      const id = cell.transform?.transformer?.id;
+      const key = id === 'ms-plugin.camera-focus-loci' ? 'clickCenterFocus'
+        : id === 'ms-plugin.representation-focus-loci' ? 'clickFocus' : null;
+      if (!key) continue;
+      const params = cell.obj?.data?.params;
+      const original = params?.bindings;
+      const binding = original?.[key];
+      if (!binding) continue;
+      const triggers = binding.triggers.filter(t => t.buttons !== 1 || Object.values(t.modifiers || {}).some(Boolean));
+      if (triggers.length === binding.triggers.length) continue;
+      const bindings = { ...original, [key]: { ...binding, triggers } };
+      params.bindings = bindings;
+      restore.push(() => { if (params.bindings === bindings) params.bindings = original; });
+      if (key !== 'clickFocus') continue;
+      const links = plugin.behaviors.interaction.click.subscribe(({ current, button, modifiers }) => {
+        if (plugin.selectionMode || button !== 1 || Object.values(modifiers || {}).some(Boolean)) return;
+        const props = current?.repr?.props;
+        const key = props?.snapshotKey?.trim();
+        if (key) plugin.managers.snapshot.applyKey(key);
+        else if (props?.markdownCommands && Object.keys(props.markdownCommands).length) {
+          plugin.managers.markdownExtensions.tryExecute('click', props.markdownCommands);
+        }
+      });
+      restore.push(() => links.unsubscribe());
+    }
+    return () => restore.forEach(dispose => dispose());
+  }
+
   function observeMolstarStoryState(viewer) {
     molstarStoryStateCleanup?.();
     molstarStoryStateCleanup = null;
@@ -2267,7 +2298,9 @@
       }
     });
     if (subscription?.unsubscribe) {
+      const restoreClickBindings = molstarStoryState().available ? installStoryClickBindings(viewer.plugin) : null;
       molstarStoryStateCleanup = () => {
+        restoreClickBindings?.();
         subscription.unsubscribe();
         if (molstarStoryReportTimer) clearTimeout(molstarStoryReportTimer);
         molstarStoryReportTimer = 0;
@@ -27652,6 +27685,7 @@ SOFTWARE.
   function molstarStandaloneMoleculePreviewTarget(config) {
     if (!config || config.docking) return null;
     const format = normalizeFormat(config.sourceExtension || config.molstarFormat || config.format);
+    if (!['sdf', 'pdb', 'pdbqt', 'mmcif', 'cifCore', 'xyz'].includes(format)) return null;
     try {
       const text = rawStructureData({ ...config, format, binary: false });
       const modelTexts = (format === 'pdb' || format === 'pdbqt') ? splitPdbModelTexts(text) : [];
@@ -31996,6 +32030,7 @@ SOFTWARE.
 
   function scheduleMolstarSelectedMoleculePreview(fallbackTarget = null) {
     if (molstarHydrogensPending) return;
+    if (activeMolstarPrepared?.kind === 'mvs' && !activeConfig?.interactionDiagramPage) return;
     const hasCandidate = Boolean(molstarSelectedMoleculePreviewTarget() || fallbackTarget);
     if (!hasCandidate) {
       showMolstarResidentMoleculePreview();
@@ -33493,6 +33528,7 @@ SOFTWARE.
       // Toolbar pointerup precedes click; refreshing empty selection here would
       // remove a context-menu preview before its control can run.
       if (event instanceof Event && event.target instanceof Element && event.target.closest('.buret-molstar-molecule-preview')) return;
+      if (event instanceof Event && activeMolstarPrepared?.kind === 'mvs' && !plugin.selectionMode) return;
       const target = molstarSelectedMoleculeTargetFromSelection();
       scheduleMolstarSelectedMoleculePreview(target);
       notifyMolstarSelectionChanged(target);

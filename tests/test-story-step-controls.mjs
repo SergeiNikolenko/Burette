@@ -392,3 +392,46 @@ for (const mode of ['orthographic', 'perspective']) {
     await window.happyDOM.close();
   }
 }
+
+{
+  const { PluginContext } = await import('@molstar/plugin');
+  const { DefaultPluginSpec } = await import('@molstar/plugin/default-spec');
+  const { ModifiersKeys } = await import('@molstar/core/util/input/input-observer');
+  const { StructureElement } = await import('@molstar/model/model/structure');
+  const install = new Function(source.match(/  function installStoryClickBindings\(plugin\) \{[\s\S]*?\n  \}/)[0] + '; return installStoryClickBindings;')();
+  const plugin = new PluginContext(DefaultPluginSpec());
+  try {
+    await plugin.init();
+    const raw = await plugin.builders.data.rawData({ data: readFileSync(new URL('../samples/mini.pdb', import.meta.url), 'utf8') });
+    const trajectory = await plugin.builders.structure.parseTrajectory(raw, 'pdb');
+    const model = await plugin.builders.structure.createModel(trajectory);
+    const result = await plugin.builders.structure.createStructure(model);
+    const loci = StructureElement.Loci.all(result.obj.data);
+    const calls = [];
+    plugin.canvas3d = { mark() {}, dispose() {} };
+    plugin.managers.camera.focusLoci = () => calls.push('camera');
+    plugin.managers.structure.focus.setFromLoci = () => calls.push('environment');
+    plugin.managers.snapshot.applyKey = key => calls.push(key);
+    plugin.managers.markdownExtensions.tryExecute = (event, commands) => calls.push(commands[event]);
+    const click = (props = {}, modifiers = {}) => plugin.behaviors.interaction.click.next({
+      current: { loci, repr: { props } }, button: 1, modifiers: ModifiersKeys.create(modifiers),
+    });
+    const teardown = install(plugin);
+    click();
+    assert.deepEqual(calls, [], 'Reading a Story must not fly the camera or create a focus environment');
+    click({ snapshotKey: 'next' });
+    click({ markdownCommands: { click: 'action' } });
+    assert.deepEqual(calls, ['next', 'action']);
+    plugin.selectionMode = true;
+    click({ snapshotKey: 'next' });
+    assert.ok(plugin.managers.structure.selection.stats.elementCount > 0);
+    assert.deepEqual(calls, ['next', 'action']);
+    plugin.selectionMode = false;
+    teardown();
+    click();
+    assert.deepEqual(calls.slice(2).sort(), ['camera', 'environment'], 'Ordinary viewer bindings are restored');
+    console.log('Story clicks keep the camera and environment stable, links and explicit selection still work');
+  } finally {
+    plugin.dispose();
+  }
+}
