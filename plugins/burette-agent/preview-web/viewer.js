@@ -1428,6 +1428,10 @@
       return result;
     }
     if (type === 'clear_selection') {
+      if (action.mark) {
+        releaseAnnotationMark(activeMolstarViewer()?.plugin, action.mark);
+        return { ok: true, command: 'clear_selection', result: { cleared: true } };
+      }
       clearMolstarPersistentMoleculePreview();
       return clearMolstarSelection();
     }
@@ -1686,11 +1690,33 @@
     return { ok: true, command: 'capture_scene', result: { capturedAt: new Date().toISOString(), scene, depiction, images } };
   }
 
-  // Annotate mode: report what lies under a screen rectangle (viewer client
-  // pixels) without moving the camera. In Mol*, `granularity: 'residue'` widens
-  // the atoms to whole residues and `select: true` adds them to the selection so
-  // the user sees what the note covers. The payload is bounded because the host
-  // forwards it into the agent's context.
+  const annotationSelections = new WeakMap();
+
+  function releaseAnnotationMark(plugin, mark) {
+    const marks = annotationSelections.get(plugin);
+    if (!marks?.has(mark)) return;
+    const removed = marks.get(mark);
+    marks.delete(mark);
+    const { Loci } = molstarStructureRuntime().StructureElement;
+    for (const entry of removed) {
+      let owned = entry.owned;
+      for (const remaining of marks.values()) {
+        for (const other of remaining) {
+          if (other.loci.structure !== owned.structure) continue;
+          const shared = Loci.intersect(owned, other.loci);
+          other.owned = Loci.union(other.owned, shared);
+          owned = Loci.subtract(owned, shared);
+        }
+      }
+      const structure = plugin.state.data.cells.get(entry.ref)?.obj?.data;
+      if (!structure || Loci.isEmpty(owned)) continue;
+      const current = plugin.managers.structure.selection.getLoci(structure);
+      if (!Loci.is(current)) continue;
+      const remaining = Loci.intersect(current, Loci.remap(owned, current.structure));
+      if (!Loci.isEmpty(remaining)) plugin.managers.interactivity.lociSelects.deselect({ loci: remaining }, false);
+    }
+  }
+
   async function describeAgentRegion(action) {
     const rect = action.rect || {};
     const left = Number(rect.left), top = Number(rect.top), width = Number(rect.width), height = Number(rect.height);
@@ -1732,9 +1758,12 @@
     if (canvas && canvasRect.width && canvasRect.height && hits(canvas)) {
       result.surface = 'molstar';
       let lociList;
-      if (width < 6 && height < 6) {
+      if (action.point === true || (width < 6 && height < 6)) {
         const pick = molstarPickFromCanvasPoint(canvas, left + width / 2, top + height / 2);
-        lociList = pick?.loci?.kind === 'element-loci' ? [pick.loci] : [];
+        const picked = pick?.loci;
+        const atom = picked?.kind === 'element-loci' || picked?.kind === 'bond-loci'
+          ? molstarContextTargetForPick(pick)?.atomLoci : null;
+        lociList = atom ? [atom] : [];
       } else {
         lociList = await molstarLassoProjectedLoci({ canvas, points: [
           { x: box.left, y: box.top }, { x: box.right, y: box.top }, { x: box.right, y: box.bottom }, { x: box.left, y: box.bottom }] });
@@ -1745,7 +1774,23 @@
       }
       if (action.select === true) {
         const selects = viewer.plugin.managers?.interactivity?.lociSelects;
-        for (const loci of lociList) selects?.select?.({ loci }, false);
+        const mark = typeof action.mark === 'string' && action.mark.length <= 64 && action.mark;
+        let marks = annotationSelections.get(viewer.plugin);
+        if (!marks) annotationSelections.set(viewer.plugin, marks = new Map());
+        const entries = [];
+        if (mark && marks.size >= 32) releaseAnnotationMark(viewer.plugin, marks.keys().next().value);
+        for (const loci of lociList) {
+          if (mark && selects) {
+            const parent = viewer.plugin.helpers.substructureParent.get(loci.structure, true);
+            if (!parent) continue;
+            const existing = viewer.plugin.managers.structure.selection.getLoci(loci.structure);
+            const Loci = StructureElement.Loci;
+            const owned = Loci.is(existing) ? Loci.subtract(loci, Loci.remap(existing, loci.structure)) : loci;
+            entries.push({ loci, owned, ref: parent.transform.ref });
+          }
+          selects?.select?.({ loci }, false);
+        }
+        if (mark && entries.length) marks.set(mark, entries);
       }
       Object.assign(result, molstarLociIdentities(lociList));
       return { ok: true, command: 'describe_region', result };
@@ -3308,9 +3353,7 @@
           if (custom.borderWidth === undefined && reprProps.borderWidth !== 0 && (reprProps.borderColor ?? 0) === 0) {
             patch.borderWidth = 0;
           }
-          if (custom.fontWeight === undefined && reprProps.fontWeight !== 'bold') {
-            patch.fontWeight = 'bold';
-          }
+          if (custom.sizeFactor === undefined && reprProps.sizeFactor === 1) patch.sizeFactor = 1.1;
         } else if (custom.background === undefined) {
           if (lightBackground && allTextWhite) {
             if (reprProps.background !== true || reprProps.backgroundColor !== 0x1e293b || reprProps.backgroundOpacity !== 1 || reprProps.borderWidth !== 0) {
@@ -23848,8 +23891,9 @@ SOFTWARE.
     openRight.type = 'button';
     openRight.className = 'buret-molstar-story-open';
     openRight.append(sceneTreeIconElement(APP_ICON_DATA.InfoCircle));
-    openRight.title = 'Open Story panel';
-    openRight.setAttribute('aria-label', 'Open Story panel');
+    openRight.title = 'Toggle Story panel';
+    openRight.setAttribute('aria-label', 'Story panel');
+    openRight.setAttribute('aria-pressed', String(document.body.classList.contains('buret-story-panel-open')));
     const list = document.createElement('div');
     list.className = 'buret-docking-pose-files';
     list.setAttribute('role', 'listbox');
@@ -30967,6 +31011,7 @@ SOFTWARE.
     if (event.source === window.parent && message?.source === 'burette-story-panel'
       && message.documentId === activeConfig?.documentId && typeof message.open === 'boolean') {
       document.body.classList.toggle('buret-story-panel-open', message.open);
+      document.querySelector('.buret-molstar-story-open')?.setAttribute('aria-pressed', String(message.open));
       if (message.open) hideMolstarStoryDetails();
       return;
     }

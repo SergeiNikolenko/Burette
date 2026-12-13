@@ -1,6 +1,6 @@
 {
   "name": "burette",
-  "version": "0.2.98-molecular-frame.20261213",
+  "version": "0.2.99-molecular-frame.20261213",
   "description": "A universal molecular viewer for proteins, ligands, and molecular structures, with 3D visualization and 2D editing.",
   "author": {
     "name": "Sergei Nikolenko",

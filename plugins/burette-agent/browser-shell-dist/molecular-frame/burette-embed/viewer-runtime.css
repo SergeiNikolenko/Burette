@@ -102,6 +102,9 @@ body .buret-molstar-story .buret-docking-pose-current { width:min(220px,30vw); }
 body .buret-molstar-story :is(.buret-docking-pose-previous,.buret-docking-pose-next,.buret-molstar-story-open) {
   width:28px; padding:6px; display:inline-flex; align-items:center; justify-content:center;
 }
+body .buret-molstar-story .buret-molstar-story-open[aria-pressed="true"] {
+  color:var(--buret-toolbar-color); background:var(--buret-toolbar-hover);
+}
 body .buret-molstar-story button svg { width:16px; height:16px; }
 body .buret-molstar-story .buret-docking-pose-previous svg { transform:rotate(180deg); }
 body .buret-tooltip {
