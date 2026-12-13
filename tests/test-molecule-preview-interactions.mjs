@@ -125,6 +125,7 @@ const previewFunction = name => viewerSource.match(new RegExp(`\\n  (?:async )?f
 const ligandCard = new Function(`
   let display = 'hover', active = false, selected = null;
   let molstarMoleculePreviewExpanded = null, molstarMoleculePreviewHovered = false, molstarMoleculePreviewHoverTimer = 0;
+  const activeMolstarPrepared = null;
   let molstarMoleculePreviewFrame = 0, molstarHydrogensPending = false;
   let molstarMoleculePreview = {}, molstarMoleculePreviewTarget = null;
   const timers = [];
@@ -263,7 +264,7 @@ console.log('Delayed depictions and shared SVGs retain current document/structur
   const pointerHandler = viewerSource.slice(viewerSource.indexOf('    const onPointerDown = (event) => {', viewerSource.indexOf('  function installMolstarContextMenu(')), viewerSource.indexOf('    const onPointerMove = (event) => {', viewerSource.indexOf('  function installMolstarContextMenu(')));
   const dependencies = {
     window: frameWindow, document: frameDocument, Element: frameWindow.Element, Event: frameWindow.Event,
-    activeConfig: { appViewer: true }, postHostMessage: message => { posted.push(message); return true; },
+    activeMolstarPrepared: { kind: 'pdb' }, activeConfig: { appViewer: true }, postHostMessage: message => { posted.push(message); return true; },
     molstarNativeMenuEntries: () => [{ kind: 'item', id: 'focus', text: 'Focus' }],
     pushMolstarEditUndoSnapshot() {}, moleculeMenuCloseSubmenus() {}, moleculeMenuCancelHoverIntent() {},
     rememberMolstarMoleculePreviewGeometry() {}, beginMolstarSelectionPreserve() {}, clearTouchContextPointer() {},
@@ -336,6 +337,15 @@ console.log('Delayed depictions and shared SVGs retain current document/structur
   assert.equal(api.open(card), true);
   api.closed(posted.at(-1).requestId);
   assert.equal(api.refreshes(), 3, 'An ordinary dismissal still restores the selected-molecule preview');
+  dependencies.activeMolstarPrepared.kind = 'mvs';
+  const canvas = frameDocument.body.appendChild(frameDocument.createElement('canvas'));
+  for (const type of ['pointerdown', 'pointerup']) {
+    canvas.dispatchEvent(new frameWindow.PointerEvent(type, { bubbles: true, button: 0, pointerId: 4 }));
+  }
+  assert.equal(api.refreshes(), 3, 'Story clicks must not scan the scene for a standalone ligand preview');
+  assert.equal(selectionUpdates.length, 3, 'Plain Story clicks do not publish a selection');
+  for (const update of selectionListeners) update({});
+  assert.equal(selectionUpdates.length, 4, 'Explicit Story selections are still published');
   api.cleanup(); assert.equal(selectionListeners.size, 0);
   frameWindow.happyDOM.abort();
 }

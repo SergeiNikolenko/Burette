@@ -17,7 +17,7 @@ const MAX_IMAGES = 8;
 const COMPOSER_WIDTH = 320;
 
 type Draft = { key: number; projection?: string; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null; pending?: Promise<RegionTarget | null> };
-type Phase = { kind: "idle" } | { kind: "done"; message: string } | { kind: "error"; message: string };
+type Phase = { kind: "idle" } | { kind: "done"; message: string } | { kind: "error"; message: string; canSendText?: boolean };
 
 export function shouldCompactAnnotateToggle({
   viewportWidth,
@@ -342,12 +342,12 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
     });
   }
 
-  async function send() {
+  async function send(mode: "with-image" | "text" = "with-image") {
     const revision = generation.current;
     updateScene(batch => ({ ...batch, sending: true }));
     try {
       const title = [documentTitle, storyStep != null && `Step ${storyStep + 1}`, frame && `Frame ${Number(frame) + 1}`].filter(Boolean).join(" · ");
-      const delivery = await deliverAnnotations(title, annotations, snapshot, documentId);
+      const delivery = await deliverAnnotations(title, annotations, snapshot, documentId, mode);
       updateScene(batch => batch.annotations === annotations ? emptyNotes : batch);
       if (revision !== generation.current) return;
       setPreviewVisible(false);
@@ -355,7 +355,10 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
       closeTimer.current = window.setTimeout(() => setActive(false), 1200);
     } catch (error) {
       updateScene(batch => batch.annotations === annotations ? { ...batch, sending: false } : batch);
-      if (revision === generation.current) setPhase({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+      if (revision === generation.current) setPhase({
+        kind: "error", message: error instanceof Error ? error.message : String(error),
+        canSendText: mode === "with-image" && error instanceof Error && error.name === "AnnotationImageUploadError",
+      });
     }
   }
 
@@ -431,16 +434,6 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
           </ShortcutTooltip>
         </div>
       ))}
-      {markersVisible && detached.length > 0 && !draft && <div className="annotation-detached">
-        <span>Other views</span>
-        {detached.map(annotation => {
-          const number = annotations.indexOf(annotation) + 1;
-          return <ShortcutTooltip key={annotation.id} label={annotation.comment}>
-            <button type="button" className="annotation-tool" aria-label={`Edit annotation ${number}: ${annotation.comment}`} disabled={busy}
-              onClick={() => setDraft({ ...annotation, key: ++draftKey.current, element: false })}>{number}</button>
-          </ShortcutTooltip>;
-        })}
-      </div>}
       {dragRect ? <div className="annotation-region" style={dragRect} /> : null}
       {draft ? <>
         {!detachedDraft && <>
@@ -464,10 +457,28 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
         <img src={`data:${snapshot.mimeType};base64,${snapshot.data}`} alt="Screenshot to include with annotations" />
         <figcaption>Screenshot attached</figcaption>
       </figure> : null}
-      {picksResidues ? <div className="annotation-selection-options" role="radiogroup" aria-label="Select in the structure">
-        {(["atom", "residue"] as const).map(value => <button key={value} type="button" role="radio" aria-checked={granularity === value}
-          disabled={busy} onClick={() => setGranularity(value)}>{value === "atom" ? "Atoms" : "Residues"}</button>)}
-      </div> : null}
+      <div className="annotation-accessories">
+        {phase.kind === "error" ? <div className="annotation-error" role="alert">
+          {phase.message}
+          {phase.canSendText && (
+            <button type="button" disabled={busy || Boolean(draft) || !count} onClick={() => void send("text")}>Send text only</button>
+          )}
+        </div> : null}
+        {markersVisible && detached.length > 0 && !draft && <div className="annotation-detached">
+          <span>Other views</span>
+          {detached.map(annotation => {
+            const number = annotations.indexOf(annotation) + 1;
+            return <ShortcutTooltip key={annotation.id} label={annotation.comment}>
+              <button type="button" className="annotation-tool" aria-label={`Edit annotation ${number}: ${annotation.comment}`} disabled={busy}
+                onClick={() => setDraft({ ...annotation, key: ++draftKey.current, element: false })}>{number}</button>
+            </ShortcutTooltip>;
+          })}
+        </div>}
+        {picksResidues ? <div className="annotation-selection-options" role="radiogroup" aria-label="Select in the structure">
+          {(["atom", "residue"] as const).map(value => <button key={value} type="button" role="radio" aria-checked={granularity === value}
+            disabled={busy} onClick={() => setGranularity(value)}>{value === "atom" ? "Atoms" : "Residues"}</button>)}
+        </div> : null}
+      </div>
       <div className="annotation-bar" role="toolbar" aria-label="Annotations" style={{ transform: `translate(calc(-50% + ${barOffset.x}px), ${barOffset.y}px)` }}>
         {confirmDiscard ? <>
           <span className="annotation-bar-label">Discard annotations for this view?</span>
@@ -526,7 +537,6 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
           </ShortcutTooltip>
         </>}
       </div>
-      {phase.kind === "error" ? <div className="annotation-error" role="alert">{phase.message}</div> : null}
     </div>
   );
 }

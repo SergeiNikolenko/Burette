@@ -24,6 +24,11 @@ keeps the original framing. Each view holds up to 20 notes. If text and
 structured selections exceed 256 KiB, reduce the selection or shorten notes
 before sending. The draft remains editable.
 
+In Story, click an atom, bond, ribbon residue or linked label to inspect it
+without moving the camera. The details panel includes any explanations supplied
+for the pick. Press Escape, choose × or click empty space to close it.
+For bonds, the panel lists both endpoints. A ribbon pick shows the residue.
+
 In a Story, open Scene to see the current step and its structures and annotations.
 Hover over a component or its callout to highlight the pair. Double-click to
 focus the camera. A single unambiguous label can name a component, with its

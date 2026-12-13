@@ -1,4 +1,21 @@
 import { ValueCell } from '@molstar/core/util';
+import { MarkerAction } from '@molstar/core/util/marker-action';
+
+const calloutBounds = new WeakMap();
+
+export function pickStoryCallout(plugin, page) {
+  if (!Number.isFinite(page?.[0]) || !Number.isFinite(page[1])) return;
+  const ratio = plugin.canvas3d?.input?.pixelRatio || 1;
+  const x = page[0] * ratio;
+  const y = page[1] * ratio;
+  for (const box of calloutBounds.get(plugin) || []) {
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
+    const repr = box.repr;
+    const object = repr.renderObjects[0];
+    if (!object?.state.visible) continue;
+    return repr.getLoci({ objectId: object.id, groupId: object.values.aGroup.ref.value[0], instanceId: 0 });
+  }
+}
 
 export function pairedCallout(parts) {
   if (parts?.length !== 2) return;
@@ -11,7 +28,7 @@ export function pairedCallout(parts) {
   if (matches(tube.end)) return { label, tube, endpoint: 'start' };
 }
 
-function positionCallout(camera, cell) {
+function resolveCallout(cell) {
   const data = cell?.obj?.data;
   const ctx = data?.sourceData?.data;
   const props = data?.repr?.props;
@@ -26,18 +43,18 @@ function positionCallout(camera, cell) {
   const point = Array.isArray(target) ? target : ctx.positionCache?.get(JSON.stringify(target))?.[1]?.center;
   if (!point || !(tube.radius > 0 && label.label_size > 0)) return;
   const anchor = label.position;
-  const { viewport, position, view, scale } = camera;
-  const depth = p => (position[0] - p[0]) * view[2] + (position[1] - p[1]) * view[6] + (position[2] - p[2]) * view[10];
-  const z = depth(anchor);
+  return { anchor, point, label, tube, props, values, repr: data.repr };
+}
+
+function positionCallout(camera, { anchor, label, props, values, repr }, z, nearest) {
+  const { viewport, position, scale } = camera;
   if (!(z > camera.near / scale && viewport.width > 0 && viewport.height > 0)) return;
 
-  // Mol* moves perspective text along the eye ray. Bring the background
-  // ahead of the entire leader without changing its apparent font size.
   const perspective = camera.state.mode === 'perspective';
   const range = perspective ? Math.hypot(...anchor.map((v, i) => position[i] - v)) : z;
   const base = values.aDepth.ref.value[0] * 0.95;
-  const clearance = tube.radius + range * 0.004;
-  const front = Math.max(camera.near / scale + clearance, depth(point) - clearance);
+  const clearance = range * 0.004;
+  const front = Math.max(camera.near / scale + clearance, nearest - clearance);
   const lift = Math.max(base, (z - front) * range / z);
   const factor = perspective ? (range - lift) / (range - base) : 1;
   if (!(range > base && factor > 0 && Number.isFinite(factor))) return;
@@ -57,8 +74,18 @@ function positionCallout(camera, cell) {
   };
   ValueCell.updateIfChanged(values.uOffsetZ, lift - base);
   ValueCell.updateIfChanged(values.uSizeFactor, size);
-  ValueCell.updateIfChanged(values.uOffsetX, place(center[0] - viewport.x, viewport.width, mapping[0], mapping[4]));
-  ValueCell.updateIfChanged(values.uOffsetY, place(viewport.height - center[1] + viewport.y, viewport.height, mapping[3], mapping[1]));
+  const dx = place(center[0] - viewport.x, viewport.width, mapping[0], mapping[4]);
+  const dy = place(viewport.height - center[1] + viewport.y, viewport.height, mapping[3], mapping[1]);
+  ValueCell.updateIfChanged(values.uOffsetX, dx);
+  ValueCell.updateIfChanged(values.uOffsetY, dy);
+  const extent = size * label.label_size;
+  return {
+    repr,
+    left: center[0] + (dx + mapping[0] * extent) / pixel,
+    right: center[0] + (dx + mapping[4] * extent) / pixel,
+    top: center[1] - (dy + mapping[1] * extent) / pixel,
+    bottom: center[1] - (dy + mapping[3] * extent) / pixel,
+  };
 }
 
 export function followStoryCallouts(plugin) {
@@ -66,19 +93,61 @@ export function followStoryCallouts(plugin) {
   const state = plugin.state.data;
   if (!camera?.changed || !state?.cells) return;
   const refs = [];
+  const leaders = [];
+  const markers = new Map();
+  const syncMarkers = () => {
+    for (const ref of leaders) {
+      const data = state.cells.get(ref)?.obj?.data;
+      const ctx = data?.sourceData?.data;
+      const repr = data?.repr;
+      if (!repr || !ctx?.options?.label_background_color || !pairedCallout(ctx.primitives)) continue;
+      if (markers.get(ref)?.repr !== repr) markers.set(ref, { repr, markerActions: repr.state.markerActions });
+      if (repr.state.markerActions !== MarkerAction.None) repr.setState({ markerActions: MarkerAction.None });
+    }
+  };
   for (const { transform } of state.cells.values()) {
-    if (transform.transformer.id === 'mvs.shape-representation-3d'
-      && state.cells.get(transform.parent)?.transform.params?.kind === 'labels') refs.push(transform.ref);
+    if (transform.transformer.id !== 'mvs.shape-representation-3d') continue;
+    const kind = state.cells.get(transform.parent)?.transform.params?.kind;
+    if (kind === 'labels') refs.push(transform.ref);
+    if (kind === 'mesh') leaders.push(transform.ref);
   }
   if (!refs.length) return;
   const update = () => {
-    for (const ref of refs) positionCallout(camera, state.cells.get(ref));
+    const { position, view } = camera;
+    const depth = p => (position[0] - p[0]) * view[2] + (position[1] - p[1]) * view[6] + (position[2] - p[2]) * view[10];
+    const visible = [];
+    let nearest = Infinity;
+    for (const ref of refs) {
+      const cell = state.cells.get(ref);
+      if (cell?.state?.isHidden) continue;
+      const item = resolveCallout(cell);
+      if (!item) continue;
+      const z = depth(item.anchor);
+      const end = depth(item.point);
+      if (!(z > 0 && end > 0)) continue;
+      nearest = Math.min(nearest, Math.min(z, end) - item.tube.radius);
+      visible.push({ item, z });
+    }
+    const bounds = [];
+    for (const { item, z } of visible) {
+      const box = positionCallout(camera, item, z, nearest);
+      if (box) bounds.push(box);
+    }
+    calloutBounds.set(plugin, bounds);
   };
-  update();
+  const refresh = () => {
+    syncMarkers();
+    update();
+  };
+  refresh();
   const view = camera.changed.subscribe(update);
-  const scene = state.events.changed.subscribe(update);
+  const scene = state.events.changed.subscribe(refresh);
   return () => {
+    calloutBounds.delete(plugin);
     view.unsubscribe();
     scene.unsubscribe();
+    for (const [ref, { repr, markerActions }] of markers) {
+      if (state.cells.get(ref)?.obj?.data?.repr === repr) repr.setState({ markerActions });
+    }
   };
 }

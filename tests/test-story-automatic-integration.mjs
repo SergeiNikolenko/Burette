@@ -7,7 +7,9 @@ import { PluginSpec } from '@molstar/plugin/spec';
 import { MolViewSpec } from '@molstar/mvs/behavior';
 import { loadMVSData } from '@molstar/mvs/components/formats';
 import { createMVSX } from '@molstar/mvs-builder/export';
+import { pickStoryCallout } from '../scripts/molstar-story-callouts.mjs';
 import { BuretteStory } from '../scripts/molstar-story-facade.js';
+import { MarkerAction } from '@molstar/core/util/marker-action';
 import { Camera } from '@molstar/graphics/canvas3d/camera';
 import { Canvas3DParams } from '@molstar/graphics/canvas3d/canvas3d';
 import { ParamDefinition as PD } from '@molstar/core/util/param-definition';
@@ -132,7 +134,7 @@ try {
         { ...snapshots[0].root.children[0], params: { url: name } },
         callout('Target', [0, 0, 0]),
         callout('Ambiguous', [-1.204, 0.176, 0]),
-        callout('Unbound', [0.001, 0, 0]),
+        callout('Unbound', [0.001, 0, -3]),
       ] },
     })),
   }, resourcesByStep);
@@ -145,11 +147,24 @@ try {
       const [{ params: { end } }, { params: { text } }] = primitives;
       return [text, Array.isArray(end) ? end : positionCache.get(JSON.stringify(end))[1].center.map(Math.fround)];
     }));
-  const expected = { Target: [0, 0, 0], Ambiguous: [-1.204, 0.176, 0], Unbound: [0.001, 0, 0] };
+  const expected = { Target: [0, 0, 0], Ambiguous: [-1.204, 0.176, 0], Unbound: [0.001, 0, -3] };
   assert.deepEqual(anchorPositions(), expected);
   const camera = plugin.canvas3d.camera;
   const text = [...state.cells.values()].find(c => c.obj?.data?.repr?.renderObjects?.[0]?.type === 'text').obj.data.repr;
   const values = text.renderObjects[0].values;
+  const checkLeaders = automatic => {
+    const meshes = [...state.cells.values()]
+      .filter(c => c.transform.transformer.id === 'mvs.shape-representation-3d'
+        && state.cells.get(c.transform.parent)?.transform.params?.kind === 'mesh')
+      .map(c => c.obj.data.repr);
+    assert.equal(meshes.length, 3);
+    for (const repr of meshes) {
+      assert.ok(repr.state.pickable);
+      assert.equal(repr.mark(repr.getAllLoci()[0], MarkerAction.Highlight), !automatic);
+      repr.mark(repr.getAllLoci()[0], MarkerAction.RemoveHighlight);
+    }
+  };
+  checkLeaders(true);
   for (const mode of ['perspective', 'orthographic']) {
     Object.assign(camera.viewport, { width: 840, height: 685 });
     camera.setState({ mode, position: [0, 0, -40], target: [0, 0, 0], up: [0, 1, 0], radius: 30, radiusMax: 30 }, 0);
@@ -157,10 +172,17 @@ try {
     const range = mode === 'perspective' ? Math.hypot(10, 10, 50) : 50;
     const base = values.aDepth.ref.value[0] * 0.95;
     const lift = values.uOffsetZ.ref.value + base;
-    assert.ok(lift * 50 / range > 10.2, 'text and background render in front of the nearest face of the tube');
+    assert.ok(lift * 50 / range > 13.2, 'a neighboring leader cannot cross the text when the camera rotates');
     const magnification = mode === 'perspective' ? (range - base) / (range - lift) : 1;
     assert.ok(Math.abs(values.uSizeFactor.ref.value * magnification - text.props.sizeFactor) < 1e-6);
     assert.equal(values.uOffsetX.ref.value, 0);
+    const center = camera.project([], [10, 10, 10]);
+    plugin.canvas3d.input = { pixelRatio: 2 };
+    const pick = x => pickStoryCallout(plugin, [x / 2, center[1] / 2]);
+    const picked = pick(center[0] + 3);
+    assert.equal(picked?.kind, 'group-loci');
+    assert.equal(picked.shape.sourceData.node.children[1].params.text, 'Target');
+    assert.equal(pick(center[0] + 200), undefined);
     camera.viewport.width = mode === 'perspective' ? 338 : 420;
     camera.update();
     assert.ok(values.uOffsetX.ref.value > 0, 'the left callout moves inside the narrower Story viewport');
@@ -173,6 +195,7 @@ try {
     await manager.applyNext(1);
     const model = plugin.managers.structure.hierarchy.current.structures[0].model.cell.transform;
     await state.build().to(model.ref).update({ ...model.params, modelIndex: 1 }).commit();
+    checkLeaders(option === 'automatic');
     assert.deepEqual(anchorPositions(), { ...expected, Target: option === 'automatic' ? [4, 0, 0] : [0, 0, 0] });
     await manager.applyNext(-1);
     assert.deepEqual(anchorPositions(), expected);

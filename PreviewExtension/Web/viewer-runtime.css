@@ -585,6 +585,52 @@ body .msp-plugin .msp-highlight-info {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+body:has(.buret-molstar-story) .msp-plugin .msp-highlight-info {
+  box-sizing: border-box;
+  display: block;
+  max-width: min(400px, calc(100vw - 24px));
+  max-height: min(45vh, 16em);
+  padding: 8px 12px;
+  border: 1px solid var(--buret-molstar-border);
+  box-shadow: none;
+  text-align: left;
+}
+.buret-story-readout {
+  position: fixed;
+  z-index: 10001;
+  right: 12px;
+  bottom: 52px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(400px, calc(100vw - 24px));
+  max-height: min(45vh, 340px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  color: var(--buret-molstar-text);
+  background: var(--buret-molstar-panel-background);
+  border: 1px solid var(--buret-molstar-border);
+  border-radius: 14px;
+  box-shadow: 0 8px 22px var(--buret-molstar-shadow);
+  font: 13px/1.45 system-ui, sans-serif;
+}
+.buret-story-readout > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  background: var(--buret-molstar-panel-background);
+}
+.buret-story-readout button { flex: none; }
+.buret-story-readout p { margin: 0 12px 8px; }
+.buret-story-readout p:last-child { margin-bottom: 12px; }
+html.buret-annotating .buret-story-readout,
+body:has(.buret-story-readout) .msp-plugin .msp-highlight-info,
 body:has(#buret-scene-tree:hover) .msp-plugin .msp-highlight-info {
   display: none;
 }

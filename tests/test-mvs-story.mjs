@@ -170,6 +170,17 @@ assert.deepEqual(flawedResult.warnings.map(w => w.code), [
   "EXCESSIVE_GEOMETRIC_PRIMITIVES",
 ]);
 
+const readable = structuredClone(flawedPresentation);
+const badge = findNodes(readable, "primitives").find(node => node.params.label_background_color);
+badge.custom = { molstar_label_params: { backgroundOpacity: 1, borderWidth: 0 } };
+badge.params.label_color = "#ffffff";
+for (const opacity of [0.96, 1]) {
+  badge.params.label_opacity = opacity;
+  const result = validateMvsStory(readable, { resourceNames: ["traj.pdb"] });
+  assert.ok(result.ok);
+  assert.equal(result.warnings.some(w => w.code === "LOW_CONTRAST_PRIMITIVE_LABEL"), opacity < 1);
+}
+
 const invalidLabelBg = structuredClone(story);
 invalidLabelBg.snapshots[0].root.children.push({
   kind: "primitives",

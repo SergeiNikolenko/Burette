@@ -413,7 +413,7 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
         const children = Array.isArray(node.children) ? node.children : [];
         const hasLabelBearingChild = children.some(child => child?.kind === 'primitive'
           && ['label', 'distance_measurement', 'angle_measurement'].includes(child.params?.kind));
-        if (hasBg && hasLabelBearingChild && !(typeof bgOpacity === 'number' && bgOpacity >= 0.75)) {
+        if (hasBg && hasLabelBearingChild && (bgOpacity !== 1 || (node.params?.label_opacity ?? 1) < 1)) {
           hasLowContrastBadge = true;
         }
         for (const child of children) {
@@ -475,7 +475,7 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
     'A leader tube terminates at the center of a middle-center label and slices through the text. Put tube and label in separate primitives nodes with matching edge label_attachment (middle-left, middle-right, bottom-center, top-center) and label_offset.',
     { steps: tubeCrossesLabel }));
   if (lowContrastBadge.length) warnings.push(storyIssue('LOW_CONTRAST_PRIMITIVE_LABEL',
-    'Mol* defaults primitives label_background_color to 0.5 opacity with a black glyph border, washing out badges in light mode. Add custom.molstar_label_params: { backgroundOpacity: 0.96, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" } on the primitives node.',
+    'Use label_opacity: 1, white text and a fully opaque colored background. Set custom.molstar_label_params: { backgroundOpacity: 1, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" } on the primitives node.',
     { steps: lowContrastBadge }));
   if (monochromeSticks.length) warnings.push(storyIssue('MONOCHROME_BALL_AND_STICK',
     'A ball_and_stick representation paints all atoms one uniform color, hiding N/O/S/P heteroatoms. Pair a base CPK layer ({ kind: "color", params: { color: "white" }, custom: { molstar_color_theme_name: "element-symbol" } }) with a carbon-only color ({ kind: "color", params: { color: "#...", selector: { type_symbol: "C" } } }).',
