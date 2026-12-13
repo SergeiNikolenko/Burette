@@ -190,7 +190,7 @@
                           "children": [
                             {
                               "kind": "representation",
-                              "params": { "type": "ball_and_stick", "size_factor": 0.65, "ignore_hydrogens": true }
+                              "params": { "type": "ball_and_stick", "size_factor": 0.48, "ignore_hydrogens": true }
                             }
                           ]
                         },
@@ -229,7 +229,7 @@
                             { "kind": "focus", "params": {} },
                             {
                               "kind": "representation",
-                              "params": { "type": "ball_and_stick", "size_factor": 0.65, "ignore_hydrogens": true }
+                              "params": { "type": "ball_and_stick", "size_factor": 0.54, "ignore_hydrogens": true }
                             }
                           ]
                         }
@@ -291,7 +291,7 @@
                           "children": [
                             {
                               "kind": "representation",
-                              "params": { "type": "ball_and_stick", "size_factor": 0.65, "ignore_hydrogens": true }
+                              "params": { "type": "ball_and_stick", "size_factor": 0.48, "ignore_hydrogens": true }
                             }
                           ]
                         },
@@ -330,7 +330,7 @@
                             { "kind": "focus", "params": {} },
                             {
                               "kind": "representation",
-                              "params": { "type": "ball_and_stick", "size_factor": 0.65, "ignore_hydrogens": true }
+                              "params": { "type": "ball_and_stick", "size_factor": 0.54, "ignore_hydrogens": true }
                             }
                           ]
                         }

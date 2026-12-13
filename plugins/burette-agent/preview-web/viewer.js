@@ -3259,6 +3259,144 @@
     canvas3d.setProps({ camera: { helper: { axes: { name: 'on', params } } } });
   }
 
+  function isWhiteMvsColorValue(value) {
+    if (value === undefined || value === null) return true;
+    if (typeof value === 'number') return value === 0xffffff;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      return !normalized || normalized === 'white' || normalized === '#fff' || normalized === '#ffffff';
+    }
+    return false;
+  }
+
+  function normalizeMolstarMvsLabels(viewer = activeViewer) {
+    const plugin = viewer?.plugin;
+    const cells = plugin?.state?.data?.cells;
+    if (!cells || typeof cells.values !== 'function' || typeof plugin?.state?.data?.build !== 'function') return;
+    const lightBackground = viewerHasLightBackground();
+    const labelBuilders = new Map();
+    for (const cell of cells.values()) {
+      if (cell?.transform?.transformer?.id === 'mvs.mvs-build-primitive-shape'
+        && cell.transform.params?.kind === 'labels') {
+        labelBuilders.set(cell.transform.ref, cell);
+      }
+    }
+    let builder = null;
+    for (const cell of cells.values()) {
+      const id = cell?.transform?.transformer?.id;
+      if (id === 'mvs.shape-representation-3d' && labelBuilders.has(cell.transform.parent)) {
+        const parentCell = labelBuilders.get(cell.transform.parent);
+        const ctx = cell.obj?.data?.sourceData?.data || parentCell?.obj?.data?.data || null;
+        const options = ctx?.options || {};
+        const custom = ctx?.node?.custom?.molstar_label_params || {};
+        const reprProps = cell.obj?.data?.repr?.props || cell.params?.values || cell.transform.params || {};
+        const hasAuthoredBg = options.label_background_color !== undefined && options.label_background_color !== null;
+        const primitives = Array.isArray(ctx?.primitives) ? ctx.primitives : [];
+        const allTextWhite = isWhiteMvsColorValue(options.label_color)
+          && primitives.every(item => isWhiteMvsColorValue(item?.params?.label_color));
+        const patch = {};
+        if (hasAuthoredBg) {
+          if (custom.backgroundOpacity === undefined && reprProps.backgroundOpacity !== 1) {
+            patch.backgroundOpacity = 1;
+          }
+          if ((options.label_opacity === undefined || Number(options.label_opacity) >= 0.85) && reprProps.alpha !== undefined && reprProps.alpha < 1) {
+            patch.alpha = 1;
+          }
+          if (custom.backgroundMargin === undefined && !(reprProps.backgroundMargin >= 0.3)) {
+            patch.backgroundMargin = 0.3;
+          }
+          if (custom.borderWidth === undefined && reprProps.borderWidth !== 0 && (reprProps.borderColor ?? 0) === 0) {
+            patch.borderWidth = 0;
+          }
+          if (custom.fontWeight === undefined && reprProps.fontWeight !== 'bold') {
+            patch.fontWeight = 'bold';
+          }
+        } else if (custom.background === undefined) {
+          if (lightBackground && allTextWhite) {
+            if (reprProps.background !== true || reprProps.backgroundColor !== 0x1e293b || reprProps.backgroundOpacity !== 1 || reprProps.borderWidth !== 0) {
+              patch.background = true;
+              patch.backgroundColor = 0x1e293b;
+              patch.backgroundOpacity = 1;
+              patch.backgroundMargin = 0.28;
+              patch.borderWidth = 0;
+              patch.fontWeight = 'bold';
+              patch.__buretAutoLightPill = true;
+            }
+          } else if (!lightBackground && allTextWhite && (reprProps.__buretAutoLightPill === true || (reprProps.background === true && reprProps.backgroundColor === 0x1e293b && reprProps.backgroundOpacity === 1))) {
+            patch.background = false;
+            patch.__buretAutoLightPill = false;
+            if (custom.borderWidth === undefined) patch.borderWidth = 0.15;
+            if (custom.fontWeight === undefined) patch.fontWeight = 'normal';
+          } else if (!allTextWhite && custom.borderColor === undefined) {
+            const haloColor = lightBackground ? 0xffffff : 0x0f172a;
+            const haloWidth = custom.borderWidth ?? 0.22;
+            if (reprProps.borderColor !== haloColor || reprProps.borderWidth !== haloWidth) {
+              patch.borderColor = haloColor;
+              patch.borderWidth = haloWidth;
+            }
+          }
+        }
+        if (Object.keys(patch).length > 0) {
+          builder = builder || plugin.state.data.build();
+          builder.to(cell.transform.ref).update(prev => ({ ...(prev || {}), ...patch }));
+        }
+      } else if (id === 'ms-plugin.structure-representation-3d' && cell.transform.params?.type?.name === 'mvs-custom-label') {
+        const colorTheme = cell.transform.params?.colorTheme;
+        const typeParams = cell.transform.params?.type?.params || {};
+        const isUniformWhite = !colorTheme || (colorTheme.name === 'uniform' && isWhiteMvsColorValue(colorTheme.params?.value));
+        if (isUniformWhite) {
+          if (lightBackground && (typeParams.background !== true || typeParams.backgroundColor !== 0x1e293b)) {
+            builder = builder || plugin.state.data.build();
+            builder.to(cell.transform.ref).update(prev => ({
+              ...prev,
+              type: {
+                ...prev.type,
+                params: {
+                  ...(prev.type?.params || {}),
+                  background: true,
+                  backgroundColor: 0x1e293b,
+                  backgroundOpacity: 1,
+                  backgroundMargin: 0.28,
+                  borderWidth: 0,
+                  fontWeight: 'bold',
+                  __buretAutoLightPill: true,
+                },
+              },
+            }));
+          } else if (!lightBackground && typeParams.__buretAutoLightPill === true && typeParams.background === true) {
+            builder = builder || plugin.state.data.build();
+            builder.to(cell.transform.ref).update(prev => {
+              const nextTypeParams = { ...(prev.type?.params || {}), background: false, borderWidth: 0.15, fontWeight: 'normal' };
+              delete nextTypeParams.__buretAutoLightPill;
+              return { ...prev, type: { ...prev.type, params: nextTypeParams } };
+            });
+          }
+        } else if (typeParams.background !== true) {
+          const haloColor = lightBackground ? 0xffffff : 0x0f172a;
+          if (typeParams.borderColor !== haloColor || typeParams.borderWidth !== 0.24 || typeParams.fontWeight !== 'bold') {
+            builder = builder || plugin.state.data.build();
+            builder.to(cell.transform.ref).update(prev => ({
+              ...prev,
+              type: {
+                ...prev.type,
+                params: {
+                  ...(prev.type?.params || {}),
+                  borderColor: haloColor,
+                  borderWidth: 0.24,
+                  fontWeight: 'bold',
+                },
+              },
+            }));
+          }
+        }
+      }
+    }
+    if (builder) {
+      return builder.commit({ doNotUpdateCurrent: true })
+        .catch(error => debug('Mol* MVS label contrast update failed: ' + (error?.message || String(error))));
+    }
+  }
+
   function applyViewerBackground(viewer = activeViewer) {
     applyDocumentBackground();
     applyStaticRendererTheme();
@@ -3277,6 +3415,9 @@
         measurements.setOptions({ ...options, textColor })
           .catch(error => debug('Mol* label theme failed: ' + (error?.message || String(error))));
       }
+    }
+    if (typeof normalizeMolstarMvsLabels === 'function') {
+      normalizeMolstarMvsLabels(viewer);
     }
     const canvas3d = viewer?.plugin?.canvas3d;
     if (!canvas3d) return;
@@ -20578,13 +20719,17 @@ SOFTWARE.
             preset: configuredMolstarPreset(activeConfig || window.BuretteConfig || {}),
             appearance: configuredMolstarAppearance(activeConfig || window.BuretteConfig || {})
           }),
-          appearance: appearance => applyMolstarAppearance(viewer, appearance),
+          appearance: async appearance => {
+            await applyMolstarAppearance(viewer, appearance);
+            await normalizeMolstarMvsLabels(viewer);
+          },
           automatic: () => window.molstar.BuretteStory.automatic(viewer.plugin),
           resolveCamera: camera => window.molstar.BuretteStory.resolveCamera(viewer.plugin, camera),
           camera: camera => window.molstar.BuretteStory.camera(viewer.plugin, camera)
         });
       }
       await withMolViewSpecDiagnostics(viewer, () => viewer.loadMvsData(prepared.data, prepared.format, { replaceExisting: true, sourceUrl: prepared.sourceUrl }));
+      await normalizeMolstarMvsLabels(viewer);
       viewer.plugin?.canvas3d?.setProps?.({ multiSample: { mode: 'off' } });
       installDockingPoseControls(viewer, null);
       return;

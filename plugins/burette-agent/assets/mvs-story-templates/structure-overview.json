@@ -124,9 +124,10 @@
                             { "kind": "focus", "params": {} },
                             {
                               "kind": "representation",
-                              "params": { "type": "ball_and_stick" },
+                              "params": { "type": "ball_and_stick", "size_factor": 0.52, "ignore_hydrogens": true },
                               "children": [
-                                { "kind": "color", "params": { "color": "#F28E2B" } }
+                                { "kind": "color", "params": { "color": "white" }, "custom": { "molstar_color_theme_name": "element-symbol" } },
+                                { "kind": "color", "params": { "color": "#F28E2B", "selector": { "type_symbol": "C" } } }
                               ]
                             }
                           ]
