@@ -32,6 +32,7 @@ test("shared viewport controls preserve camera, selection, animation, scene relo
     structure: { selection: { stats: { elementCount: 0, label: "" }, events: { changed } } },
   }, behaviors: { state: { isAnimating: changed } } };
   const bindings = {
+    activeViewer: { plugin, __buretteAutomaticStory: { resetView: () => calls.push(["clear-story-view"]) } },
     dismissFloatingMenu: (menu: Element | null) => menu?.remove(), revealFloatingMenu: () => {},
     document, window: { BuretteNativeViewerMenus: {
       mountViewportToolbar: mountViewerViewportToolbar, mountSelectionToolbar: mountViewerSelectionToolbar,
@@ -69,7 +70,7 @@ test("shared viewport controls preserve camera, selection, animation, scene relo
     expect(camera.getAttribute("aria-expanded")).toBe("true");
     await click("screenshot");
     await click("animate");
-    expect(calls).toEqual([["reset", { durationMs: 250 }], ["menu", "Camera"], ["menu", "Screenshot"], ["menu", "Animate"]]);
+    expect(calls).toEqual([["clear-story-view"], ["reset", { durationMs: 250 }], ["menu", "Camera"], ["menu", "Screenshot"], ["menu", "Animate"]]);
     expect(button("animate").getAttribute("aria-haspopup")).toBe("dialog");
     await click("select-mode");
     expect([plugin.selectionMode, button("select-mode").getAttribute("aria-pressed"), document.getElementById("buret-selection-bar")!.classList.contains("hidden")]).toEqual([true, "true", false]);
