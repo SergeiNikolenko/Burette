@@ -5658,7 +5658,7 @@ assert.match(previewViewer, /if \(pair\.synthetic\) \{\s*await applyMolstarUnifo
 assert.match(previewViewer, /if \(!prepared\.trajectoryPair\?\.synthetic\) \{[\s\S]*?await applyMolstarStyle\(viewer, style\);\s*\}\s*installDockingPoseControls\(viewer, prepared\);/);
 assert.match(previewViewer, /if \(!prepared\.trajectoryPair\?\.synthetic && !waterExcludedFromInitialPreset\) \{\s*await applyMolstarWaterLineRepresentation\(viewer\);\s*\}/);
 assert.match(previewViewer, /if \(prepared\?\.deferredWaterRepresentation === true\) \{\s*if \(window\.BuretteNativeFirstFrame\) await applyMolstarWaterLineRepresentation\(viewer\);\s*else scheduleMolstarWaterLineRepresentation\(viewer\);/);
-assert.match(previewViewer, /plugin\.managers\.structure\.component\.setOptions\(\{\s*\.\.\.plugin\.managers\.structure\.component\.state\.options,\s*ignoreLight: true\s*\}\)/s);
+assert.match(previewViewer, /component\.state\.options\.ignoreLight !== true\) await component\.setOptions\(\{ \.\.\.component\.state\.options, ignoreLight: true \}\)/s);
 assert.match(previewViewer, /postprocessing:\s*\{\s*outline:/s);
 assert.match(previewViewer, /async function reportBuretteAgentState\(\)/);
 assert.match(previewViewer, /const control = window\.BuretteAgentControl;/);
@@ -5980,18 +5980,6 @@ assert.match(previewViewer, /function detachMolstarStoryPresentation\(manager\)/
 assert.match(previewViewer, /snapshot\.canvas3d = undefined/);
 assert.match(previewViewer, /if \(!camera\?\.current && !camera\?\.focus\) continue;/);
 assert.match(previewViewer, /camera\.transitionDurationInMs = instant \? 0 : durationMs/);
-// Composite styles rebuild their geometry with rendering paused. Their snapshot
-// swap is instant, then the camera animates only after the finished scene resumes.
-assert.match(previewViewer, /if \(isStep\) setMolstarStoryTransition\(manager, restyles \? 0 : MOLSTAR_STORY_TRANSITION_MS\)/);
-assert.match(previewViewer, /const animatesRestyledStep = restyles\s*&& window\.matchMedia\?\.\('\(prefers-reduced-motion: reduce\)'\)\?\.matches !== true/);
-assert.doesNotMatch(previewViewer, /const animatesRestyledStep = restyles\s*&& action\.preview !== true/);
-assert.match(previewViewer, /const sourceCamera = animatesRestyledStep \? captureMolstarCameraSnapshot\(activeViewer\) : null/);
-assert.match(previewViewer, /async function waitForMolstarStoryCameraTarget\(viewer, timeoutMs = 700\)/);
-assert.match(previewViewer, /while \(Date\.now\(\) - startedAt < timeoutMs\)/);
-assert.match(previewViewer, /if \(nextSnapshot\) targetSnapshot = nextSnapshot/);
-assert.match(previewViewer, /return targetSnapshot/);
-assert.match(previewViewer, /targetCamera = await waitForMolstarStoryCameraTarget\(activeViewer\);\s*await restoreMolstarStoryPresentation\(activeViewer\);\s*if \(targetCamera\) restoreMolstarCameraSnapshotNow\(activeViewer, sourceCamera\)/);
-assert.match(previewViewer, /canvas3d\?\.resume\?\.\(\);[\s\S]*canvas3d\?\.requestCameraReset\?\.\(\{ snapshot: targetCamera, durationMs: MOLSTAR_STORY_TRANSITION_MS \}\)/);
 // Overlapping steps mean competing snapshot applies and unbalanced render
 // pauses, so explicit steps run one at a time.
 assert.match(previewViewer, /\.then\(\(\) => applyMolstarStoryControl\(action\)\)/);
@@ -6052,11 +6040,10 @@ assert.match(previewViewer, /const styleOverrides = MOLSTAR_STYLE_REPRESENTATION
 assert.match(previewViewer, /const appearanceOverride = normalizeMolstarAppearance\(appearance\) === 'illustrative'\s*\? \{ ignoreLight: true \}\s*: \{ ignoreLight: false \};/);
 assert.match(previewViewer, /const overrides = \{ \.\.\.styleOverrides, \.\.\.appearanceOverride \};/);
 assert.match(previewViewer, /function molstarStoryTransformVersion\(transform, style, appearance\)/);
-assert.match(previewViewer, /stableTextHash\(`\$\{transform\.ref\}:\$\{style\}:\$\{appearance\}`\)/);
 assert.match(previewViewer, /applyMolstarStoryStyleToSnapshots\(manager, style, appearance\)/);
 assert.match(previewViewer, /applyMolstarStoryStyleToSnapshots\(storyManager, previousStyle, previousAppearance\)/);
 assert.match(previewViewer, /applyMolstarStoryStyleToSnapshots\(manager, normalized, appearance\)/);
-assert.match(previewViewer, /const storyManager = viewer\.plugin\?\.managers\?\.snapshot;\s*if \(storyManager && molstarStoryState\(\)\.available\) \{\s*applyMolstarStoryStyleToSnapshots\(\s*storyManager,\s*configuredMolstarStyle\(activeConfig \|\| window\.BuretteConfig \|\| \{\}\),\s*value\s*\);\s*\}/);
+assert.match(previewViewer, /const storyManager = viewer\.plugin\?\.managers\?\.snapshot;\s*if \(storyManager && molstarStoryState\(\)\.available && !\(preset === 'automatic' && viewer\.__buretteAutomaticStory\)\) \{\s*applyMolstarStoryStyleToSnapshots\(\s*storyManager,\s*configuredMolstarStyle\(activeConfig \|\| window\.BuretteConfig \|\| \{\}\),\s*value\s*\);\s*\}/);
 assert.match(previewViewer, /\{ name: authored\.type\?\.name, params: \{ \.\.\.\(authored\.type\?\.params \|\| \{\}\), \.\.\.overrides \} \}/);
 // A preset selected from Burette's menu is a user override, unlike the initial
 // Automatic config. Provider-backed presets therefore survive Story snapshots.

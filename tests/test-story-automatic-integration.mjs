@@ -67,19 +67,23 @@ try {
     assert.equal(plugin.managers.structure.selection.stats.elementCount, 0);
   };
   inspect();
+  const liveRepresentations = () => [...plugin.state.data.cells.values()].filter(c => c.obj?.data?.repr).map(c => c.obj.data.repr);
+  const initial = liveRepresentations();
+  assert.ok(initial.length);
   await manager.applyNext(1);
+  assert.ok(initial.every((repr, i) => repr === liveRepresentations()[i]));
   inspect();
   await manager.applyNext(-1);
   inspect();
-  assert.equal(presets, 2, 'returning to an already prepared step must reuse its Auto state');
+  assert.equal(presets, 1, 'returning to an already prepared step must reuse its Auto state');
   for (let step = 1; step < 5; step++) {
     await manager.applyNext(1);
     inspect();
   }
-  assert.equal(presets, 5, 'all five distinct steps are prepared once');
+  assert.equal(presets, 4, 'five steps share four distinct molecular scenes');
   await manager.applyNext(-1);
   inspect();
-  assert.equal(presets, 5, 'cached steps do not rebuild molecular geometry');
+  assert.equal(presets, 4, 'cached steps do not rebuild molecular geometry');
   console.log('Story real Auto + six exact residues + all five steps + cached return passed');
 
   const colors = [0x2366de, 0xd8383a, 0xe59512, 0x9745d9];

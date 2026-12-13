@@ -24,6 +24,13 @@ keeps the original framing. Each view holds up to 20 notes. If text and
 structured selections exceed 256 KiB, reduce the selection or shorten notes
 before sending. The draft remains editable.
 
+Use Left and Right on the viewer to move between Story steps. Before you move
+the camera each step uses its authored view. Once you rotate, pan or zoom,
+steps with the same reference structure and coordinate transform share that
+view until you close the Story. Other structures keep independent views.
+The destination step still controls its own labels, contacts and colors.
+Animated tracks retain their authored camera motion.
+
 In Story, click an atom, bond, ribbon residue or linked label to inspect it
 without moving the camera. The details panel includes any explanations supplied
 for the pick. Press Escape, choose × or click empty space to close it.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
-const controls = source.slice(source.indexOf('  function controlMolstarStory(action)'), source.indexOf('  // Mol* keeps the author'));
+const controls = source.slice(source.indexOf('  function controlMolstarStory('), source.indexOf('  // Mol* keeps the author'));
 const applied = [];
 let applying = false;
 const manager = {
@@ -25,7 +25,7 @@ const viewer = { plugin: { managers: { snapshot: manager }, state: {
 const context = {
   activeViewer: viewer, activeConfig: {}, window: {},
   document: { querySelector: () => null },
-  molstarStoryState: () => ({ available: true }),
+  molstarStoryState: () => ({ available: true, stepIndex: manager.state.entries.findIndex(entry => entry.snapshot.id === manager.state.current) }),
   molstarStoryResult: () => ({ current: manager.state.current }),
   agentActionFailure: (_command, code) => ({ error: code }),
   configuredMolstarStyle: () => 'default', configuredMolstarAppearance: () => 'illustrative',
@@ -33,7 +33,7 @@ const context = {
   applyMolstarStoryStyleToSnapshots() {}, setMolstarStoryTransition() {}, syncMolstarStoryUi() {},
   MOLSTAR_STORY_TRANSITION_MS: 180,
 };
-const control = new Function(...Object.keys(context), `let molstarStoryStepQueue = Promise.resolve(); let molstarStoryReportedAt = 0; ${controls}; return controlMolstarStory;`)(...Object.values(context));
+const control = new Function(...Object.keys(context), `let molstarStoryStepQueue = Promise.resolve(), pendingStoryNavigation = null, molstarStoryStepInFlight = false; let molstarStoryReportedAt = 0; ${controls}; return controlMolstarStory;`)(...Object.values(context));
 const results = await Promise.all([
   control({ operation: 'goto', id: 'two' }),
   control({ operation: 'goto', id: 'two' }),
@@ -45,6 +45,47 @@ assert.deepEqual(results, [{ current: 'two' }, { current: 'two' }, { current: 't
 assert.deepEqual(await control({ operation: 'goto', id: 'missing' }), { error: 'STORY_STEP_NOT_FOUND' });
 assert.deepEqual(await control({ operation: 'goto', index: 0 }), { current: 'one' });
 console.log('Story controls: ordered steps, duplicate selection skipped, invalid selection preserves queue');
+
+{
+  const next = () => control({ operation: 'next' }, true);
+  const previous = () => control({ operation: 'previous' }, true);
+  const jump = id => control({ operation: 'goto', id }, true);
+  const settled = viewer.plugin.state.setSnapshot;
+  const savedEntries = manager.state.entries;
+  manager.state.entries = savedEntries.map(({ snapshot }) => ({ snapshot }));
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  viewer.plugin.state.setSnapshot = async snapshot => {
+    started.resolve();
+    await resume.promise;
+    return settled(snapshot);
+  };
+  applied.length = 0;
+  const first = next();
+  await started.promise;
+  const burst = Array.from({ length: 100 }, next);
+  resume.resolve();
+  await Promise.all([first, ...burst]);
+  assert.deepEqual(applied, ['two', 'three'], 'a burst should load only the active and final destinations');
+  viewer.plugin.state.setSnapshot = settled;
+  await Promise.all([previous(), jump('two'), next(), previous()]);
+  assert.equal(manager.state.current, 'two', 'an explicit choice supersedes pending arrows even for keyless steps');
+  await Promise.all([next(), previous()]);
+  assert.deepEqual(applied, ['two', 'three', 'two'], 'opposite arrows cancel without a rebuild');
+  await Promise.all([previous(), previous(), control({ operation: 'next' }), next()]);
+  assert.deepEqual(applied.slice(-3), ['three', 'one', 'two'], 'agent requests keep their own place in the queue');
+  manager.state.isPlaying = true;
+  manager.stop = async () => { manager.state.isPlaying = false; };
+  await jump('three');
+  assert.equal(manager.state.isPlaying, false);
+  assert.equal(manager.state.current, 'three');
+  const stale = next();
+  manager.state.entries = savedEntries;
+  assert.deepEqual(await stale, { error: 'NO_STORY' });
+  assert.equal(manager.state.current, 'three', 'steps must not leak into a replacement Story');
+  await next();
+  assert.equal(manager.state.current, 'one');
+}
 
 // Exporting an ordinary molecule must not install the Story snapshot mutator.
 const observer = source.slice(source.indexOf('  function observeMolstarStoryState(viewer)'), source.indexOf('  function buretteSceneSpecOperations'));
@@ -335,6 +376,10 @@ for (const mode of ['orthographic', 'perspective']) {
       source.indexOf('  function disposeDockingPoseControls()'),
     );
     let detailsHidden = 0;
+    const steps = [];
+    const canvas = document.createElement('canvas');
+    canvas.tabIndex = 0;
+    document.body.append(canvas);
     const entries = [
       { id: 'step-1', index: 0, name: 'Intro', current: true },
       { id: 'step-2', index: 1, name: 'Pocket', current: false },
@@ -361,7 +406,8 @@ for (const mode of ['orthographic', 'perspective']) {
       storyStepListLabel: name => name,
       scheduleMolstarStoryDetails() {},
       scheduleMolstarStoryDetailsHide() {},
-      controlMolstarStory: () => Promise.resolve(),
+      viewportPlugin: () => ({ canvas3dContext: { canvas } }),
+      controlMolstarStory: async action => { steps.push(action.operation); },
       reportMolstarStoryToHost: () => Promise.resolve(),
       repositionDockingPoseControlsForLayout() {},
       styleDockingPoseSurface() {},
@@ -376,7 +422,36 @@ for (const mode of ['orthographic', 'perspective']) {
     const root = document.querySelector('.buret-molstar-story');
     const trigger = root.querySelector('.buret-docking-pose-current');
     const firstOption = root.querySelector('.buret-docking-pose-file');
+    const press = (target, key, options = {}) => {
+      const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    assert.equal(press(document.body, 'ArrowRight'), true);
+    assert.equal(press(canvas, 'ArrowLeft'), true);
+    assert.equal(press(canvas, 'ArrowLeft', { repeat: true }), true);
+    for (const modifier of ['shiftKey', 'ctrlKey', 'altKey', 'metaKey', 'isComposing']) {
+      assert.equal(press(canvas, 'ArrowRight', { [modifier]: true }), false, modifier);
+    }
+    document.documentElement.classList.add('buret-annotating');
+    assert.equal(press(canvas, 'ArrowRight'), false);
+    document.documentElement.classList.remove('buret-annotating');
+    const row = document.createElement('div');
+    row.className = 'buret-story-trajectory';
+    row.innerHTML = '<input type="range"><input type="number"><button>Loop</button>';
+    root.append(row);
+    for (const field of row.children) assert.equal(press(field, 'ArrowLeft'), false);
+    row.remove();
+    const poses = document.createElement('div');
+    poses.className = 'buret-docking-poses';
+    poses.innerHTML = '<button>Next pose</button>';
+    document.body.append(poses);
+    assert.equal(press(poses.firstChild, 'ArrowRight'), false);
+    poses.classList.add('buret-docking-poses-files-open');
+    assert.equal(press(canvas, 'ArrowRight'), false);
+    poses.remove();
     trigger.click();
+    assert.equal(press(trigger, 'ArrowRight'), false);
     assert.equal(root.classList.contains('buret-docking-poses-files-open'), true);
     assert.equal(trigger.getAttribute('aria-expanded'), 'true');
     firstOption.focus();
@@ -386,8 +461,12 @@ for (const mode of ['orthographic', 'perspective']) {
     assert.equal(root.classList.contains('buret-docking-poses-files-open'), false);
     assert.equal(trigger.getAttribute('aria-expanded'), 'false');
     assert.equal(document.activeElement, trigger);
+    assert.equal(press(trigger, 'ArrowRight'), true);
+    assert.equal(document.activeElement, trigger);
     assert.ok(detailsHidden >= 2);
     root.__buretStoryDragCleanup?.();
+    assert.equal(press(canvas, 'ArrowRight'), false);
+    assert.deepEqual(steps, ['next', 'previous', 'next']);
   } finally {
     await window.happyDOM.close();
   }

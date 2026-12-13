@@ -1,3 +1,5 @@
+import { hashMurmur128o } from '@molstar/core/data/util/hash-functions';
+import { storyViews } from './molstar-story-views.mjs';
 import { followStoryCallouts, pairedCallout } from './molstar-story-callouts.mjs';
 import { bindTrajectoryCallouts } from './molstar-story-trajectory.mjs';
 
@@ -65,7 +67,11 @@ function styleTree(tree, illustrative, cameraRadius) {
     }
     return transform;
   });
-  return changed ? { ...tree, transforms: nextTransforms } : tree;
+  if (!changed) return tree;
+  for (const [index, node] of nextTransforms.entries()) {
+    if (node !== transforms[index] && node.version) node.version = hashMurmur128o(node.params);
+  }
+  return { ...tree, transforms: nextTransforms };
 }
 
 function withIllustrativeTransition(snapshot) {
@@ -119,25 +125,60 @@ function automaticTree(tree, appearance, radius) {
   return styleTree({ ...tree, transforms }, appearance === 'illustrative');
 }
 
+function sameScene(a, b, appearance) {
+  if (!a?.camera?.current || !b.camera?.current) return false;
+  const left = a.data.tree.transforms;
+  const right = b.data.tree.transforms;
+  return left.length === right.length && left.every((t, i) => {
+    const next = right[i];
+    if (appearance === 'illustrative' && t.params?.type?.name === 'ball-and-stick'
+      && t.params.sizeTheme?.params?.value < 1 && a.camera.current.radius !== b.camera.current.radius) return false;
+    return t.version && t.version === next.version && t.ref === next.ref
+      && t.parent === next.parent && t.transformer === next.transformer
+      && JSON.stringify([t.tags, t.state, t.dependsOn]) === JSON.stringify([next.tags, next.state, next.dependsOn]);
+  });
+}
+
 export function installAutomaticStoryPresentation(plugin, presentation) {
   const state = plugin.state;
   const original = state.setSnapshot;
   const cache = new WeakMap();
+  const views = storyViews(plugin);
+  let active;
+  let first;
+  const flags = state.data.events?.cell?.stateUpdated?.subscribe(() => {
+    if (active) active.edited = true;
+  });
   let stopCallouts;
   let queue = Promise.resolve();
   const belongsToStory = snapshot => Array.from(plugin.managers.snapshot.state.entries)
     .some(entry => entry.snapshot === snapshot);
 
   async function apply(snapshot) {
+    const settings = presentation.settings();
+    let previous = active;
+    active = undefined;
+    views.leave();
+    const entries = plugin.managers.snapshot.state.entries;
+    const root = entries.first?.()?.snapshot ?? entries[0]?.snapshot;
+    if (first !== root) {
+      first = root;
+      previous = undefined;
+      views.clear();
+    }
     stopCallouts?.();
     stopCallouts = undefined;
-    const settings = presentation.settings();
-    // Animated MVS tracks own additional frame trees. This adapter handles
-    // ordinary Story steps; never silently flatten a scientific animation.
-    if (settings.preset !== 'automatic' || !belongsToStory(snapshot) || !snapshot.data) {
-      return original.call(state, snapshot);
+    if (!snapshot.data?.tree || !belongsToStory(snapshot)) return original.call(state, snapshot);
+    if (previous && settings.preset === 'automatic' && previous.scene.appearance === settings.appearance
+      && !presentation.changingPreset?.() && (previous.edited || previous.tree !== state.data.tree)) {
+      previous.scene.data = state.data.getSnapshot();
     }
-    if (snapshot.startAnimation || snapshot.transition?.frames?.length) {
+    const animated = snapshot.startAnimation || snapshot.transition?.frames?.length;
+    const saved = !animated && views.enter(snapshot);
+    if (settings.preset !== 'automatic') {
+      return original.call(state, saved ? { ...snapshot, camera: saved } : snapshot);
+    }
+    if (animated) {
       const prepared = settings.appearance === 'illustrative'
         ? withIllustrativeTransition(snapshot)
         : snapshot;
@@ -148,25 +189,33 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
     const canvas = plugin.canvas3d;
     canvas?.pause(true);
     try {
+      const { appearance } = settings;
       const cached = cache.get(snapshot);
-      const data = cached?.appearance === settings.appearance ? cached.data : undefined;
-      await original.call(state, {
-        ...snapshot,
-        data: data || { ...snapshot.data, tree: automaticTree(snapshot.data.tree, settings.appearance, snapshot.camera?.current?.radius) },
-        canvas3d: undefined, structureComponentManager: undefined,
-        structureFocus: undefined, camera: undefined,
-        transition: undefined, startAnimation: false,
-      });
-      // Auto removes the authored components that MVS focus targets refer to.
-      const camera = data ? cached.camera : presentation.resolveCamera(snapshot.camera);
-      // Set component options BEFORE the standard provider creates geometry.
-      await presentation.appearance(settings.appearance);
-      if (!data) {
+      const shared = previous?.scene.appearance === appearance && sameScene(previous.snapshot, snapshot, appearance);
+      let scene = cached?.scene.appearance === appearance ? cached.scene : shared ? previous.scene : undefined;
+      const reuse = scene && scene === previous?.scene && previous.snapshot !== snapshot
+        && !snapshot.custom && !snapshot.onLoadMarkdownCommands && !snapshot.behaviour
+        && !snapshot.structureSelection && !snapshot.interactivity && !snapshot.animation
+        && !snapshot.canvas3dContext && !state.animation?.isAnimating && !presentation.changingPreset?.();
+      if (!reuse) {
+        await original.call(state, {
+          ...snapshot,
+          data: scene?.data ?? { ...snapshot.data, tree: automaticTree(snapshot.data.tree, appearance, snapshot.camera?.current?.radius) },
+          canvas3d: undefined, structureComponentManager: undefined,
+          structureFocus: undefined, camera: undefined,
+          transition: undefined, startAnimation: false,
+        });
+      }
+      const camera = cached && cached.scene === scene ? cached.camera : presentation.resolveCamera(snapshot.camera);
+      if (!reuse) await presentation.appearance(appearance);
+      if (!scene) {
         await presentation.automatic();
         await bindTrajectoryCallouts(plugin);
-        cache.set(snapshot, { appearance: settings.appearance, data: state.data.getSnapshot(), camera });
+        scene = { appearance, data: state.data.getSnapshot() };
       }
-      await presentation.camera(camera);
+      cache.set(snapshot, { scene, camera });
+      if (!reuse || !saved) await presentation.camera(saved || camera);
+      active = { snapshot, scene, tree: state.data.tree };
       stopCallouts = followStoryCallouts(plugin);
     } finally {
       canvas?.resume();
@@ -182,6 +231,8 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
   state.setSnapshot = wrapped;
   return () => {
     stopCallouts?.();
+    flags?.unsubscribe();
+    views.dispose();
     if (state.setSnapshot === wrapped) state.setSnapshot = original;
   };
 }

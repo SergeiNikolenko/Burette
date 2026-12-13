@@ -190,3 +190,52 @@ test('Auto widens only thin callout leaders ending at a label and preserves the 
   assert.deepEqual(loaded.slice(-3).map(t => t.params.node.children[1].params.radius), [2.5 * 0.085, 0.16, 0.4]);
   assert.deepEqual(x.snapshot, before);
 });
+
+test('manual camera follows a shared reference across ligands and returns, while scenes remain independent', async () => {
+  const x = setup();
+  x.dispose();
+  const drag = new EventTarget();
+  const camera = { position: [0, 9, 10], target: [2, 4, 3], radius: 22 };
+  x.plugin.canvas3d.camera = { getSnapshot: () => structuredClone(camera) };
+  x.plugin.canvas3d.input = { drag: { subscribe(fn) {
+    drag.addEventListener('move', fn);
+    return { unsubscribe: () => drag.removeEventListener('move', fn) };
+  } } };
+  const dispose = installAutomaticStoryPresentation(x.plugin, x.presentation);
+  const entries = x.plugin.managers.snapshot.state.entries;
+  entries.length = 0;
+  const create = (url, ligand, x) => {
+    const transforms = [
+      { ref: 'src', transformer: 'ms-plugin.download', params: { url }, version: url },
+      { ref: 'structure', parent: 'src', transformer: 'ms-plugin.structure-from-model', version: 'model' },
+      { ref: 'lig', transformer: 'ms-plugin.download', params: { url: ligand }, version: ligand },
+    ];
+    const snapshot = { id: String(x), camera: { current: { target: [x, 0, 0] } }, data: { tree: { transforms } } };
+    entries.push({ snapshot });
+    return snapshot;
+  };
+  const a = create('a/model.cif', 'lig1', 0);
+  const b = create('a/model.cif', 'lig1', 1);
+  const c = create('a/model.cif', 'lig2', 2);
+  const d = create('b/model.cif', 'lig1', 3);
+  const show = async snapshot => {
+    x.calls.length = 0;
+    await x.plugin.state.setSnapshot(snapshot);
+    return x.calls.find(c => c[0] === 'camera')?.[1];
+  };
+  await show(a);
+  assert.deepEqual(await show(b), { resolved: b.camera });
+  assert.ok(!x.calls.some(c => c[0] === 'snapshot'));
+  drag.dispatchEvent(new Event('move'));
+  assert.deepEqual((await show(c)).current, camera);
+  assert.ok(x.calls.some(c => c[0] === 'snapshot'));
+  assert.deepEqual(await show(d), { resolved: d.camera });
+  assert.deepEqual((await show(a)).current, camera);
+  camera.position = [1, 2, 3];
+  drag.dispatchEvent(new Event('move'));
+  assert.equal(await show(b), undefined);
+  assert.deepEqual((await show(c)).current, camera);
+  entries.shift();
+  assert.deepEqual(await show(b), { resolved: b.camera });
+  dispose();
+});
