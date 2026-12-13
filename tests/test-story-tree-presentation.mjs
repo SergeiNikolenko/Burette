@@ -122,3 +122,47 @@ test('docking Story retains measured distances without residue-name labels or cu
     assert.match(step.metadata.description, /Computed contacts/);
   }
 });
+
+test('A callout names only a uniquely identified component, even on a moving frame', async () => {
+  const { describeStoryScene } = await import('../scripts/molstar-story-tree.mjs');
+  const cells = new Map();
+  const component = (ref, root, elements) => {
+    const unit = { id: 0, elements };
+    const data = {
+      root, isAtomic: true, elementCount: elements.length, units: [unit], unitMap: new Map([[unit.id, unit]]),
+      lookup3d: { check: (x, y, z, radius) => elements.some(i => Math.hypot(i - x, y, z) <= radius) },
+    };
+    cells.set(ref, { transform: { transformer: { id: 'ms-plugin.structure-component' } }, obj: { data } });
+    return { ref, children: [{ ref: ref + '-repr', children: [] }], label: 'X501 (auth)', value: 0xa23311 };
+  };
+  const annotation = (label, end, point) => {
+    const start = [10, 10, 10];
+    const primitives = [
+      { params: { kind: 'tube', start, end } },
+      { params: { kind: 'label', text: label, position: start } },
+    ];
+    const positionCache = new Map([[JSON.stringify(end), [!!point, { center: point }]]]);
+    cells.set(label, { obj: { data: { primitives, positionCache } } });
+    return { ref: label, label, group: 'annotations', children: [] };
+  };
+  const render = (...nodes) => describeStoryScene({ cells }, structuredClone(nodes));
+  const chain = component('chain', 'model', [1, 2, 3, 4]);
+  const ligand = component('ligand', 'model', [1, 2]);
+  const label = annotation('Chelator', [1, 0, 0]);
+  const moving = annotation('Linker', { atom_index: 3 }, [3, 0, 0]);
+  const result = render(chain, ligand, label, moving);
+  assert.deepEqual(result.map(n => [n.label, n.linkedRef]), [
+    ['Linker', 'Linker'], ['Chelator', 'Chelator'], ['Chelator', 'ligand'], ['Linker', 'chain'],
+  ]);
+  assert.equal(result[2].marker, ligand.value);
+  for (const other of [
+    component('twin', 'model', [1, 2]),
+    component('overlap', 'model', [1, 3, 4]),
+    component('superposed', 'second model', [1, 2, 3]),
+  ]) {
+    assert.deepEqual(render(other, ligand, label).map(n => n.linkedRef), [undefined, undefined, undefined]);
+  }
+  const unbound = annotation('Off molecule', [7, 0, 0]);
+  assert.equal(render(ligand, unbound)[1].linkedRef, undefined);
+  assert.equal(render(chain, label, moving)[0].label, 'X501');
+});
