@@ -18,6 +18,9 @@ controls. Use the information button to open or close Story. Notes and captured
 images stay with the current Story step and trajectory frame. Closing Annotate
 keeps pending notes on the open page. The trash button discards the current
 view's notes after confirmation. Send includes the current view only.
+When the camera or viewport changes, the old region disappears from the
+canvas. Its note remains available under Other views. A saved screenshot
+keeps the original framing.
 
 In a Story, open Scene to see the current step and its structures and annotations.
 Hover over a component or its callout to highlight the pair. Double-click to
@@ -353,9 +356,8 @@ zero-based `model_index` to the starting frame. Keep a consistent atom order.
 When exactly one multi-frame model is available, **Loop** and a
 one-based slider control it independently of **Play Story**. Choose 0.1 to 60 fps.
 **Smooth** switches between the original and smoothed trajectories. The viewer waits for the current frame to finish before
-starting another. It retains speed when revisiting a step. Large, high-resolution
-Story views temporarily reduce rendering resolution during direct rotation or
-zoom and restore it at rest. Auto uses slimmer default MVS ball-and-stick
+starting another. It retains speed when revisiting a step. Story views keep their rendering resolution
+during rotation and zoom. Auto uses slimmer default MVS ball-and-stick
 geometry and respects non-default size factors.
 
 The Story panel accepts Markdown lists, quotes, code and tables. Add a bundled

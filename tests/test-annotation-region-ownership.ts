@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { captureAnnotatedView, clearRegionSelection, clickTargetBox, controlAt, deliverAnnotations, describeRegion } from "../apps/desktop/src/lib/annotation-region";
+import { annotationProjection, captureAnnotatedView, clearRegionSelection, clickTargetBox, controlAt, deliverAnnotations, describeRegion } from "../apps/desktop/src/lib/annotation-region";
 
 const window = new Window({ url: "http://localhost/" });
 Object.assign(globalThis, { window, document: window.document, HTMLIFrameElement: window.HTMLIFrameElement, HTMLCanvasElement: window.HTMLCanvasElement });
@@ -55,6 +55,13 @@ try {
   await deliverAnnotations("Visible document", [{ id: 2, rect, pin: { x: 10, y: 10 }, comment: "Page 2", target }], null, "1");
   assert.deepEqual(sent.map(message => (message as { image: unknown }).image), [expected]);
   assert.deepEqual(actions[0], ["describe_region", "clear_selection"]);
+  const mark = { id: 3, rect, pin: { x: 10, y: 10 }, comment: "Old view", target, projection: annotationProjection(frames[1]) };
+  frames[1].getBoundingClientRect = () => new window.DOMRect(0, 0, 350, 400);
+  assert.equal(await captureAnnotatedView([mark], "1"), null);
+  await deliverAnnotations("Changed view", [mark], expected, "1");
+  assert.deepEqual((sent[1] as { image: unknown }).image, expected);
+  await captureAnnotatedView([mark, { ...mark, id: 4, projection: annotationProjection(frames[1]) }], "1");
+  assert.deepEqual((regions.at(-1) as { marks?: unknown[] }).marks, [{ index: 2, ...rect, pinX: 10, pinY: 10 }]);
 
   // Controls such as the Annotate button itself must never be captured or highlighted.
   const toggle = document.createElement("button");
