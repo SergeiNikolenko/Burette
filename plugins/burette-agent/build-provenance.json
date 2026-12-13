@@ -1,9 +1,9 @@
 {
-  "pluginVersion": "0.2.106-molecular-frame.20261214",
-  "applicationSource": "20f57e5eb1dda018706f4298488331ae1134392f",
-  "transportSource": "e6cb2cd855a24c917fac505c52a3632cbd9336a8",
-  "molecularFrameVersion": "d5a04e4cb2ef",
-  "nativeManifestSha256": "e6cfaa08e2e90989c8ce2c935091f7556d9f651451334d8ee3b23677b49a2831",
+  "pluginVersion": "0.2.107-molecular-frame.20261214",
+  "applicationSource": "850e20a17e7057e74d1f41b18b2b807aede3a1e8",
+  "transportSource": "a888cc73eadcdb339b71123bd6d8af66b291b3ef",
+  "molecularFrameVersion": "66c540fda258",
+  "nativeManifestSha256": "d8f0758fca2f0d802e3e188706b51dc5cf437a18468df2a8c4e4835a1fac9dbe",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
@@ -21,7 +21,7 @@
     "molecule-preview-ocl.js": "68b0afe10bdadd984c595ec0376a4c5e6d5e18c3339accc9c1f77078fe9b0ef0",
     "molstar-preset-preview-controller.js": "5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e",
     "molstar.css": "bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f",
-    "molstar.js": "fb144be3c1a98a7a69d22028a4ee3d0be391f8b65e0fa70095076d2aa0c92954",
+    "molstar.js": "f1153324add0e098448c6849c0fffa4c084b509cd163d80b01df9c1ae3dc36dd",
     "native-viewer-menus.js": "6d0cbc588eb555a8c145926a8485fe089e3044cf2379dacc6c040f16eaf70ecf",
     "openchemlib/LICENSE": "38dc3aed3def8cc4dd15ac879daa4af9b0d71af86fef82611ca1752497c6f464",
     "openchemlib/openchemlib.js": "4eeaf0d576b66a0d3e7464cc78a117e25d2b5c206ed9b1e32e9ed0f3696c2b58",
@@ -48,7 +48,7 @@
     "viewer-bootstrap.js": "e93c2c98104f10ac7a69930e1a48781f95da802fdb96f248c09947af01128c56",
     "viewer-runtime.css": "659d1d0e7517d832b2902b73fd31a4fc524975dbb84f7d33a34aedc122f108e7",
     "viewer-shell.js": "44572d3f3264f9999579747dedb7cd2973d1cca1297f1da98b0e9a20686abc38",
-    "viewer.js": "af12c6fb06a2d86aa03a891d9f189c254f8fe155530dfdc778d644e6a6e2f160",
+    "viewer.js": "a3be7737a0b6b2c3fc579038f720f8c1ca28f82e43ede8c665c5462e84733955",
     "xyzrender-3d-editor.js": "03496b674a0bfb540ccf7020a591eb076cc2b96ec7c3023799117cf52f886d68"
   }
 }

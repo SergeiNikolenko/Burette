@@ -162,6 +162,7 @@
   let molstarStoryDetailsHideTimer = 0;
   let molstarStoryStepInFlight = false;
   let molstarStoryStepQueue = Promise.resolve();
+  let pendingStoryNavigation = null;
   let molstarStoryReportTimer = 0;
   let molstarStoryReportedAt = 0;
   const MOLSTAR_STORY_REPORT_INTERVAL_MS = 120;
@@ -186,7 +187,7 @@
   };
   const MOLSTAR_STORY_REBUILT_STYLES = new Set(['illustrative-surface', 'cartoon', 'polymer-ligand']);
   const molstarStoryAuthoredRepresentations = new WeakMap();
-  const MOLSTAR_STORY_TRANSITION_MS = 700;
+  const MOLSTAR_STORY_TRANSITION_MS = 180;
   const MOLSTAR_STORY_DETAILS_DWELL_MS = 500;
   const MOLSTAR_STORY_STEP_SETTLE_TIMEOUT_MS = 700;
   let molstarContextMenuPick = null;
@@ -1154,7 +1155,7 @@
       return molstarStoryResult('story_observe');
     }
     if (type === 'story_control') {
-      return controlMolstarStory(action);
+      return controlMolstarStory(action, action.interactive === true);
     }
     if (type === 'get_xtb_context') {
       const target = molstarSelectedMoleculeTargetFromSelection();
@@ -1594,6 +1595,7 @@
       return window.BuretteAgent.run({ command: 'contacts', args: action.args || action });
     }
     if (type === 'reset_camera') {
+      activeViewer?.__buretteAutomaticStory?.resetView?.();
       return window.BuretteAgent.run({ command: 'resetCamera', args: action.args || {} });
     }
     if (type === 'observe_scene') return { ok: true, command: type, result: describeViewportScene() };
@@ -1932,40 +1934,71 @@
     }
   }
 
-  // A MolViewSpec focus camera is queued after the state task reports idle, even
-  // when its transition is instant. Rendering remains paused while the focus
-  // settles, so capture the final camera before resuming the rebuilt scene.
-  async function waitForMolstarStoryCameraTarget(viewer, timeoutMs = 700) {
-    const startedAt = Date.now();
-    let targetSnapshot = null;
-    while (Date.now() - startedAt < timeoutMs) {
-      await new Promise(resolve => window.setTimeout(resolve, 16));
-      const nextSnapshot = captureMolstarCameraSnapshot(viewer);
-      if (nextSnapshot) targetSnapshot = nextSnapshot;
+  function controlMolstarStory(request, interactive = false) {
+    const viewer = activeViewer;
+    const entries = viewer?.plugin?.managers?.snapshot?.state.entries;
+    const navigate = interactive && ['next', 'previous', 'goto'].includes(request.operation);
+    const pending = pendingStoryNavigation;
+    if (navigate && pending?.task === molstarStoryStepQueue && pending.viewer === viewer && pending.entries === entries) {
+      if (request.operation === 'goto') {
+        pending.request = request;
+        pending.offset = 0;
+      } else {
+        pending.offset += request.operation === 'next' ? 1 : -1;
+      }
+      return pending.task;
     }
-    return targetSnapshot;
-  }
-
-  // Serialize explicit steps so rapid clicks and agent commands cannot apply
-  // competing snapshots. Hover only previews the description, never the scene.
-  function controlMolstarStory(action) {
+    const action = { request, viewer, entries, offset: 0 };
     molstarStoryStepQueue = molstarStoryStepQueue
       .catch(() => {})
       .then(() => applyMolstarStoryControl(action));
+    if (navigate) {
+      pendingStoryNavigation = action;
+      action.task = molstarStoryStepQueue;
+    }
+    if (interactive) molstarStoryStepQueue.catch(error => {
+      if (activeViewer === viewer) setStatus('Could not load this Story step. ' + (error?.message || error), 'error');
+    });
     return molstarStoryStepQueue;
   }
 
-  async function applyMolstarStoryControl(action) {
-    const manager = activeViewer?.plugin?.managers?.snapshot;
+  async function applyMolstarStoryControl(queued) {
+    if (pendingStoryNavigation === queued) pendingStoryNavigation = null;
+    const { viewer, request: action, offset } = queued;
+    const manager = viewer?.plugin?.managers?.snapshot;
+    const current = () => activeViewer === viewer && manager?.state.entries === queued.entries;
+    const discarded = () => agentActionFailure('story_control', 'NO_STORY', 'The active Story changed.');
+    if (!current()) return discarded();
     const story = molstarStoryState();
     if (!manager || !story.available) return agentActionFailure('story_control', 'NO_STORY', 'The active Mol* viewer does not contain a MolViewSpec Story.');
-    const operation = String(action.operation || '').trim();
+    let operation = String(action.operation || '').trim();
+    let destination;
+    if (operation === 'goto' || offset) {
+      const entries = Array.from(manager.state.entries);
+      let index = story.stepIndex;
+      if (operation === 'goto') {
+        index = Number.isInteger(action.index) ? action.index : entries.findIndex(entry =>
+          action.id != null ? entry.snapshot.id === action.id : action.key != null && entry.key === action.key);
+      } else {
+        index += operation === 'next' ? 1 : -1;
+      }
+      if (operation === 'goto' && (index < 0 || index >= entries.length)) {
+        return agentActionFailure('story_control', 'STORY_STEP_NOT_FOUND', 'The requested Story step does not exist.');
+      }
+      destination = entries[((index + offset) % entries.length + entries.length) % entries.length].snapshot.id;
+      operation = 'goto';
+    }
     document.querySelector('.buret-story-trajectory')?.stop();
     // Applying a step paints the scene as the Story authored it, and the style the
     // user picked lands a frame or two later - which reads as a flash of the wrong
     // style. Rendering is held across the swap so the first frame drawn is already
     // the finished scene. Playback keeps rendering; it is a continuous animation.
     const isStep = operation === 'next' || operation === 'previous' || operation === 'goto';
+    if (isStep && manager.state.isPlaying) {
+      await manager.stop();
+      if (!current()) return discarded();
+    }
+    if (operation === 'goto' && destination === manager.state.current) return molstarStoryResult('story_control');
     const config = activeConfig || window.BuretteConfig || {};
     const style = configuredMolstarStyle(config);
     const appearance = configuredMolstarAppearance(config);
@@ -1974,19 +2007,12 @@
     // is not among them: it is post-processing on the canvas, which the snapshot
     // no longer carries, so it survives a step untouched.
     const restyles = isStep && molstarStoryPresentationRequiresRebuild(config);
-    const animatesRestyledStep = restyles
-      && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches !== true;
-    const sourceCamera = animatesRestyledStep ? captureMolstarCameraSnapshot(activeViewer) : null;
-    let targetCamera = null;
     const canvas3d = activeViewer?.plugin?.canvas3d;
-    if (isStep || operation === 'play') applyMolstarStoryStyleToSnapshots(manager, style, appearance);
-    // A composite representation is rebuilt while rendering is paused. Letting
-    // Mol* animate the snapshot camera during that pause consumes the transition
-    // invisibly and leaves a single jump when rendering resumes. Swap instantly,
-    // then animate between the captured cameras once the finished scene can draw.
-    if (isStep) setMolstarStoryTransition(manager, restyles ? 0 : MOLSTAR_STORY_TRANSITION_MS);
+    if ((isStep || operation === 'play') && !(activeViewer.__buretteAutomaticStory && configuredMolstarPreset(config) === 'automatic')) applyMolstarStoryStyleToSnapshots(manager, style, appearance);
+    if (isStep) setMolstarStoryTransition(manager, MOLSTAR_STORY_TRANSITION_MS);
+    const previousId = manager.state.current;
+    if (isStep) molstarStoryStepInFlight = true;
     if (restyles) {
-      molstarStoryStepInFlight = true;
       canvas3d?.pause?.(true);
     }
     try {
@@ -1995,40 +2021,41 @@
       else if (operation === 'play') await manager.play({ restart: action.restart === true });
       else if (operation === 'pause') await manager.stop();
       else if (operation === 'goto') {
-        const entries = Array.from(manager.state.entries);
-        const index = Number.isInteger(action.index)
-          ? action.index
-          : entries.findIndex(entry => entry?.key === action.key || entry?.snapshot?.id === action.id);
-        if (index < 0 || index >= entries.length) return agentActionFailure('story_control', 'STORY_STEP_NOT_FOUND', 'The requested Story step does not exist.');
-        // Check when this queued command runs, not when the click is received.
-        // Double clicks must not rebuild the same pose or reset its camera.
-        if (entries[index].snapshot.id === manager.state.current) return molstarStoryResult('story_control');
-        const snapshot = manager.setCurrent(entries[index].snapshot.id);
-        if (snapshot) await activeViewer.plugin.state.setSnapshot(snapshot);
+        const snapshot = manager.setCurrent(destination);
+        if (snapshot) await viewer.plugin.state.setSnapshot(snapshot);
       } else {
         return agentActionFailure('story_control', 'INVALID_ARGS', 'story_control operation must be next, previous, goto, play, or pause.');
       }
+      if (!current()) return discarded();
       if (restyles) {
         await waitForMolstarIdle(activeViewer);
-        if (sourceCamera) targetCamera = await waitForMolstarStoryCameraTarget(activeViewer);
+        if (!current()) return discarded();
         await restoreMolstarStoryPresentation(activeViewer);
-        if (targetCamera) restoreMolstarCameraSnapshotNow(activeViewer, sourceCamera);
       }
+    } catch (error) {
+      if (isStep && current() && previousId && previousId !== manager.state.current) {
+        try {
+          const previous = manager.setCurrent(previousId);
+          if (previous) await viewer.plugin.state.setSnapshot(previous);
+          if (restyles && current()) await restoreMolstarStoryPresentation(viewer);
+        } catch (restoreError) {
+          debug('Story recovery failed: ' + (restoreError?.message || String(restoreError)));
+        }
+      }
+      throw error;
     } finally {
+      if (isStep) molstarStoryStepInFlight = false;
       if (restyles) {
-        molstarStoryStepInFlight = false;
         canvas3d?.resume?.();
         canvas3d?.requestDraw?.();
       }
+      if (current()) {
+        molstarStoryReportedAt = 0;
+        syncMolstarStoryUi();
+      }
     }
-    if (targetCamera) {
-      canvas3d?.requestCameraReset?.({ snapshot: targetCamera, durationMs: MOLSTAR_STORY_TRANSITION_MS });
-      canvas3d?.requestDraw?.();
-    }
-    const result = molstarStoryResult('story_control');
-    molstarStoryReportedAt = 0;
-    syncMolstarStoryUi();
-    return result;
+    if (!current()) return discarded();
+    return molstarStoryResult('story_control');
   }
 
   // Mol* keeps the author's canvas settings - background, renderer, post-
@@ -2061,7 +2088,7 @@
   // whole receptor - measured at 957 ms per step against 248 ms when the versions
   // line up.
   function molstarStoryTransformVersion(transform, style, appearance) {
-    return stableTextHash(`${transform.ref}:${style}:${appearance}`).padEnd(32, '0');
+    return stableTextHash(`${transform.ref}:${molstarStoryAuthoredRepresentations.get(transform).version}:${style}:${appearance}`).padEnd(32, '0');
   }
 
   function applyMolstarStoryStyleToSnapshots(manager, style, appearance) {
@@ -2102,9 +2129,6 @@
     }
   }
 
-  // Camera transitions are set on the snapshots because `applyNext` reads them
-  // from there. Lightweight hover previews stay instant; composite previews swap
-  // while paused and use the post-rebuild camera transition above.
   function setMolstarStoryTransition(manager, durationMs) {
     const instant = durationMs <= 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
     for (const entry of manager?.state?.entries || []) {
@@ -2171,6 +2195,7 @@
   // report re-renders the Story controls and the host's Story dock. They are
   // coalesced, and the last one always arrives.
   function syncMolstarStoryUi() {
+    if (molstarStoryStepInFlight) return;
     const now = Date.now();
     const sinceLast = now - molstarStoryReportedAt;
     if (sinceLast < MOLSTAR_STORY_REPORT_INTERVAL_MS) {
@@ -2259,7 +2284,7 @@
         if (plugin.selectionMode || button !== 1 || Object.values(modifiers || {}).some(Boolean)) return;
         const props = current?.repr?.props;
         const key = props?.snapshotKey?.trim();
-        if (key) plugin.managers.snapshot.applyKey(key);
+        if (key) void controlMolstarStory({ operation: 'goto', key }, true);
         else if (props?.markdownCommands && Object.keys(props.markdownCommands).length) {
           plugin.managers.markdownExtensions.tryExecute('click', props.markdownCommands);
         }
@@ -2284,7 +2309,7 @@
       // rebuilds the Story UI. Measured against raw `applyNext`, our handlers
       // added ~80 ms per step on top of Mol*'s own ~300 ms; coalescing them
       // keeps that off the step.
-      syncMolstarStoryUi();
+      if (!molstarStoryStepInFlight) syncMolstarStoryUi();
       // `changed` also fires while the Story is being assembled and while a step
       // builds. Only an actual move to a different state needs the viewer style
       // re-applied, and the state the document opens on is left as authored.
@@ -6348,7 +6373,7 @@
       return;
     }
     const storyManager = viewer.plugin?.managers?.snapshot;
-    if (storyManager && molstarStoryState().available) {
+    if (storyManager && molstarStoryState().available && !(preset === 'automatic' && viewer.__buretteAutomaticStory)) {
       applyMolstarStoryStyleToSnapshots(
         storyManager,
         configuredMolstarStyle(activeConfig || window.BuretteConfig || {}),
@@ -6414,8 +6439,22 @@
         ? Array.from(viewer.plugin.managers.snapshot.state.entries).find(entry => entry.snapshot.id === viewer.plugin.managers.snapshot.state.current)?.snapshot
         : null;
       if (storySnapshot) {
+        for (const entry of viewer.plugin.managers.snapshot.state.entries) {
+          for (const transform of entry.snapshot.data?.tree?.transforms || []) {
+            const authored = molstarStoryAuthoredRepresentations.get(transform);
+            if (!authored) continue;
+            transform.params.type = authored.type;
+            transform.params.colorTheme = authored.colorTheme;
+            transform.version = authored.version;
+          }
+        }
         updateMolstarPresentationConfig(value, appearance, legacyStyle);
-        await viewer.plugin.state.setSnapshot(storySnapshot);
+        viewer.__buretteChangingStoryPreset = true;
+        try {
+          await viewer.plugin.state.setSnapshot(storySnapshot);
+        } finally {
+          viewer.__buretteChangingStoryPreset = false;
+        }
       } else if (option.provider) {
         await applyMolstarProviderPreset(viewer, option);
         await applyMolstarWaterLineRepresentation(viewer);
@@ -12660,8 +12699,10 @@ SOFTWARE.
   function runViewportMenuAction(action, control) {
     const plugin = viewportPlugin();
     if (!plugin) return false;
-    if (action === 'camera-reset') plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
-    else if (action === 'camera-orient') plugin.managers.camera.orientAxes(undefined, 250);
+    if (action === 'camera-reset') {
+      activeViewer?.__buretteAutomaticStory?.resetView?.();
+      plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
+    } else if (action === 'camera-orient') plugin.managers.camera.orientAxes(undefined, 250);
     else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
     else if (action === 'camera-projection') plugin.canvas3d?.setProps({ camera: { mode: control.dataset.viewportValue } });
     else if (action === 'camera-view-axis') {
@@ -12700,6 +12741,7 @@ SOFTWARE.
     const plugin = viewportPlugin();
     if (!plugin) return;
     if (action === 'camera') {
+      activeViewer?.__buretteAutomaticStory?.resetView?.();
       plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
       setStatus('[web] Camera reset.');
       openViewportMenu(control, 'Camera', viewportCameraMenu);
@@ -19752,10 +19794,8 @@ SOFTWARE.
   async function applyMolstarNonIllustrativePostprocessing(viewer) {
     const plugin = viewer?.plugin;
     if (!plugin) return;
-    await plugin.managers.structure.component.setOptions({
-      ...plugin.managers.structure.component.state.options,
-      ignoreLight: false
-    });
+    const component = plugin.managers.structure.component;
+    if (component.state.options.ignoreLight !== false) await component.setOptions({ ...component.state.options, ignoreLight: false });
     await syncMolstarIgnoreLight(plugin, false);
     resetMolstarPostprocessing(viewer);
   }
@@ -19768,10 +19808,8 @@ SOFTWARE.
   async function applyMolstarIllustrativePostprocessing(viewer, options = {}) {
     const plugin = viewer?.plugin;
     if (!plugin) return;
-    await plugin.managers.structure.component.setOptions({
-      ...plugin.managers.structure.component.state.options,
-      ignoreLight: true
-    });
+    const component = plugin.managers.structure.component;
+    if (component.state.options.ignoreLight !== true) await component.setOptions({ ...component.state.options, ignoreLight: true });
     await syncMolstarIgnoreLight(plugin, true);
     enableMolstarIllustrativeOutline(viewer, options);
   }
@@ -20894,6 +20932,7 @@ SOFTWARE.
       await preloadMolViewSpecResources(viewer, prepared.resourceUrls);
       if (window.molstar?.BuretteStory && !viewer.__buretteAutomaticStory) {
         viewer.__buretteAutomaticStory = window.molstar.BuretteStory.install(viewer.plugin, {
+          changingPreset: () => viewer.__buretteChangingStoryPreset,
           settings: () => ({
             preset: configuredMolstarPreset(activeConfig || window.BuretteConfig || {}),
             appearance: configuredMolstarAppearance(activeConfig || window.BuretteConfig || {})
@@ -23992,6 +24031,7 @@ SOFTWARE.
     previous.className = 'buret-docking-pose-previous';
     previous.append(sceneTreeIconElement(APP_ICON_DATA.ChevronRight));
     previous.setAttribute('aria-label', 'Previous Story state');
+    previous.setAttribute('aria-keyshortcuts', 'ArrowLeft');
     const current = document.createElement('button');
     current.type = 'button';
     current.className = 'buret-docking-pose-current';
@@ -24017,6 +24057,7 @@ SOFTWARE.
     next.className = 'buret-docking-pose-next';
     next.append(sceneTreeIconElement(APP_ICON_DATA.ChevronRight));
     next.setAttribute('aria-label', 'Next Story state');
+    next.setAttribute('aria-keyshortcuts', 'ArrowRight');
     const play = document.createElement('button');
     play.type = 'button';
     play.dataset.buretStoryPlay = 'true';
@@ -24077,7 +24118,7 @@ SOFTWARE.
       button.addEventListener('blur', scheduleMolstarStoryDetailsHide);
       button.addEventListener('click', () => {
         setListOpen(false);
-        void controlMolstarStory({ operation: 'goto', id: button.__buretStoryEntry.id });
+        void controlMolstarStory({ operation: 'goto', id: button.__buretStoryEntry.id }, true);
       });
       list.append(button);
     });
@@ -24095,9 +24136,9 @@ SOFTWARE.
     };
     collapse.addEventListener('click', () => setControlsCollapsed(!root.classList.contains('buret-docking-poses-collapsed')));
     current.addEventListener('click', () => setListOpen(!root.classList.contains('buret-docking-poses-files-open')));
-    previous.addEventListener('click', () => void controlMolstarStory({ operation: 'previous' }));
-    next.addEventListener('click', () => void controlMolstarStory({ operation: 'next' }));
-    play.addEventListener('click', () => void controlMolstarStory({ operation: play.classList.contains('active') ? 'pause' : 'play' }));
+    previous.addEventListener('click', () => void controlMolstarStory({ operation: 'previous' }, true));
+    next.addEventListener('click', () => void controlMolstarStory({ operation: 'next' }, true));
+    play.addEventListener('click', () => void controlMolstarStory({ operation: play.classList.contains('active') ? 'pause' : 'play' }, true));
     openRight.addEventListener('click', () => void reportMolstarStoryToHost('openStructureStory'));
     root.addEventListener('pointerdown', event => event.stopPropagation());
     root.addEventListener('click', event => event.stopPropagation());
@@ -24108,11 +24149,20 @@ SOFTWARE.
     restoreDockingPoseControlsPosition(root);
     const onKeyDown = (event) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key !== 'Escape' || !root.classList.contains('buret-docking-poses-files-open')) return;
+      if (event.key === 'Escape' && root.classList.contains('buret-docking-poses-files-open')) {
+        event.preventDefault();
+        event.stopPropagation();
+        setListOpen(false);
+        current.focus();
+        return;
+      }
+      if (event.shiftKey || event.isComposing || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+      const target = event.target === window || event.target === document ? document.activeElement : event.target;
+      if (target !== document.body && target !== viewportPlugin()?.canvas3dContext?.canvas && !main.contains(target)) return;
+      if (target?.isContentEditable || document.documentElement.classList.contains('buret-annotating')
+        || document.querySelector('.buret-docking-poses-files-open, .buret-molecule-context-menu, #buret-scene-tree-menu, #buret-viewport-menu, [data-buret-molstar-annotation-target]')) return;
       event.preventDefault();
-      event.stopPropagation();
-      setListOpen(false);
-      current.focus();
+      if (!event.repeat) (event.key === 'ArrowLeft' ? previous : next).click();
     };
     window.addEventListener('keydown', onKeyDown);
     const releaseDrag = initDockingPoseControlsDrag(root);
@@ -28929,6 +28979,7 @@ SOFTWARE.
   }
 
   async function resetMolstarCameraForContext() {
+    activeViewer?.__buretteAutomaticStory?.resetView?.();
     try {
       const result = await window.BuretteAgent?.run?.({
         command: 'resetCamera',
