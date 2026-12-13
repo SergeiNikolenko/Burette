@@ -123,14 +123,16 @@ show a representative sample and retain the original separately.
   ligands, ions, or glycans — never floating mid-air next to a cartoon ribbon).
   Put `label_background_color` on the parent `primitives` node (Mol* rejects it
   on child primitives with `FormatError`) and pair dark/saturated badge fills
-  with `#ffffff` text plus
-  `custom.molstar_label_params: { backgroundOpacity: 0.96, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`
+  with `#ffffff` text without an outline,
+  fully opaque backgrounds (`label_opacity: 1`), and
+  `custom.molstar_label_params: { backgroundOpacity: 1, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`
   so Mol*'s default `0.5` background opacity and black glyph border never wash
   out labels in light mode. Scale `label_size` to camera distance
   (~`0.036–0.045 × distance` in Å, e.g. `4.5–5.0` at ~`125 Å` overview vs
   `1.6–2.1` at ~`40 Å` close-up) and place labels outside the molecular
   silhouette shifted toward the camera (`label_offset: 0.9–1.5`) so helices
   never slice through text.
+  Check both light and dark themes and inspect a moving frame when present.
 - **Legible sticks, CPK heteroatoms & offset callouts:** Keep `ball_and_stick`
   slim (`size_factor: 0.42–0.55`) and apply thematic colors to carbons only by
   layering `{ "kind": "color", "params": { "color": "white" }, "custom": { "molstar_color_theme_name": "element-symbol" } }`

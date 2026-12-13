@@ -1,3 +1,4 @@
+import { createAnnotationDelivery } from './native-workspace-annotations.mjs';
 import { applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { createSelectionContext } from '../../../apps/burette-public-plugin/lib/hosted-context';
 import { createWorkspaceAssets, LAZY_WORKER_PREFIX } from './native-workspace-assets.mjs';
@@ -117,7 +118,7 @@ export async function startNativeWorkspace(app, initialResult) {
     if (!transport && app.getHostCapabilities()?.updateModelContext) {
       const context = errorContext(failureMessage);
       const signature = JSON.stringify(context);
-      if (!sendingAnnotations && signature !== contextSignature) {
+      if (!annotations.pending && signature !== contextSignature) {
         contextSignature = signature;
         contextQueue = contextQueue.then(() => app.updateModelContext(lifetime.closed ? { content: [] } : context)).catch(() => { contextSignature = ''; });
       }
@@ -168,7 +169,7 @@ export async function startNativeWorkspace(app, initialResult) {
     },
   };
   let contextSignature = '';
-  let sendingAnnotations = false;
+  const annotations = createAnnotationDelivery(app, () => lifetime.closed);
   let contextQueue = Promise.resolve();
   const gridSelections = new Map();
   const workers = new Set();
@@ -340,33 +341,14 @@ export async function startNativeWorkspace(app, initialResult) {
     if (label) context.content = context.content.map(block => block.type === 'text' ? { ...block, _meta: { ...block._meta, 'openai/title': label } } : block);
     const signature = JSON.stringify(context);
     // An annotation batch owns the model context until its message is posted.
-    if (sendingAnnotations || signature === contextSignature || !app.getHostCapabilities()?.updateModelContext) return;
+    if (annotations.pending || signature === contextSignature || !app.getHostCapabilities()?.updateModelContext) return;
     contextSignature = signature;
     contextQueue = contextQueue.then(() => app.updateModelContext(lifetime.closed ? { content: [] } : context)).catch(() => { contextSignature = ''; });
   }
-  // Annotate mode posts its batch as one user message: the numbered comments
-  // and a single marked-up frame of the view. The details ride in the batch's
-  // composer card, which the host delivers with that message.
-  async function sendAnnotations({ text, context, image }) {
-    if (lifetime.closed) throw new Error('The workspace is closed.');
-    const capabilities = app.getHostCapabilities();
-    if (!capabilities?.message) throw new Error('This chat does not accept messages from the workspace.');
-    const picture = image ? [{ type: 'image', data: image.data, mimeType: image.mimeType }] : [];
-    // Hosts that take no images in messages still get the frame as context.
-    const inMessage = Boolean(capabilities.message.image);
-    sendingAnnotations = true;
-    try {
-      await contextQueue;
-      if (capabilities.updateModelContext) {
-        await app.updateModelContext(inMessage ? context : { ...context, content: [...context.content, ...picture] })
-          .catch(() => app.updateModelContext(context).catch(() => {}));
-      }
-      const result = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }, ...(inMessage ? picture : [])] });
-      if (result?.isError) throw new Error('The chat rejected the annotations.');
-    } finally {
-      sendingAnnotations = false;
-      contextSignature = '';
-    }
+  function sendAnnotations(batch) {
+    const delivery = annotations.send(batch, contextQueue);
+    contextQueue = Promise.allSettled([contextQueue, delivery]).then(() => { contextSignature = ''; });
+    return delivery;
   }
   async function load(result) {
     if (started || lifetime.closed || !result._meta?.session) return;

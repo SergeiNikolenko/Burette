@@ -1,3 +1,4 @@
+import { createAnnotationDelivery } from '../plugins/burette-agent/ui/native-workspace-annotations.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -34,7 +35,7 @@ for (const unmount of ['host-teardown', 'pagehide']) {
       body: { replaceChildren: () => assert.fail('No terminal closed screen'), dataset: {} },
     };
     const start = runInNewContext(source.replace(/^import .+;$/gmu, '').replace('export async', 'async') + '\nstartNativeWorkspace', {
-      createViewerLifetime, localStorage: storage, prepareWorkspacePreview() {},
+      createAnnotationDelivery, createViewerLifetime, localStorage: storage, prepareWorkspacePreview() {},
       applyDocumentTheme: theme => { document.documentElement.dataset.theme = theme; },
       applyHostStyleVariables() {},
       applyHostFonts() {},

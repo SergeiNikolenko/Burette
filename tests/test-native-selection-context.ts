@@ -1,3 +1,4 @@
+import { createAnnotationDelivery } from '../plugins/burette-agent/ui/native-workspace-annotations.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -8,11 +9,11 @@ const code = source.slice(source.indexOf('  function observe(state)'), source.in
 const calls: any[] = [];
 const messages: any[] = [];
 let onMessage = () => {};
-const { observe, send } = runInNewContext(`let latestState, contextSignature = '', contextQueue = Promise.resolve(), sendingAnnotations = false;
+const { observe, send } = runInNewContext(`let latestState, contextSignature = '', contextQueue = Promise.resolve(); const annotations = createAnnotationDelivery(app, () => lifetime.closed);
 ${code}
 ({ observe: async state => { observe(state); await contextQueue; }, send: sendAnnotations })`, {
-  lifetime: { closed: false, close() {} }, placement: { observe() {} }, reveal() {}, fail() {}, gridSelections: new Map(),
-  createSelectionContext, app: { getHostCapabilities: () => ({ updateModelContext: {}, message: { text: {}, image: {} } }),
+  lifetime: { closed: false, close() {} }, placement: { observe() {} }, openDeepLink() {}, failureMessage: "", idleContext: () => ({ content: [] }), reveal() {}, fail() {}, gridSelections: new Map(),
+  createAnnotationDelivery, createSelectionContext, app: { getHostCapabilities: () => ({ updateModelContext: {}, message: { text: {}, image: {} } }),
     updateModelContext: async (context: unknown) => calls.push(JSON.parse(JSON.stringify(context))),
     sendMessage: async (message: unknown) => { messages.push(message); onMessage(); return {}; } },
 });

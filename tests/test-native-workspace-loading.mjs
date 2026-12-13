@@ -1,3 +1,4 @@
+import { createAnnotationDelivery } from '../plugins/burette-agent/ui/native-workspace-annotations.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -21,7 +22,7 @@ test('host detach leaves a visible recovery message instead of an empty retained
       applyDocumentTheme: theme => { document.documentElement.dataset.theme = theme; },
       applyHostStyleVariables() {},
       applyHostFonts() {},
-      createViewerLifetime, createWorkspacePlacement: () => ({ dispose() {} }),
+      createAnnotationDelivery, createViewerLifetime, createWorkspacePlacement: () => ({ dispose() {} }),
     });
     const app = { getHostContext: () => ({}), updateModelContext: async () => {}, requestTeardown: () => assert.fail('must not close retained session') };
     await start(app, {});

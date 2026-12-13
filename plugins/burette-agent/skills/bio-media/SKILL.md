@@ -120,12 +120,14 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
    - Compute explicit unobstructed `camera` (`position`, `target`, `up`) from 3D
      atom coordinates, anchor every distance line to visible atoms, place
      `label_background_color` on the parent `primitives` node with
-     `custom.molstar_label_params: { backgroundOpacity: 0.96, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`,
+     fully opaque backgrounds (`label_opacity: 1`), white text without an outline, and
+     `custom.molstar_label_params: { backgroundOpacity: 1, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`,
      put leader `tube` and `label` in separate `primitives` nodes with edge
      `label_attachment` (`middle-left`, `middle-right`, `bottom-center`,
      `top-center`) and `label_offset: 0.9–1.5`, and on multi-frame MD steps
      place `primitives` under `structure` with MVS atom expressions so callouts
      track moving atoms across playback and **Smooth**.
+     Check both light and dark themes and inspect a moving frame when present.
    - Write titles, 3D labels, and self-contained captions in the user's
      conversation language (legend + main observation + method/status), overlay
      same-target candidates/paralogs in one coordinate frame, set
