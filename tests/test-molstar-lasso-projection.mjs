@@ -34,7 +34,7 @@ try {
   const lasso = new Function('activeMolstarViewer', 'molstarStructureRuntime', 'window', 'MOLSTAR_LASSO_PROJECTION_YIELD_INTERVAL', 'MOLSTAR_LASSO_COMPONENT_TAG',
     `${['molstarCurrentStructures', 'molstarStructureFromRef', 'molstarLassoYield', 'molstarLassoBounds', 'molstarPointInPolygon', 'molstarLassoProjectionSources', 'molstarLassoProjectedLoci'].map(functionSource).join('\n')}\n  return molstarLassoProjectedLoci;`)(
     () => ({ plugin }), () => ({ StructureElement }), { setTimeout }, 4096, 'burette-lasso');
-  const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }) };
+  const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300 }) };
   const taken = async (left, top, right, bottom) => {
     const loci = await lasso({ canvas, points: [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }] });
     const symbols = [];
@@ -45,7 +45,25 @@ try {
   assert.deepEqual(await taken(190, 110, 210, 145), ['O'], 'a lasso above the centre takes the atom above the centre');
   assert.deepEqual(await taken(150, 155, 260, 190), ['CL', 'H'], 'a lasso below the centre takes the atoms below it');
   assert.deepEqual(await taken(100, 50, 300, 250), ['C', 'CL', 'H', 'O']);
-  console.log('The 3D lasso takes the atoms drawn inside it.');
+  const region = new Function('activeMolstarViewer', 'molstarStructureRuntime', 'molstarLassoProjectedLoci',
+    'isXyzrenderLassoSurfaceActive', 'molstarLociIdentities', 'document',
+    `const annotationSelections = new WeakMap();
+     ${functionSource('releaseAnnotationMark')}
+     ${functionSource('describeAgentRegion')}
+     return { describeAgentRegion, releaseAnnotationMark };`)(
+    () => ({ plugin }), () => ({ StructureElement }), lasso, () => false, () => ({}), { querySelector: () => canvas });
+  const selection = plugin.managers.structure.selection;
+  const rect = { left: 100, top: 50, width: 200, height: 200 };
+  const atom = StructureElement.Loci(structure.data, [{ unit: structure.data.units[0], indices: Int32Array.of(0) }]);
+  plugin.managers.interactivity.lociSelects.select({ loci: atom }, false);
+  await region.describeAgentRegion({ rect, select: true, mark: 'all' });
+  await region.describeAgentRegion({ rect: { left: 190, top: 110, width: 20, height: 35 }, select: true, mark: 'oxygen' });
+  assert.equal(selection.stats.elementCount, 4);
+  region.releaseAnnotationMark(plugin, 'all');
+  assert.equal(selection.stats.elementCount, 2, 'retain both the manual atom and the other annotation');
+  region.releaseAnnotationMark(plugin, 'oxygen');
+  assert.ok(StructureElement.Loci.areEqual(selection.getLoci(structure.data), atom), 'only the manual atom remains');
+  console.log('The 3D lasso selects drawn atoms and releases only annotation-owned atoms.');
 } finally {
   plugin.dispose();
   await dom.happyDOM.close();
