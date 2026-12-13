@@ -16,7 +16,13 @@ frames, RMSD/RMSF/contact plots, and trajectory cleanup outputs.
 4. Validate trajectory metrics and artifacts as a bounded snapshot.
 5. Render metrics and artifact provenance in a Burette side panel or adjacent
    report file.
-6. Use Browser or Computer visual QA when trajectory controls or frame display
+6. When presenting MD dynamics alongside binding-site or multi-target narrative
+   context, package a strided multi-model trajectory step in
+   [mvs-story](../mvs-story/SKILL.md) (explored via **Loop**, **fps**, frame
+   slider, and **Smooth**) and place any callout `primitives` under the
+   `structure` node with MVS atom expressions (avoiding PBC-wrapping lipids) so
+   leader lines track moving atoms across every frame.
+7. Use Browser or Computer visual QA when trajectory controls or frame display
    must be verified.
 
 ## Supported State Labels

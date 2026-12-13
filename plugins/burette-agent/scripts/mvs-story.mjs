@@ -45,7 +45,7 @@ export function buildMvsStory(spec, { now = new Date() } = {}) {
   }, { now });
 }
 
-export function validateMvsStory(input, { resourceNames = null, requireBundledResources = false, disallowRelativeResources = false } = {}) {
+export function validateMvsStory(input, { resourceNames = null, requireBundledResources = false, disallowRelativeResources = false, assetEntries = null } = {}) {
   const issues = [];
   const warnings = [];
   let story;
@@ -57,7 +57,7 @@ export function validateMvsStory(input, { resourceNames = null, requireBundledRe
   const documentValidation = validateMvsDocument(story, { resourceNames, requireBundledResources, disallowRelativeResources });
   issues.push(...documentValidation.issues);
   warnings.push(...documentValidation.warnings);
-  if (!issues.length) warnings.push(...storyPresentationWarnings(story.snapshots));
+  if (!issues.length) warnings.push(...storyPresentationWarnings(story.snapshots, assetEntries));
   const resources = documentValidation.resources;
   return {
     ok: issues.length === 0,
@@ -119,11 +119,20 @@ export async function readMvsStoryFile(filePath) {
 
 export async function validateMvsStoryFile(filePath) {
   try {
-    const loaded = await readMvsStoryFile(filePath);
+    const resolvedPath = resolve(filePath);
+    const extension = extname(resolvedPath).toLowerCase();
+    const loaded = await readMvsStoryFile(resolvedPath);
+    let assetEntries = null;
+    if (extension === '.mvsx') {
+      const entries = unzipEntries(await readBoundedFile(resolvedPath, MAX_BUNDLE_BYTES));
+      entries.delete('index.mvsj');
+      assetEntries = entries;
+    }
     const validation = validateMvsStory(loaded.story, {
       resourceNames: loaded.resourceNames,
       requireBundledResources: loaded.format === 'mvsx',
       disallowRelativeResources: loaded.format === 'mvsj',
+      assetEntries,
     });
     return { ...validation, path: loaded.path, format: loaded.format, resourceNames: loaded.resourceNames };
   } catch (error) {
@@ -200,6 +209,7 @@ export async function writeMvsStoryFile({ story: input, outputPath, assets = {},
     resourceNames: [...assetEntries.keys()],
     requireBundledResources: extension === '.mvsx',
     disallowRelativeResources: extension === '.mvsj',
+    assetEntries,
   });
   if (!validation.ok) {
     const issues = validation.issues.slice(0, 50);
@@ -312,18 +322,118 @@ function normalizeStory(input, { now = new Date() } = {}) {
   };
 }
 
-function storyPresentationWarnings(snapshots) {
+function detectMultiFrameResources(assetEntries) {
+  const multiFrame = new Set();
+  if (!(assetEntries instanceof Map)) return multiFrame;
+  for (const [name, bytes] of assetEntries.entries()) {
+    const lower = name.toLowerCase();
+    if (lower.endsWith('.pdb') || lower.endsWith('.ent')) {
+      const text = textDecoder.decode(bytes);
+      let models = 0;
+      for (const match of text.matchAll(/^MODEL(?:\s|$)/gmu)) {
+        models += 1;
+        if (models > 1) { multiFrame.add(normalizeArchivePath(name)); break; }
+      }
+    } else if (lower.endsWith('.xyz') || lower.endsWith('.extxyz')) {
+      const lines = textDecoder.decode(bytes).split(/\r?\n/u);
+      const atomCount = Number.parseInt((lines[0] || '').trim(), 10);
+      if (Number.isInteger(atomCount) && atomCount > 0 && lines.length > atomCount + 3) {
+        const secondHeader = Number.parseInt((lines[atomCount + 2] || '').trim(), 10);
+        if (secondHeader === atomCount) multiFrame.add(normalizeArchivePath(name));
+      }
+    }
+  }
+  return multiFrame;
+}
+
+function isWhiteMvsAuthorColor(value) {
+  if (value === undefined || value === null) return true;
+  const normalized = String(value).trim().toLowerCase();
+  return !normalized || normalized === 'white' || normalized === '#fff' || normalized === '#ffffff';
+}
+
+function isVec3Array(value) {
+  return Array.isArray(value) && value.length === 3 && value.every(item => typeof item === 'number' && Number.isFinite(item));
+}
+
+function storyPresentationWarnings(snapshots, assetEntries = null) {
   const missingPalette = [];
   const repeatedUnit = [];
+  const staticOnTrajectory = [];
+  const tubeCrossesLabel = [];
+  const lowContrastBadge = [];
+  const monochromeSticks = [];
+  const fatSticks = [];
+  const excessivePrimitives = [];
+  const multiFrameResources = detectMultiFrameResources(assetEntries);
   const colorWord = /(?<![\p{L}\d])(?:#[\da-f]{6}|blue|red|green|orange|purple|violet|amber|cyan|yellow|magenta|teal|pink|gr[ae]y|(красн|син|зел[её]н|голуб|фиолетов|янтарн|оранжев|ж[её]лт|бирюзов|розов|сер)(?:ый|ой|ий|яя|ая|ое|ее|ые|ие|ым|им|ую|юю|ого|его|ом|ем))(?![\p{L}\d])/giu;
   for (const [index, snapshot] of snapshots.entries()) {
     let hasRepresentation = false;
     let hasPalette = false;
     let duplicateUnit = false;
+    let hasMultiFrameModel = false;
+    let hasFrozenTrajectoryPrimitive = false;
+    let hasLowContrastBadge = false;
+    let hasMonochromeSticks = false;
+    let hasFatSticks = false;
+    let geometricPrimitiveCount = 0;
+    const tubeEndpoints = [];
+    const centeredLabelPositions = [];
     const visit = node => {
+      if (node.kind === 'download' && typeof node.params?.url === 'string') {
+        const normalized = normalizeArchivePath(node.params.url);
+        if (multiFrameResources.has(normalized)) hasMultiFrameModel = true;
+      }
+      if (node.kind === 'structure' && Number(node.params?.model_index) > 0) {
+        hasMultiFrameModel = true;
+      }
       if (node.kind === 'representation') {
         hasRepresentation = true;
-        if (node.children?.some(child => child.kind === 'color' || child.kind === 'color_from_uri' || child.kind === 'color_from_source')) hasPalette = true;
+        const colorChildren = (node.children || []).filter(child => child.kind === 'color' || child.kind === 'color_from_uri' || child.kind === 'color_from_source');
+        if (colorChildren.length > 0) hasPalette = true;
+        if (node.params?.type === 'ball_and_stick') {
+          if (Number(node.params?.size_factor) > 0.72) hasFatSticks = true;
+          const hasElementTheme = colorChildren.some(child => child.kind !== 'color'
+            || child.custom?.molstar_color_theme_name
+            || child.custom?.molstar_use_default_coloring
+            || (isObject(child.params?.selector) && ('type_symbol' in child.params.selector || 'atom_name' in child.params.selector)));
+          const hasWholeNonWhite = colorChildren.some(child => child.kind === 'color'
+            && (!child.params?.selector || child.params.selector === 'all')
+            && !child.custom?.molstar_color_theme_name
+            && !child.custom?.molstar_use_default_coloring
+            && !isWhiteMvsAuthorColor(child.params?.color));
+          if (hasWholeNonWhite && !hasElementTheme) hasMonochromeSticks = true;
+        }
+      }
+      if (node.kind === 'primitives') {
+        const attachment = node.params?.label_attachment;
+        const centered = !attachment || attachment === 'middle-center';
+        const hasBg = node.params?.label_background_color !== undefined && node.params?.label_background_color !== null;
+        const bgOpacity = node.custom?.molstar_label_params?.backgroundOpacity;
+        const children = Array.isArray(node.children) ? node.children : [];
+        const hasLabelBearingChild = children.some(child => child?.kind === 'primitive'
+          && ['label', 'distance_measurement', 'angle_measurement'].includes(child.params?.kind));
+        if (hasBg && hasLabelBearingChild && !(typeof bgOpacity === 'number' && bgOpacity >= 0.75)) {
+          hasLowContrastBadge = true;
+        }
+        for (const child of children) {
+          if (child?.kind !== 'primitive') continue;
+          const pk = child.params?.kind;
+          if (['tube', 'arrow', 'ellipsoid', 'box', 'lines', 'mesh'].includes(pk)) geometricPrimitiveCount += 1;
+          if (pk === 'tube' || pk === 'arrow') {
+            if (isVec3Array(child.params?.start)) tubeEndpoints.push(child.params.start);
+            if (isVec3Array(child.params?.end)) tubeEndpoints.push(child.params.end);
+            if (isVec3Array(child.params?.start) && isVec3Array(child.params?.end)) {
+              hasFrozenTrajectoryPrimitive = true;
+            }
+          } else if (pk === 'distance_measurement') {
+            if (isVec3Array(child.params?.start) || isVec3Array(child.params?.end)) {
+              hasFrozenTrajectoryPrimitive = true;
+            }
+          } else if (pk === 'label' && centered && isVec3Array(child.params?.position)) {
+            centeredLabelPositions.push(child.params.position);
+          }
+        }
       }
       if (node.kind === 'primitive' && node.params?.kind === 'distance_measurement'
         && /\{\{distance\}\}\s*Å/u.test(node.params.label_template)) duplicateUnit = true;
@@ -331,6 +441,14 @@ function storyPresentationWarnings(snapshots) {
     };
     visit(snapshot.root);
     if (duplicateUnit) repeatedUnit.push(index + 1);
+    if (hasMultiFrameModel && hasFrozenTrajectoryPrimitive) staticOnTrajectory.push(index + 1);
+    if (centeredLabelPositions.some(pos => tubeEndpoints.some(tip => Math.hypot(pos[0] - tip[0], pos[1] - tip[1], pos[2] - tip[2]) <= 0.25))) {
+      tubeCrossesLabel.push(index + 1);
+    }
+    if (hasLowContrastBadge) lowContrastBadge.push(index + 1);
+    if (hasMonochromeSticks) monochromeSticks.push(index + 1);
+    if (hasFatSticks) fatSticks.push(index + 1);
+    if (geometricPrimitiveCount > 80) excessivePrimitives.push(index + 1);
     if (hasRepresentation && !hasPalette) {
       const text = [snapshot.metadata.title, snapshot.metadata.description].join(' ').toLowerCase();
       const colors = new Set();
@@ -350,6 +468,24 @@ function storyPresentationWarnings(snapshots) {
   if (repeatedUnit.length) warnings.push(storyIssue('DUPLICATE_DISTANCE_UNIT',
     'Mol* includes Å in {{distance}}. Remove the extra Å from the label template.',
     { steps: repeatedUnit }));
+  if (staticOnTrajectory.length) warnings.push(storyIssue('STATIC_PRIMITIVES_ON_TRAJECTORY_STEP',
+    'Multi-frame trajectory steps contain static [x, y, z] tube or measurement endpoints that detach during playback or Smooth. Place primitives under the structure node and anchor moving ends with MVS atom expressions (label_asym_id, label_seq_id, label_atom_id).',
+    { steps: staticOnTrajectory }));
+  if (tubeCrossesLabel.length) warnings.push(storyIssue('TUBE_CROSSES_CENTERED_LABEL',
+    'A leader tube terminates at the center of a middle-center label and slices through the text. Put tube and label in separate primitives nodes with matching edge label_attachment (middle-left, middle-right, bottom-center, top-center) and label_offset.',
+    { steps: tubeCrossesLabel }));
+  if (lowContrastBadge.length) warnings.push(storyIssue('LOW_CONTRAST_PRIMITIVE_LABEL',
+    'Mol* defaults primitives label_background_color to 0.5 opacity with a black glyph border, washing out badges in light mode. Add custom.molstar_label_params: { backgroundOpacity: 0.96, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" } on the primitives node.',
+    { steps: lowContrastBadge }));
+  if (monochromeSticks.length) warnings.push(storyIssue('MONOCHROME_BALL_AND_STICK',
+    'A ball_and_stick representation paints all atoms one uniform color, hiding N/O/S/P heteroatoms. Pair a base CPK layer ({ kind: "color", params: { color: "white" }, custom: { molstar_color_theme_name: "element-symbol" } }) with a carbon-only color ({ kind: "color", params: { color: "#...", selector: { type_symbol: "C" } } }).',
+    { steps: monochromeSticks }));
+  if (fatSticks.length) warnings.push(storyIssue('FAT_BALL_AND_STICK',
+    'A ball_and_stick representation uses size_factor > 0.72, producing bloated atoms and bonds. Keep size_factor between 0.38 and 0.55.',
+    { steps: fatSticks }));
+  if (excessivePrimitives.length) warnings.push(storyIssue('EXCESSIVE_GEOMETRIC_PRIMITIVES',
+    'Over 80 raw geometric primitives are drawn in one step. Use real molecular representations (ball_and_stick, cartoon, spacefill) instead of substituting raw tubes or spheres for atoms and bonds.',
+    { steps: excessivePrimitives }));
   return warnings;
 }
 

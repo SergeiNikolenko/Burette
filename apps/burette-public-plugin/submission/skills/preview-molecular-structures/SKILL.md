@@ -12,8 +12,10 @@ Use Burette for bounded molecular inspection, interactive molecule grids, and tr
 - Use `preview_molecular_file` when the user provides one supported molecular
   structure attachment.
 - Use `preview_docking_poses` when the user wants to inspect or overlay
-  pre-computed ligand docking poses on a receptor (never merge multiple ligand
-  poses into one flat PDB). Provide one receptor (`receptorPdbId`,
+  pre-computed ligand docking poses or multiple candidate analogs on the same
+  receptor in one shared coordinate frame (never merge multiple ligand poses
+  into one flat PDB and never split same-receptor pose comparisons into separate
+  single-structure cards). Provide one receptor (`receptorPdbId`,
   `receptorFile`, or bounded inline `receptorContent`) and pre-computed ligand
   poses (`ligandFile`, `ligandFiles`, or bounded inline multi-pose SDF
   `ligandContent`) within 3 MiB total, with `poseMode: "all"` (default) to
@@ -59,7 +61,11 @@ Use Burette for bounded molecular inspection, interactive molecule grids, and tr
 1. Call the selected tool once with the user's attachment or PDB ID.
 2. Report the bounded composition summary returned by the tool. Do not infer
    counts that are absent from the result.
-3. Let the interactive Burette preview carry the detailed 3D inspection.
+3. Match the user's conversation language and explain the scene for a reader
+   who has not inspected raw files: state what components/poses are shown,
+   what structural feature to inspect, and the provenance boundary (experimental
+   structure vs. predicted model or docking hypothesis). Let the interactive
+   Burette preview carry the detailed 3D inspection.
    The user can rotate, zoom, select residues, inspect the sequence, change
    representations, and use measurements directly in the result.
 4. State format limitations or parser notes when the result includes them.

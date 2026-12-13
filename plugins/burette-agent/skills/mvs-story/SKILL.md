@@ -23,7 +23,10 @@ ligands, MVS primitives/distance measurements, and animated transition frames).
   Start with orientation, zoom to the evidence, compare in a stable camera,
   then state the takeaway and limitations. Use short titles and captions.
   Keep tables and long methods in a separate report. A single view can stay
-  a regular viewer. Use tabs for independent files.
+  a regular viewer. Use tabs only for independent files: when comparing
+  multiple candidates, poses, paralogs, or before/after designs on the same
+  target, align them into one shared coordinate frame and overlay them in one
+  Story step instead of scattering separate cards.
 - Generate each model's explicit representation color and its legend entry
   from the same palette keyed by stable model identity across steps. Separate
   models can reuse chain IDs. Use a distinct representation color per branch
@@ -41,10 +44,24 @@ ligands, MVS primitives/distance measurements, and animated transition frames).
 
 ### Format the Story panel
 
-Use one short heading or let the step title serve as the heading. Lead with
-what to look at. Use Markdown paragraphs, bold names, lists, quotes, code and
-small tables with right-aligned numeric columns. Keep the legend next to the
-claim it explains. Avoid raw HTML and remote image URLs.
+Write step titles, 3D labels, and panel captions in the user's conversation
+language (for example Russian when talking in Russian) for a domain lead who has
+not read intermediate run logs or raw filenames. Never drop opaque internal IDs
+(`A1q2-063`, `E1_trim_W2B_02`, `Stage-2B`) without naming what they represent
+(`Циклический пептид A1q2-063`). Use one short heading or let the step title
+serve as the heading, and structure every step description into three short,
+scannable blocks:
+
+1. **What is on screen (color legend):** each visible component and the exact
+   color of its carbons or ribbon.
+2. **Main observation:** the specific contact, steric clearance, clash, or
+   motion to inspect and what it establishes.
+3. **Source & validation status:** structure provenance (crystal PDB, cofolding,
+   100 ns membrane MD, QM/RESP, FEP) and what remains unverified (such as rigid
+   superposition vs. equilibrated MD, or computational hit vs. wet-lab lead).
+
+Use Markdown paragraphs, bold names, lists, quotes, code and small tables with
+right-aligned numeric columns. Avoid raw HTML and remote image URLs.
 
 For a useful plot or reference view, package the actual PNG, JPEG or WebP
 with the other MVSX resources and use `![Frame 6](images/frame-06.png)` in
@@ -105,14 +122,29 @@ show a representative sample and retain the original separately.
   endpoint must sit on a visible atom (sticks via `burette-environment`,
   ligands, ions, or glycans — never floating mid-air next to a cartoon ribbon).
   Put `label_background_color` on the parent `primitives` node (Mol* rejects it
-  on child primitives with `FormatError`). Scale `label_size` to camera distance
-  (~`0.035–0.045 × distance` in Å, e.g. `4.5–5.0` at ~`125 Å` overview vs
-  `1.5–2.0` at ~`40 Å` close-up) and place labels outside the molecular
-  silhouette shifted toward the camera so helices never slice through text.
+  on child primitives with `FormatError`) and pair dark/saturated badge fills
+  with `#ffffff` text plus
+  `custom.molstar_label_params: { backgroundOpacity: 0.96, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`
+  so Mol*'s default `0.5` background opacity and black glyph border never wash
+  out labels in light mode. Scale `label_size` to camera distance
+  (~`0.036–0.045 × distance` in Å, e.g. `4.5–5.0` at ~`125 Å` overview vs
+  `1.6–2.1` at ~`40 Å` close-up) and place labels outside the molecular
+  silhouette shifted toward the camera (`label_offset: 0.9–1.5`) so helices
+  never slice through text.
 - **Legible sticks, CPK heteroatoms & offset callouts:** Keep `ball_and_stick`
-  slim (`size_factor: 0.45–0.65`), apply thematic colors to carbons only so CPK
-  heteroatoms (N/O/S/P) remain immediately readable, and use offset callouts
-  with leader lines whenever labels would otherwise crowd the pocket.
+  slim (`size_factor: 0.42–0.55`) and apply thematic colors to carbons only by
+  layering `{ "kind": "color", "params": { "color": "white" }, "custom": { "molstar_color_theme_name": "element-symbol" } }`
+  with `{ "kind": "color", "params": { "color": "#...", "selector": { "type_symbol": "C" } } }`
+  so N/O/S/P/halogens/metals preserve native CPK colors. Use offset callouts
+  whenever labels would crowd the pocket: put each leader `tube` and `label` in
+  separate `primitives` nodes with matching edge `label_attachment`
+  (`middle-left`, `middle-right`, `bottom-center`, `top-center`) so lines
+  terminate at the badge border instead of crossing through text. On
+  multi-frame MD/trajectory steps, never freeze callout tubes at Frame-0
+  `[x, y, z]` coordinates: place `primitives` directly under the `structure`
+  node using MVS atom expressions (`label_asym_id`, `label_seq_id`,
+  `label_atom_id`) for moving endpoints (and pick non-PBC-wrapping residues or
+  lipids) so callouts track atoms across every frame and during **Smooth**.
 - **Compact archives & in-place updates:** Strip hydrogens when not required and
   package binder-only overlay files instead of duplicating the receptor PDB so
   `.mvsx` archives stay small and open fast. When iterating on a Story that is
@@ -259,9 +291,9 @@ typed tools are available.
 
 Complete only when:
 
-- validation returns `ok: true`;
+- validation returns `ok: true` and all presentation `warnings` (`STATIC_PRIMITIVES_ON_TRAJECTORY_STEP`, `TUBE_CROSSES_CENTERED_LABEL`, `LOW_CONTRAST_PRIMITIVE_LABEL`, `MONOCHROME_BALL_AND_STICK`, `FAT_BALL_AND_STICK`, `EXCESSIVE_GEOMETRIC_PRIMITIVES`, `CHECK_STORY_COLORS`, `DUPLICATE_DISTANCE_UNIT`) are resolved;
 - every relative resource is present in MVSX;
 - the workspace and viewer report ready;
 - `observe_story.available` is true and `stepCount` matches the storyboard;
 - next/previous returns the expected step metadata;
-- Browser shows a nonblank molecular scene for at least two steps.
+- Browser or `capture_scene` confirms readable high-contrast labels, zero detached or text-crossing leader lines, and on MD trajectory steps intact atom tracking across Frame 1 and a mid-trajectory frame (including **Smooth**) in light and dark themes.
