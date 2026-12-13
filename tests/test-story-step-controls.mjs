@@ -398,6 +398,7 @@ for (const mode of ['orthographic', 'perspective']) {
   const { DefaultPluginSpec } = await import('@molstar/plugin/default-spec');
   const { ModifiersKeys } = await import('@molstar/core/util/input/input-observer');
   const { StructureElement } = await import('@molstar/model/model/structure');
+  const { EmptyLoci } = await import('@molstar/model/model/loci');
   const install = new Function(source.match(/  function installStoryClickBindings\(plugin\) \{[\s\S]*?\n  \}/)[0] + '; return installStoryClickBindings;')();
   const plugin = new PluginContext(DefaultPluginSpec());
   try {
@@ -410,14 +411,16 @@ for (const mode of ['orthographic', 'perspective']) {
     const calls = [];
     plugin.canvas3d = { mark() {}, dispose() {} };
     plugin.managers.camera.focusLoci = () => calls.push('camera');
+    plugin.managers.camera.reset = () => calls.push('reset');
     plugin.managers.structure.focus.setFromLoci = () => calls.push('environment');
     plugin.managers.snapshot.applyKey = key => calls.push(key);
     plugin.managers.markdownExtensions.tryExecute = (event, commands) => calls.push(commands[event]);
-    const click = (props = {}, modifiers = {}) => plugin.behaviors.interaction.click.next({
-      current: { loci, repr: { props } }, button: 1, modifiers: ModifiersKeys.create(modifiers),
+    const click = (props = {}, modifiers = {}, pick = loci) => plugin.behaviors.interaction.click.next({
+      current: { loci: pick, repr: { props } }, button: 1, modifiers: ModifiersKeys.create(modifiers),
     });
     const teardown = install(plugin);
     click();
+    click({}, {}, EmptyLoci);
     assert.deepEqual(calls, [], 'Reading a Story must not fly the camera or create a focus environment');
     click({ snapshotKey: 'next' });
     click({ markdownCommands: { click: 'action' } });
@@ -425,11 +428,19 @@ for (const mode of ['orthographic', 'perspective']) {
     plugin.selectionMode = true;
     click({ snapshotKey: 'next' });
     assert.ok(plugin.managers.structure.selection.stats.elementCount > 0);
+    click({}, {}, EmptyLoci);
+    assert.equal(plugin.managers.structure.selection.stats.elementCount, 0);
     assert.deepEqual(calls, ['next', 'action']);
     plugin.selectionMode = false;
+    click({}, { control: true }, EmptyLoci);
+    assert.ok(calls.includes('reset'), 'Control-click still requests an explicit reset');
+    calls.length = 0;
     teardown();
     click();
-    assert.deepEqual(calls.slice(2).sort(), ['camera', 'environment'], 'Ordinary viewer bindings are restored');
+    assert.deepEqual(calls.sort(), ['camera', 'environment'], 'Ordinary viewer bindings are restored');
+    calls.length = 0;
+    click({}, {}, EmptyLoci);
+    assert.ok(calls.includes('reset'), 'An empty click resets the camera again after Story teardown');
     console.log('Story clicks keep the camera and environment stable, links and explicit selection still work');
   } finally {
     plugin.dispose();

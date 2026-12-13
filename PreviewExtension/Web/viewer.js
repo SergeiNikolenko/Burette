@@ -2239,19 +2239,22 @@
     const restore = [];
     for (const cell of plugin.state.behaviors.cells.values()) {
       const id = cell.transform?.transformer?.id;
-      const key = id === 'ms-plugin.camera-focus-loci' ? 'clickCenterFocus'
-        : id === 'ms-plugin.representation-focus-loci' ? 'clickFocus' : null;
-      if (!key) continue;
+      const keys = id === 'ms-plugin.camera-focus-loci' ? ['clickCenterFocus', 'clickResetCameraOnEmpty']
+        : id === 'ms-plugin.representation-focus-loci' ? ['clickFocus'] : null;
+      if (!keys) continue;
       const params = cell.obj?.data?.params;
       const original = params?.bindings;
-      const binding = original?.[key];
-      if (!binding) continue;
-      const triggers = binding.triggers.filter(t => t.buttons !== 1 || Object.values(t.modifiers || {}).some(Boolean));
-      if (triggers.length === binding.triggers.length) continue;
-      const bindings = { ...original, [key]: { ...binding, triggers } };
+      const bindings = { ...original };
+      for (const key of keys) {
+        const binding = original?.[key];
+        if (!binding) continue;
+        const triggers = binding.triggers.filter(t => t.buttons !== 1 || Object.values(t.modifiers || {}).some(Boolean));
+        if (triggers.length !== binding.triggers.length) bindings[key] = { ...binding, triggers };
+      }
+      if (keys.every(key => bindings[key] === original?.[key])) continue;
       params.bindings = bindings;
       restore.push(() => { if (params.bindings === bindings) params.bindings = original; });
-      if (key !== 'clickFocus') continue;
+      if (id !== 'ms-plugin.representation-focus-loci') continue;
       const links = plugin.behaviors.interaction.click.subscribe(({ current, button, modifiers }) => {
         if (plugin.selectionMode || button !== 1 || Object.values(modifiers || {}).some(Boolean)) return;
         const props = current?.repr?.props;
