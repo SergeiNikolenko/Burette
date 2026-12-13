@@ -32,7 +32,7 @@ test('annotation toggle compacts when many tabs crowd the topbar or pane is narr
 test('reference toolbar keeps its controls in order, with an explicit zero count', () => {
   workspace(); useAnnotationStore.getInitialState().active = true; useAnnotationStore.setState({ active: true });
   const html = renderToStaticMarkup(<AnnotationLayer documentTitle="1STP" picksResidues={true} />);
-  const controls = ['Annotating · 0', 'Take a screenshot', 'Hide markers', 'Toggle screenshot preview', 'Discard annotations', '>Send</button>', 'Close annotations'];
+  const controls = ['Annotating · 0', 'Take a screenshot', 'Hide markers', 'Toggle screenshot preview', 'Hold to view original', 'Discard annotations', '>Send</button>', 'Close annotations'];
   let previous = -1;
   for (const control of controls) { const index = html.indexOf(control); expect(index).toBeGreaterThan(previous); previous = index; }
   expect(html).toContain('aria-label="Select in the structure"');

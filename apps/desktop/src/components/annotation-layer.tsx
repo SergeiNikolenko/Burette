@@ -1,25 +1,17 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { captureAnnotatedView, clearRegionSelection, clickTargetBox, controlAt, deliverAnnotations, describeRegion, type Annotation, type AnnotationImage, type RegionGranularity, type RegionRect, type RegionTarget } from "../lib/annotation-region";
 import { useAnnotationStore } from "../stores/annotation-store";
 import { ShortcutTooltip } from "./shortcut-tooltip";
 import { formatAccelerator } from "../lib/keyboard-shortcuts";
-import { Annotate, Camera, Check, Delete, Eye, EyeOff, FileImage, X } from "./ui/app-icons";
+import { Annotate, Camera, Check, Compare, Delete, Eye, EyeOff, FileImage, X } from "./ui/app-icons";
+import { useAnnotationViewer, type ScenePoint } from "./annotation-viewer";
 import "./annotation-layer.css";
-
-// Annotate mode, modelled on the Codex file viewer: drag a region (or click an
-// element), describe the change in the composer beside the pin and collect as
-// many annotations as needed. Mol* selects the atoms or residues each region
-// covers. Menus and toolbars stay live; only the scene takes annotations. In
-// the Codex widget Send posts the batch as one chat message with a marked-up
-// frame of the view. The tool belongs only to the plugin workspace.
 
 const CLICK_BOX = 16;
 const MAX_ANNOTATIONS = 20;
 const COMPOSER_WIDTH = 320;
 
-// `target` is undefined until the region is read; clicks read it at once so a
-// viewer can snap the box to the element under the pointer.
-type Draft = { key: number; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null };
+type Draft = { key: number; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null; pending?: Promise<RegionTarget | null> };
 type Phase = { kind: "idle" } | { kind: "sending" } | { kind: "done"; message: string } | { kind: "error"; message: string };
 
 export function shouldCompactAnnotateToggle({
@@ -47,7 +39,7 @@ export function AnnotateToggle({ className, compact = false }: { className?: str
   const toggle = useAnnotationStore((state) => state.toggle);
   if (!window.BuretteMcpWorkspace) return null;
   return (
-    <ShortcutTooltip label={active ? "Click anywhere to annotate, or click and drag to select a region. Hold Space to click through the webpage." : "Annotate this page"} shortcut={active ? undefined : formatAccelerator("CmdOrCtrl+.")}>
+    <ShortcutTooltip label={active ? "Click anywhere to annotate, or click and drag to select a region. Scroll to zoom or hold Space to interact with the view." : "Annotate this page"} shortcut={active ? undefined : formatAccelerator("CmdOrCtrl+.")}>
       <button type="button" className={`annotate-toggle ${className ?? ""}`} data-active={active || undefined} data-compact={compact || undefined} data-annotate-ignore="" aria-pressed={active}
         aria-label="Annotate" onMouseDown={(event) => event.preventDefault()} onClick={toggle}>
         <Annotate size={16} aria-hidden />
@@ -57,10 +49,19 @@ export function AnnotateToggle({ className, compact = false }: { className?: str
   );
 }
 
-export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitle: string; picksResidues: boolean }) {
+type LayerProps = { documentTitle: string; documentId?: string; storyStep?: number; picksResidues: boolean };
+type Notes = { annotations: Annotation[]; draft: Draft | null; snapshot: AnnotationImage | null };
+
+export function AnnotationLayer({ documentTitle, documentId, storyStep, picksResidues }: LayerProps) {
   const active = useAnnotationStore((state) => state.active);
   const setActive = useAnnotationStore((state) => state.setActive);
   const layerRef = useRef<HTMLDivElement>(null);
+  const notes = useRef(new Map<string, Notes>());
+  const [frame, setFrame] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const scene = JSON.stringify([storyStep, frame]);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -73,33 +74,50 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
   const [snapshot, setSnapshot] = useState<AnnotationImage | null>(null);
   const [previewVisible, setPreviewVisible] = useState(false);
   const generation = useRef(0);
-  // Over a menu or toolbar the surface steps aside so the control takes the click.
   const [passthrough, setPassthrough] = useState(false);
   const nextId = useRef(1);
   const draftKey = useRef(0);
   const closeTimer = useRef(0);
-  const annotationsRef = useRef<Annotation[]>([]);
-  annotationsRef.current = [...annotations, ...(draft?.target ? [{ ...draft, id: -1, target: draft.target }] : [])];
+  const current = useRef<Notes>({ annotations, draft, snapshot });
+  useLayoutEffect(() => { current.current = { annotations, draft, snapshot }; }, [annotations, draft, snapshot]);
 
-  // Each page owns its markers and in-flight captures. Switching away must not
-  // publish a late result or leave a molecular region selected on another page.
-  useEffect(() => () => {
-    generation.current++;
-    window.clearTimeout(closeTimer.current);
-    clearRegionSelection(annotationsRef.current);
-  }, []);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const saved = notes.current.get(scene);
+    setAnnotations(saved?.annotations ?? []);
+    setDraft(saved?.draft ?? null);
+    setSnapshot(saved?.snapshot ?? null);
+    setDrag(null);
+    setPhase({ kind: "idle" });
+    setPreviewVisible(false);
+    setCapturing(false);
+    setPassthrough(false);
+    setSpaceHeld(false);
+    setConfirmDiscard(false);
+    setOriginal(false);
+    return () => {
+      generation.current++;
+      window.clearTimeout(closeTimer.current);
+      const batch = current.current;
+      if (batch.annotations.length || batch.draft?.comment.trim() || batch.snapshot) {
+        notes.current.set(scene, { ...batch, draft: batch.draft?.comment.trim() ? batch.draft : null });
+      } else notes.current.delete(scene);
+      clearRegionSelection([...batch.annotations, ...(batch.draft?.target ? [{ ...batch.draft, id: -1, target: batch.draft.target }] : [])]);
+    };
+  }, [scene, active]);
 
-  useEffect(() => {
-    if (active) return;
-    generation.current++;
-    clearRegionSelection(annotationsRef.current);
-    setAnnotations([]); setDrag(null); setDraft(null); setPhase({ kind: "idle" }); setBarOffset({ x: 0, y: 0 }); setPassthrough(false);
-    setMarkersVisible(true); setSpaceHeld(false); setSnapshot(null); setPreviewVisible(false); setCapturing(false);
-    window.clearTimeout(closeTimer.current);
-  }, [active]);
+  useAnnotationViewer({
+    enabled: active && picksResidues, documentId, through: spaceHeld,
+    onStart: beginDrag, onMove: moveDrag, onEnd: onPointerUp, onCancel: () => setDrag(null), onFrame: (index, open) => {
+      setFrame(index);
+      setMenuOpen(open);
+      if (open) {
+        setDrag(null);
+        if (draft && !draft.comment.trim() && draft.id == null) cancelDraft();
+      }
+    },
+  });
 
-  // While stepped aside, pointer moves in the page and in the viewer frames tell
-  // when the pointer is back over the scene.
   useEffect(() => {
     const layer = layerRef.current;
     if (!active || !passthrough || !layer) return;
@@ -126,15 +144,17 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) return;
-      if (event.code === "Space") { event.preventDefault(); setSpaceHeld(true); return; }
-      if (event.key !== "Escape") return;
+      if (event.code === "Space" && !(event.target as HTMLElement)?.closest?.("button, [role=button]")) { event.preventDefault(); setSpaceHeld(true); return; }
+      if (event.key !== "Escape" || menuOpen) return;
+      if (event.defaultPrevented) return;
       event.preventDefault();
-      if (draft) setDraft(null);
+      if (confirmDiscard) setConfirmDiscard(false);
+      else if (draft) cancelDraft();
       else if (drag) setDrag(null);
-      else if (!annotations.length) setActive(false);
+      else setActive(false);
     };
     const onKeyUp = (event: KeyboardEvent) => { if (event.code === "Space") setSpaceHeld(false); };
-    const resetSpace = () => setSpaceHeld(false);
+    const resetSpace = () => { if (!document.hasFocus()) setSpaceHeld(false); };
     const documents = [document];
     for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe.viewer-iframe")) {
       try { if (frame.contentDocument) documents.push(frame.contentDocument); } catch { /* sandboxed document */ }
@@ -145,7 +165,13 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
       for (const doc of documents) { doc.removeEventListener("keydown", onKeyDown); doc.removeEventListener("keyup", onKeyUp); }
       window.removeEventListener("blur", resetSpace);
     };
-  }, [active, annotations.length, draft, drag, setActive]);
+  }, [active, confirmDiscard, menuOpen, draft, drag, setActive]);
+
+  function cancelDraft() {
+    draftKey.current++;
+    if (draft?.target && draft.id == null) clearRegionSelection([{ ...draft, id: -1, target: draft.target }]);
+    setDraft(null);
+  }
 
   if (!active) return null;
   const bounds = layerRef.current?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
@@ -159,79 +185,79 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
     if (current.id != null) {
       setPhase({ kind: "idle" });
       setSnapshot(null); setPreviewVisible(false);
+      if (!comment) clearRegionSelection(annotations.filter(item => item.id === current.id));
       setAnnotations(comment ? annotations.map((item) => item.id === current.id ? { ...item, comment } : item) : annotations.filter((item) => item.id !== current.id));
       return;
     }
     if (!comment || !layerRef.current) return;
     setCapturing(true);
     try {
-      const target = current.target !== undefined ? current.target : await describeRegion(layerRef.current, current.rect, granularity);
+      const target = current.target !== undefined ? current.target : await (current.pending ?? describeRegion(layerRef.current, current.rect, granularity));
       if (revision !== generation.current) {
         clearRegionSelection([{ ...current, id: -1, target }]);
         return;
       }
       setPhase({ kind: "idle" });
       setSnapshot(null); setPreviewVisible(false);
-      setAnnotations(items => [...items, { id: nextId.current++, rect: current.rect, pin: current.pin, comment, target }].slice(0, MAX_ANNOTATIONS));
+      const annotation = { id: nextId.current++, rect: current.rect, pin: current.pin, comment, target };
+      clearRegionSelection([annotation]);
+      setAnnotations(items => [...items, annotation].slice(0, MAX_ANNOTATIONS));
     } finally {
       if (revision === generation.current) setCapturing(false);
     }
   }
 
+  function moveDrag(event: ScenePoint) {
+    setDrag(previous => previous && { ...previous, x1: event.clientX, y1: event.clientY });
+  }
+
   function onSurfaceMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (drag) setDrag({ ...drag, x1: event.clientX, y1: event.clientY });
+    if (drag) moveDrag(event);
     else if (layerRef.current && controlAt(layerRef.current, event.clientX, event.clientY)) setPassthrough(true);
   }
 
+  function beginDrag(event: ScenePoint) {
+    if (confirmDiscard || menuOpen || original || capturing || phase.kind === "sending" || phase.kind === "done" || spaceHeld || annotations.length >= MAX_ANNOTATIONS) return false;
+    if (draft?.comment.trim()) void commitDraft(draft);
+    else if (draft) cancelDraft();
+    setDrag({ x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY });
+    return true;
+  }
+
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || busy || spaceHeld || annotations.length >= MAX_ANNOTATIONS) return;
+    if (event.button !== 0) return;
     if (layerRef.current && controlAt(layerRef.current, event.clientX, event.clientY)) {
       setPassthrough(true);
       return;
     }
-    if (draft?.comment.trim()) void commitDraft(draft);
-    else setDraft(null);
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag({ x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY });
+    if (beginDrag(event)) event.currentTarget.setPointerCapture(event.pointerId);
   }
 
-  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+  function onPointerUp({ clientX: x, clientY: y }: ScenePoint) {
     if (!drag || !layerRef.current) return;
     setDrag(null);
-    const rect = { left: Math.min(drag.x0, event.clientX), top: Math.min(drag.y0, event.clientY),
-      width: Math.abs(event.clientX - drag.x0), height: Math.abs(event.clientY - drag.y0) };
+    const width = Math.abs(x - drag.x0), height = Math.abs(y - drag.y0);
+    const point = width < 4 && height < 4;
+    if (point && controlAt(layerRef.current, x, y)) return;
+    const box = point ? clickTargetBox(layerRef.current, x, y) : null;
+    const rect = box ?? (point
+      ? { left: x - CLICK_BOX / 2, top: y - CLICK_BOX / 2, width: CLICK_BOX, height: CLICK_BOX }
+      : { left: Math.min(drag.x0, x), top: Math.min(drag.y0, y), width, height });
     const key = ++draftKey.current;
     const revision = generation.current;
-    // The region is read at once so the viewer shows its selection while the
-    // comment is written.
-    if (rect.width >= 4 || rect.height >= 4) {
-      setDraft({ key, rect, pin: { x: event.clientX, y: event.clientY }, comment: "", element: false });
-      void describeRegion(layerRef.current, rect, granularity).then((target) => {
-        if (revision !== generation.current) {
-          clearRegionSelection([{ id: -1, rect, pin: { x: 0, y: 0 }, comment: "", target }]);
-          return;
-        }
-        setDraft((current) => current?.key === key ? { ...current, target } : current);
-      });
-      return;
-    }
-    if (controlAt(layerRef.current, event.clientX, event.clientY)) {
-      setPassthrough(true);
-      return;
-    }
-    const box = clickTargetBox(layerRef.current, event.clientX, event.clientY);
-    const clicked = box ?? { left: event.clientX - CLICK_BOX / 2, top: event.clientY - CLICK_BOX / 2, width: CLICK_BOX, height: CLICK_BOX };
-    setDraft({ key, rect: clicked, pin: { x: clicked.left + clicked.width, y: clicked.top }, comment: "", element: Boolean(box) });
-    if (box) return;
-    void describeRegion(layerRef.current, clicked, granularity).then((target) => {
-      if (revision !== generation.current) {
-        clearRegionSelection([{ id: -1, rect: clicked, pin: { x: 0, y: 0 }, comment: "", target }]);
+    const pin = point ? { x: rect.left + rect.width, y: rect.top } : { x, y };
+    const pending = describeRegion(layerRef.current, rect, granularity, point);
+    setDraft({ key, rect, pin, comment: "", element: Boolean(box), pending });
+    void pending.then(target => {
+      if (revision !== generation.current || key !== draftKey.current) {
+        clearRegionSelection([{ id: -1, rect, pin, comment: "", target }]);
         return;
       }
-      setDraft((current) => {
-      if (current?.key !== key) return current;
-      const snapped = target?.box ?? current.rect;
-      return { ...current, target, rect: snapped, element: Boolean(target?.box), pin: target?.box ? { x: snapped.left + snapped.width, y: snapped.top } : current.pin };
+      setDraft(previous => {
+        if (previous?.key !== key) return previous;
+        const snap = point && target?.box;
+        return snap ? { ...previous, target, rect: snap, element: true, pin: { x: snap.left + snap.width, y: snap.top } }
+          : { ...previous, target };
       });
     });
   }
@@ -240,8 +266,10 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
     const revision = generation.current;
     setPhase({ kind: "sending" });
     try {
-      const delivery = await deliverAnnotations(documentTitle, annotations, snapshot);
+      const title = [documentTitle, storyStep != null && `Step ${storyStep + 1}`, frame && `Frame ${Number(frame) + 1}`].filter(Boolean).join(" · ");
+      const delivery = await deliverAnnotations(title, annotations, snapshot);
       if (revision !== generation.current) return;
+      discard();
       setPhase({ kind: "done", message: delivery === "sent" ? "Sent to the chat" : "Copied. Paste into your agent chat" });
       closeTimer.current = window.setTimeout(() => setActive(false), 1200);
     } catch (error) {
@@ -251,6 +279,8 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
 
   function discard() {
     generation.current++;
+    setConfirmDiscard(false);
+    current.current = { annotations: [], draft: null, snapshot: null };
     clearRegionSelection([...annotations, ...(draft?.target ? [{ ...draft, id: -1, target: draft.target }] : [])]);
     setAnnotations([]); setDraft(null); setDrag(null); setSnapshot(null); setPreviewVisible(false);
     setMarkersVisible(true); setPhase({ kind: "idle" });
@@ -269,15 +299,19 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
     } finally { if (revision === generation.current) setCapturing(false); }
   }
 
+  function moveBar(x: number, y: number, bar: HTMLElement | null) {
+    const area = layerRef.current;
+    const maxX = Math.max(0, ((area?.clientWidth ?? 0) - (bar?.clientWidth ?? 0)) / 2 - 8);
+    const minY = -Math.max(0, (area?.clientHeight ?? 0) - 68);
+    setBarOffset({ x: Math.min(maxX, Math.max(-maxX, x)), y: Math.min(12, Math.max(minY, y)) });
+  }
+
   function startBarDrag(event: ReactPointerEvent<HTMLSpanElement>) {
     const origin = { x: event.clientX - barOffset.x, y: event.clientY - barOffset.y };
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
     const move = (next: PointerEvent) => {
-      const bar = target.parentElement;
-      const area = layerRef.current;
-      const maxX = Math.max(0, ((area?.clientWidth ?? 0) - (bar?.clientWidth ?? 0)) / 2 - 8);
-      setBarOffset({ x: Math.min(maxX, Math.max(-maxX, next.clientX - origin.x)), y: Math.min(12, Math.max(-Math.max(0, (area?.clientHeight ?? 0) - 68), next.clientY - origin.y)) });
+      moveBar(next.clientX - origin.x, next.clientY - origin.y, target.parentElement);
     };
     const end = () => { target.removeEventListener("pointermove", move); target.removeEventListener("pointerup", end); target.removeEventListener("pointercancel", end); };
     target.addEventListener("pointermove", move);
@@ -290,15 +324,15 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
   const count = annotations.length;
 
   return (
-    <div ref={layerRef} className="annotation-layer" data-capturing={capturing || undefined} data-passthrough={spaceHeld || passthrough || undefined}>
-      <div className="annotation-surface" data-passthrough={spaceHeld || passthrough || undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp}
-        onPointerCancel={() => setDrag(null)} onPointerMove={onSurfaceMove} />
+    <div ref={layerRef} className="annotation-layer" data-suspended={menuOpen || original || spaceHeld || undefined} data-capturing={capturing || undefined} data-passthrough={spaceHeld || passthrough || undefined}>
+      {!picksResidues && <div className="annotation-surface" data-passthrough={spaceHeld || passthrough || undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp}
+        onPointerCancel={() => setDrag(null)} onPointerMove={onSurfaceMove} />}
       {markersVisible && annotations.map((annotation, index) => draft?.id === annotation.id ? null : (
         <div key={annotation.id}>
           <div className="annotation-region" style={local(annotation.rect)} />
           <ShortcutTooltip label={annotation.comment}>
             <button type="button" className="annotation-pin" style={{ left: annotation.pin.x - bounds.left, top: annotation.pin.y - bounds.top }}
-              aria-label={`Edit annotation ${index + 1}: ${annotation.comment}`} disabled={busy}
+              aria-label={`Edit annotation ${index + 1}: ${annotation.comment}`} disabled={busy || Boolean(draft)}
               onClick={() => setDraft({ key: ++draftKey.current, rect: annotation.rect, pin: annotation.pin, comment: annotation.comment, element: false, id: annotation.id })}>
               {index + 1}
             </button>
@@ -309,12 +343,15 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
       {draft ? <>
         <div className="annotation-region" data-element={draft.element || undefined} style={local(draft.rect)} />
         <span className="annotation-pin" aria-hidden style={{ left: draft.pin.x - bounds.left, top: draft.pin.y - bounds.top }} />
-        <form className="annotation-composer" style={{ left: Math.max(8, composerLeft), top: Math.min(Math.max(8, draft.pin.y - bounds.top - 20), bounds.height - 48) }}
+        <form className="annotation-composer" style={{ left: Math.max(8, Math.min(composerLeft, bounds.width - COMPOSER_WIDTH - 8)), top: Math.min(Math.max(8, draft.pin.y - bounds.top - 20), bounds.height - 48) }}
           onSubmit={(event) => { event.preventDefault(); void commitDraft(draft); }}>
           <input autoFocus value={draft.comment} maxLength={2000} placeholder="Describe a change or ask a question" aria-label="Annotation comment"
             onChange={(event) => setDraft({ ...draft, comment: event.target.value })}
-            onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); event.preventDefault(); setDraft(null); } }} />
-          <button type="submit" className="annotation-submit" aria-label="Add annotation" disabled={!draft.comment.trim() && draft.id == null}>
+            onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); event.preventDefault(); cancelDraft(); } }} />
+          {draft.id != null && <button type="button" className="annotation-tool" aria-label="Delete annotation" onClick={() => void commitDraft({ ...draft, comment: "" })}>
+            <Delete size={16} aria-hidden />
+          </button>}
+          <button type="submit" className="annotation-submit" aria-label={draft.id == null ? "Add annotation" : "Save annotation"} disabled={!draft.comment.trim()}>
             <Check size={16} aria-hidden />
           </button>
         </form>
@@ -328,10 +365,23 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
           disabled={busy} onClick={() => setGranularity(value)}>{value === "atom" ? "Atoms" : "Residues"}</button>)}
       </div> : null}
       <div className="annotation-bar" role="toolbar" aria-label="Annotations" style={{ transform: `translate(calc(-50% + ${barOffset.x}px), ${barOffset.y}px)` }}>
-        {phase.kind === "done" ? <span className="annotation-bar-label">{phase.message}</span> : <>
-          <span className="annotation-grip" aria-hidden onPointerDown={startBarDrag} />
+        {confirmDiscard ? <>
+          <span className="annotation-bar-label">Discard annotations for this view?</span>
+          <button type="button" className="annotation-send" autoFocus onClick={() => setConfirmDiscard(false)}>Cancel</button>
+          <button type="button" className="annotation-send" onClick={discard}>Discard</button>
+        </> : phase.kind === "done" ? <span className="annotation-bar-label">{phase.message}</span> : <>
+          <span className="annotation-grip" role="button" tabIndex={0} aria-label="Move toolbar" title="Drag or use arrow keys to move. Press Home to reset."
+            onPointerDown={startBarDrag} onKeyDown={event => {
+              if (event.key === "Home") setBarOffset({ x: 0, y: 0 });
+              else if (event.key.startsWith("Arrow")) {
+                const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+                const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+                moveBar(barOffset.x + dx * 12, barOffset.y + dy * 12, event.currentTarget.parentElement);
+              } else return;
+              event.preventDefault();
+            }} />
           <span className="annotation-bar-label" data-error={phase.kind === "error" || undefined}>
-            {phase.kind === "sending" ? "Sending…" : capturing ? "Capturing…" : `Annotating · ${count}`}
+            {spaceHeld ? "Paused" : phase.kind === "sending" ? "Sending…" : capturing ? "Capturing…" : `Annotating · ${count}`}
           </span>
           <ShortcutTooltip label="Take a screenshot" side="top">
             <button type="button" className="annotation-tool" aria-label="Take a screenshot" disabled={busy} onClick={() => void takeScreenshot()}>
@@ -348,8 +398,17 @@ export function AnnotationLayer({ documentTitle, picksResidues }: { documentTitl
               <FileImage size={20} aria-hidden />
             </button>
           </ShortcutTooltip>
+          <ShortcutTooltip label="Hold to view original" side="top">
+            <button type="button" className="annotation-tool" aria-label="Hold to view original" aria-pressed={original}
+              onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); setOriginal(true); }}
+              onLostPointerCapture={() => setOriginal(false)} onBlur={() => setOriginal(false)}
+              onKeyDown={event => { if (event.key === " " || event.key === "Enter") setOriginal(true); }}
+              onKeyUp={() => setOriginal(false)}>
+              <Compare size={20} aria-hidden />
+            </button>
+          </ShortcutTooltip>
           <ShortcutTooltip label="Discard annotations" side="top">
-            <button type="button" className="annotation-tool" aria-label="Discard annotations" disabled={busy || (!count && !draft && !snapshot)} onClick={discard}>
+            <button type="button" className="annotation-tool" aria-label="Discard annotations" disabled={busy || (!count && !draft && !snapshot)} onClick={() => count || draft?.comment || snapshot ? setConfirmDiscard(true) : discard()}>
               <Delete size={20} aria-hidden />
             </button>
           </ShortcutTooltip>

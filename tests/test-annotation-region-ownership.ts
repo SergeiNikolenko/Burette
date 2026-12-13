@@ -7,11 +7,13 @@ Object.assign(globalThis, { window, document: window.document, HTMLIFrameElement
 const layer = document.createElement("div");
 const frames = [document.createElement("iframe"), document.createElement("iframe")];
 document.body.append(layer, ...frames);
+const regions: { type: string; mark?: string; point?: boolean }[] = [];
 const actions: string[][] = [[], []];
 for (const [index, frame] of frames.entries()) {
   frame.className = "viewer-iframe";
   const target = frame.contentWindow!;
   target.postMessage = ((message: { body: { id: string; action: { type: string } } }) => {
+    regions.push(message.body.action);
     actions[index].push(message.body.action.type);
     queueMicrotask(() => window.dispatchEvent(new window.MessageEvent("message", {
       source: target,
@@ -23,12 +25,14 @@ for (const [index, frame] of frames.entries()) {
 try {
   document.elementsFromPoint = () => [frames[0]];
   const rect = { left: 10, top: 10, width: 20, height: 20 };
-  const target = await describeRegion(layer, rect, "atom");
+  const target = await describeRegion(layer, rect, "atom", true);
   assert.equal(target?.surface, "molstar");
   // The old page is hidden and another page visible by the time cleanup runs.
   frames[0].style.display = "none";
   document.elementsFromPoint = () => [frames[1]];
   clearRegionSelection([{ id: 1, rect, pin: { x: 10, y: 10 }, comment: "Old page", target }]);
+  assert.ok(regions[0].point && regions[0].mark);
+  assert.equal(regions[1].mark, regions[0].mark);
   assert.deepEqual(actions, [["describe_region", "clear_selection"], []]);
   assert.deepEqual(Object.keys(target!), ["surface", "atomCount"], "Frame ownership stays out of serialized context");
 

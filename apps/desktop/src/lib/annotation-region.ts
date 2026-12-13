@@ -31,7 +31,7 @@ export type AnnotationImage = { data: string; mimeType: string };
 const REGION_TIMEOUT_MS = 8000;
 const MAX_TEXT = 1200;
 // Keep DOM ownership local: frame references must never enter agent payloads.
-const regionFrames = new WeakMap<RegionTarget, HTMLIFrameElement>();
+const regionFrames = new WeakMap<RegionTarget, { frame: HTMLIFrameElement; mark: string }>();
 
 function topElementAt(layer: HTMLElement, x: number, y: number) {
   return document.elementsFromPoint(x, y).find((element) => !layer.contains(element)) ?? null;
@@ -92,26 +92,26 @@ function frameAction<T>(frame: HTMLIFrameElement, action: Record<string, unknown
   });
 }
 
-async function describeFrameRegion(frame: HTMLIFrameElement, rect: RegionRect, granularity: RegionGranularity): Promise<RegionTarget | null> {
+async function describeFrameRegion(frame: HTMLIFrameElement, rect: RegionRect, granularity: RegionGranularity, point = false): Promise<RegionTarget | null> {
   const frameRect = frame.getBoundingClientRect();
+  const mark = crypto.randomUUID();
   const result = await frameAction<RegionTarget>(frame, {
-    type: "describe_region", granularity, select: true,
+    type: "describe_region", granularity, point, select: true, mark,
     rect: { left: rect.left - frameRect.left, top: rect.top - frameRect.top, width: rect.width, height: rect.height },
   });
   const box = result?.box;
   const target = result && box ? { ...result, box: { ...box, left: box.left + frameRect.left, top: box.top + frameRect.top } } : result;
-  if (target) regionFrames.set(target, frame);
+  if (target) regionFrames.set(target, { frame, mark });
   return target;
 }
 
-// The selection annotate mode added in Mol* goes when the batch is sent or
-// cancelled.
 export function clearRegionSelection(annotations: Annotation[]) {
-  const frames = new Set(annotations.flatMap(({ target }) => {
-    const frame = target?.surface === "molstar" ? regionFrames.get(target) : null;
-    return frame?.isConnected ? [frame] : [];
-  }));
-  for (const frame of frames) void frameAction(frame, { type: "clear_selection" });
+  for (const { target } of annotations) {
+    if (target?.surface !== "molstar") continue;
+    const owner = regionFrames.get(target);
+    regionFrames.delete(target);
+    if (owner?.frame.isConnected) void frameAction(owner.frame, { type: "clear_selection", mark: owner.mark });
+  }
 }
 
 // One frame of the Mol* view with every mark numbered on it.
@@ -148,10 +148,10 @@ function documentText(layer: HTMLElement, rect: RegionRect) {
   return text.trim().slice(0, MAX_TEXT);
 }
 
-export async function describeRegion(layer: HTMLElement, rect: RegionRect, granularity: RegionGranularity): Promise<RegionTarget | null> {
+export async function describeRegion(layer: HTMLElement, rect: RegionRect, granularity: RegionGranularity, point = false): Promise<RegionTarget | null> {
   const element = topElementAt(layer, rect.left + rect.width / 2, rect.top + rect.height / 2);
   // Only viewer runtimes answer; sandboxed document frames would just time out.
-  if (element instanceof HTMLIFrameElement) return element.matches(".viewer-iframe") ? describeFrameRegion(element, rect, granularity) : null;
+  if (element instanceof HTMLIFrameElement) return element.matches(".viewer-iframe") ? describeFrameRegion(element, rect, granularity, point) : null;
   if (isControl(element)) return null;
   const text = documentText(layer, rect);
   return text ? { surface: "document", text } : null;

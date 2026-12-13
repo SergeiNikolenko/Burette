@@ -2372,7 +2372,7 @@ assert.doesNotMatch(appLayout, /animatingRef/);
 // and made the scene jump on release.
 assert.match(appLayout, /function useResizeDragSession/);
 assert.match(appLayout, /function useDragCommittedSize/);
-assert.match(appLayout, /const sidebarResize = useDragCommittedSize\(onSidebarWidthChange\);/);
+assert.match(appLayout, /const sidebarResize = useDragCommittedSize\(nativeExpanded \? setNavigationWidth : onSidebarWidthChange\);/);
 assert.match(appLayout, /const bottomDockResize = useDragCommittedSize\(\(px\) => actions\.setDockSize\("bottom", px\)\);/);
 assert.match(appLayout, /if \(px > 1\) sidebarResize\.report\(px\);/);
 assert.match(appLayout, /if \(px > 1\) bottomDockResize\.report\(px\);/);
@@ -6065,7 +6065,7 @@ assert.match(previewViewer, /molstarPresentationOverride: userOverride/);
 assert.match(previewRuntimeCss, /\.buret-docking-poses\.buret-molstar-story \{\s*border-radius: 12px;/);
 assert.match(previewViewer, /function renderMolstarStoryMarkdown\(container, markdown\)/);
 assert.match(previewRuntimeCss, /\.buret-story-hover-card \{/);
-assert.match(appViewerStateMessagesHook, /if \(body\.type === "openStructureStory"\) openDockTab\("right", "story"\);/);
+assert.match(appViewerStateMessagesHook, /if \(body\.type === "openStructureStory"\) \{\s*if \(story\.source === "mvs"\) toggleDockTab\("right", "story"\);/);
 assert.doesNotMatch(appViewerStateMessagesHook, /firstStory|openedStories/);
 assert.doesNotMatch(appViewerStateMessagesHook, /body\.type === "mvsStoryChanged"\) openDockTab/);
 assert.match(previewViewer, /function sceneTreeDisplayLabel\(value\)/);

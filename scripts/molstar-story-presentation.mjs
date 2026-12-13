@@ -1,5 +1,20 @@
 // Adapt only snapshots owned by the current MVS Story. The source snapshots
 // remain intact, so choosing another preset never destroys the authored data.
+function styleCallout(transform) {
+  const node = transform.params?.node;
+  const parts = node?.children;
+  if (!node?.params?.label_background_color || node.custom?.molstar_mesh_params || parts?.length !== 2) return transform;
+  const label = parts.find(part => part.params?.kind === 'label')?.params;
+  const tube = parts.find(part => part.params?.kind === 'tube');
+  const anchor = label?.position;
+  if (!tube || !Array.isArray(anchor) || anchor.length !== 3 || !anchor.every(Number.isFinite)) return transform;
+  if (![tube.params.start, tube.params.end].some(point => Array.isArray(point) && anchor.every((value, i) => value === point[i]))) return transform;
+  const radius = label.label_size * 0.085;
+  if (!(tube.params.radius > 0 && tube.params.radius < radius && Number.isFinite(radius))) return transform;
+  const children = parts.map(part => part === tube ? { ...tube, params: { ...tube.params, radius } } : part);
+  return { ...transform, params: { ...transform.params, node: { ...node, children } } };
+}
+
 function styleTree(tree, illustrative = true) {
   const transforms = tree?.transforms;
   if (!Array.isArray(transforms)) return tree;
@@ -12,6 +27,11 @@ function styleTree(tree, illustrative = true) {
   }
   let changed = false;
   const nextTransforms = transforms.map(transform => {
+    if (transform?.transformer === 'mvs.mvs-inline-primitive-data') {
+      const styled = styleCallout(transform);
+      if (styled !== transform) changed = true;
+      return styled;
+    }
     if (transform?.transformer === 'ms-plugin.structure-representation-3d'
       && transform.params?.type && transform.params.type.name !== 'label') {
       const { type, sizeTheme } = transform.params;

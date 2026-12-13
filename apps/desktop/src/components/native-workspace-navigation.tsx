@@ -89,7 +89,7 @@ export function NativeWorkspaceSidebar({ state, actions, onToggleSidebar }: Prop
       </button>
       {pages.length ? <section className="sidebar-section" aria-labelledby="native-open-pages">
         <div className="sidebar-section-header"><h2 id="native-open-pages" className="native-workspace-section-title">Open pages</h2></div>
-        {pages.map(({ tab, title }) => <button key={tab.id} type="button" className="sidebar-tool-row native-workspace-page"
+        {pages.map(({ tab, title }) => <button key={tab.id} type="button" className="sidebar-tool-row native-workspace-page" title={title}
           aria-current={tab.id === state.activeTabId ? "page" : undefined} onClick={() => actions.selectTab(tab.id)}>
           <span className="sidebar-tool-label">{title}</span>
         </button>)}

@@ -2,7 +2,7 @@
    header. When the shared shell renders expanded chrome, restore its layout
    within the widget without affecting compact cards from that same host. */
 #root .app-shell[data-native-workspace-chrome] {
-  --chrome-height: var(--workspace-chrome-height);
+  --chrome-height: 36px;
   --chrome-drag-height: var(--chrome-height);
 }
 
@@ -28,6 +28,10 @@
 
 #root .app-shell[data-native-workspace-chrome] .topbar {
   --chrome-leading-inset: 44px;
+}
+
+#root .app-shell[data-native-workspace-chrome] .topbar .tab-shell {
+  max-width: min(196px, var(--tab-width));
 }
 
 /* Native plugin chrome shares the host's primary surface, so tabs follow the

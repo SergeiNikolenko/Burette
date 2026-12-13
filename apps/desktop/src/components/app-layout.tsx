@@ -284,6 +284,7 @@ function WorkspaceAppLayout({
   }, [tauriRuntime]);
   const placement = useNativeWorkspacePlacement();
   const [nativeNavigationOpen, setNativeNavigationOpen] = useState(false);
+  const [navigationWidth, setNavigationWidth] = useState(240);
   const nativeWorkspaceChrome = placement?.mode === "fullscreen";
   const nativeExpanded = nativeWorkspaceChrome && viewportWidth >= 760;
   const hostedMcpWidget = isHostedMcpWidget();
@@ -302,7 +303,7 @@ function WorkspaceAppLayout({
   const sidebarVisible = window.BuretteMcpWorkspace
     ? nativeExpanded && nativeNavigationOpen
     : settingsMode || (!hostedMcpWidget && state.sidebarOpen);
-  const sidebarWidth = clampSidebarWidth(state.sidebarWidth, maxSidebarWidth);
+  const sidebarWidth = clampSidebarWidth(nativeExpanded ? navigationWidth : state.sidebarWidth, maxSidebarWidth);
   const sidebarLayoutWidth = sidebarVisible ? sidebarWidth : 0;
   const layoutState = sidebarWidth === state.sidebarWidth ? state : { ...state, sidebarWidth };
   const sidebarShellRef = useRef<HTMLDivElement | null>(null);
@@ -395,7 +396,7 @@ function WorkspaceAppLayout({
   // panels out directly and the edge observer above republishes the CSS
   // variables the chrome follows.
   const beginResizeDrag = useResizeDragSession(shellRef);
-  const sidebarResize = useDragCommittedSize(onSidebarWidthChange);
+  const sidebarResize = useDragCommittedSize(nativeExpanded ? setNavigationWidth : onSidebarWidthChange);
   const bottomDockResize = useDragCommittedSize((px) => actions.setDockSize("bottom", px));
   const systemThemeMode = useSystemThemeMode();
   // Seed the sidebar width before the edge observer’s first pass.
@@ -658,7 +659,7 @@ function WorkspaceAppLayout({
             </section>
           </ResizablePanel>
         </ResizablePanelGroup>
-        {!hostedMcpWidget && pluginSurface && state.activeTab && state.activeTab.location.kind !== "launcher" ? <AnnotationLayer key={`${state.activeTabId}:${state.activeDocument?.id ?? JSON.stringify(state.activeTab.location)}`} documentTitle={state.activeDocument?.title ?? "Burette"} picksResidues={state.activeDocument?.renderer === "molstar"} /> : null}
+        {!hostedMcpWidget && pluginSurface && state.activeTab && state.activeTab.location.kind !== "launcher" ? <AnnotationLayer key={`${state.activeTabId}:${state.activeDocument?.id ?? JSON.stringify(state.activeTab.location)}`} documentId={state.activeDocument?.id} storyStep={state.structureStory?.stepIndex} documentTitle={state.activeDocument?.title ?? "Burette"} picksResidues={state.activeDocument?.renderer === "molstar"} /> : null}
       </section>
       <OnboardingHost state={layoutState} actions={actions} />
       <FileDropFeedback preview={dropPreview} />

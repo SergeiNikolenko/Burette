@@ -101,7 +101,7 @@ try {
       ['lbl-bg-shape', {
         transform: { ref: 'lbl-bg-shape', parent: 'lbl-bg-builder', transformer: { id: 'mvs.shape-representation-3d' }, params: {} },
         obj: { data: {
-          repr: { props: { background: true, backgroundOpacity: 0.5, backgroundMargin: 0.2, borderWidth: 0.15, borderColor: 0, fontWeight: 'normal' } },
+          repr: { props: { sizeFactor: 1, background: true, backgroundOpacity: 0.5, backgroundMargin: 0.2, borderWidth: 0.15, borderColor: 0, fontWeight: 'normal' } },
           sourceData: { data: { options: { label_background_color: '#1d4ed8' }, primitives: [{ params: { kind: 'label', text: 'ECL1' } }], node: { custom: {} } } },
         } },
       }],
@@ -176,7 +176,8 @@ try {
   assert.equal(mvs.getCommits(), 1);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.backgroundOpacity, 1);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.borderWidth, 0);
-  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.fontWeight, 'bold');
+  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.fontWeight, 'normal');
+  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.sizeFactor, 1.1);
   assert.equal(mvs.cellMap.get('lbl-custom-shape').transform.params.backgroundOpacity, undefined, 'explicit molstar_label_params stays untouched');
   assert.equal(mvs.cellMap.get('lbl-bare-shape').obj.data.repr.props.background, true, 'bare white MVS label gets opaque dark pill on light background');
   assert.equal(mvs.cellMap.get('tree-lbl').transform.params.type.params.background, true, 'white mvs-custom-label gets opaque dark pill on light background');
