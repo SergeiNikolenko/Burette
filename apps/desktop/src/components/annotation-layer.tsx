@@ -11,10 +11,12 @@ import "./annotation-layer.css";
 
 const CLICK_BOX = 16;
 const MAX_ANNOTATIONS = 20;
+const MAX_VIEWS = 64;
+const MAX_IMAGES = 8;
 const COMPOSER_WIDTH = 320;
 
 type Draft = { key: number; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null; pending?: Promise<RegionTarget | null> };
-type Phase = { kind: "idle" } | { kind: "sending" } | { kind: "done"; message: string } | { kind: "error"; message: string };
+type Phase = { kind: "idle" } | { kind: "done"; message: string } | { kind: "error"; message: string };
 
 export function shouldCompactAnnotateToggle({
   viewportWidth,
@@ -51,18 +53,31 @@ export function AnnotateToggle({ className, compact = false }: { className?: str
   );
 }
 
-type LayerProps = { documentTitle: string; documentId?: string; storyStep?: number; picksResidues: boolean };
-type Notes = { annotations: Annotation[]; draft: Draft | null; snapshot: AnnotationImage | null };
+type LayerProps = {
+  documentTitle: string; documentId?: string; storyStep?: number; picksResidues: boolean;
+  page?: string; tabs?: ShellViewState["tabs"]; documents?: ShellViewState["documents"]; disabled?: boolean;
+};
+type Notes = {
+  annotations: Annotation[]; draft: Draft | null; snapshot: AnnotationImage | null;
+  page?: string; documentId?: string; sending?: boolean; capturing?: boolean; pending?: Promise<AnnotationImage | null>;
+};
+
+const emptyNotes: Notes = { annotations: [], draft: null, snapshot: null };
+
+function pageKey(tab: ShellViewState["tabs"][number]) {
+  const location = tab.location;
+  return JSON.stringify([tab.id, location.kind, "path" in location ? location.path : location]);
+}
 
 type AnnotationWorkspace = Pick<ShellViewState, "tabs" | "activeTab" | "activeTabId" | "documents" | "activeDocument" | "structureStories">;
 
 export function WorkspaceAnnotationLayer({ state }: { state: AnnotationWorkspace }) {
   const source = useStorySource(state.tabs, state.activeTabId, state.documents);
   const tab = source?.tab ?? state.activeTab;
-  if (!tab || tab.location.kind === "launcher") return null;
+  if (!tab) return null;
   const document = source?.document ?? state.activeDocument;
   return <AnnotationLayer
-    key={`${tab.id}:${document?.id ?? JSON.stringify(tab.location)}`}
+    page={pageKey(tab)} tabs={state.tabs} documents={state.documents} disabled={tab.location.kind === "launcher"}
     documentId={document?.id}
     documentTitle={document?.title ?? "Burette"}
     storyStep={document ? state.structureStories?.[document.id]?.stepIndex : undefined}
@@ -70,45 +85,68 @@ export function WorkspaceAnnotationLayer({ state }: { state: AnnotationWorkspace
   />;
 }
 
-export function AnnotationLayer({ documentTitle, documentId, storyStep, picksResidues }: LayerProps) {
-  const active = useAnnotationStore((state) => state.active);
+export function AnnotationLayer({ documentTitle, documentId, storyStep, picksResidues, page, tabs, documents, disabled }: LayerProps) {
+  const active = useAnnotationStore((state) => state.active && !disabled);
   const setActive = useAnnotationStore((state) => state.setActive);
   const layerRef = useRef<HTMLDivElement>(null);
-  const notes = useRef(new Map<string, Notes>());
+  const [notes, setNotes] = useState(() => new Map<string, Notes>());
   const [frame, setFrame] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [original, setOriginal] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const scene = JSON.stringify([storyStep, frame]);
-  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const scene = JSON.stringify([page, documentId, storyStep, picksResidues ? frame : ""]);
+  const { annotations, draft, snapshot, capturing, sending } = notes.get(scene) ?? emptyNotes;
+  function updateScene(update: (previous: Notes) => Notes) {
+    setNotes(previous => {
+      const before = previous.get(scene) ?? emptyNotes;
+      const after = update(before);
+      if (before === after) return previous;
+      const next = new Map(previous);
+      if (!after.annotations.length && !after.draft && !after.snapshot && !after.capturing) next.delete(scene);
+      else next.set(scene, { ...after, page, documentId });
+      return next;
+    });
+  }
+  function setDraft(value: Draft | null | ((draft: Draft | null) => Draft | null)) {
+    updateScene(batch => {
+      const draft = typeof value === "function" ? value(batch.draft) : value;
+      return draft === batch.draft ? batch : { ...batch, draft };
+    });
+  }
+  useLayoutEffect(() => {
+    if (!tabs || !documents) return;
+    setNotes(previous => {
+      if (!previous.size) return previous;
+      const pages = new Set(tabs.map(pageKey));
+      const current = new Map(previous);
+      for (const [key, batch] of previous) {
+        if ((batch.page && !pages.has(batch.page)) ||
+            (batch.documentId && !documents.some(item => item.id === batch.documentId))) current.delete(key);
+      }
+      return current.size === previous.size ? previous : current;
+    });
+  }, [tabs, documents]);
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [capturing, setCapturing] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [barOffset, setBarOffset] = useState({ x: 0, y: 0 });
   const [granularity, setGranularity] = useState<RegionGranularity>("atom");
   const [markersVisible, setMarkersVisible] = useState(true);
   const [spaceHeld, setSpaceHeld] = useState(false);
-  const [snapshot, setSnapshot] = useState<AnnotationImage | null>(null);
   const [previewVisible, setPreviewVisible] = useState(false);
   const generation = useRef(0);
   const [passthrough, setPassthrough] = useState(false);
   const nextId = useRef(1);
   const draftKey = useRef(0);
   const closeTimer = useRef(0);
-  const current = useRef<Notes>({ annotations, draft, snapshot });
-  useLayoutEffect(() => { current.current = { annotations, draft, snapshot }; }, [annotations, draft, snapshot]);
+  const currentDraft = useRef(draft);
+  useLayoutEffect(() => { currentDraft.current = draft; }, [draft]);
+  useLayoutEffect(() => { setMenuOpen(false); setFrame(""); }, [page, documentId]);
 
   useLayoutEffect(() => {
     if (!active) return;
-    const saved = notes.current.get(scene);
-    setAnnotations(saved?.annotations ?? []);
-    setDraft(saved?.draft ?? null);
-    setSnapshot(saved?.snapshot ?? null);
     setDrag(null);
     setPhase({ kind: "idle" });
     setPreviewVisible(false);
-    setCapturing(false);
     setPassthrough(false);
     setSpaceHeld(false);
     setConfirmDiscard(false);
@@ -116,11 +154,9 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
     return () => {
       generation.current++;
       window.clearTimeout(closeTimer.current);
-      const batch = current.current;
-      if (batch.annotations.length || batch.draft?.comment.trim() || batch.snapshot) {
-        notes.current.set(scene, { ...batch, draft: batch.draft?.comment.trim() ? batch.draft : null });
-      } else notes.current.delete(scene);
-      clearRegionSelection([...batch.annotations, ...(batch.draft?.target ? [{ ...batch.draft, id: -1, target: batch.draft.target }] : [])]);
+      const pending = currentDraft.current;
+      if (pending && !pending.comment.trim()) setDraft(previous => previous === pending ? null : previous);
+      if (pending?.target) clearRegionSelection([{ ...pending, id: -1, target: pending.target }]);
     };
   }, [scene, active]);
 
@@ -194,35 +230,36 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   if (!active) return null;
   const bounds = layerRef.current?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
   const local = (rect: RegionRect) => ({ left: rect.left - bounds.left, top: rect.top - bounds.top, width: rect.width, height: rect.height });
-  const busy = capturing || phase.kind === "sending" || phase.kind === "done";
+  const busy = capturing || sending || phase.kind === "done";
 
   async function commitDraft(current: Draft) {
-    const revision = generation.current;
     const comment = current.comment.trim().slice(0, 2000);
-    setDraft(null);
+    setPhase({ kind: "idle" });
+    setPreviewVisible(false);
     if (current.id != null) {
-      setPhase({ kind: "idle" });
-      setSnapshot(null); setPreviewVisible(false);
       if (!comment) clearRegionSelection(annotations.filter(item => item.id === current.id));
-      setAnnotations(comment ? annotations.map((item) => item.id === current.id ? { ...item, comment } : item) : annotations.filter((item) => item.id !== current.id));
+      const edited = comment ? annotations.map(item => item.id === current.id ? { ...item, comment } : item)
+        : annotations.filter(item => item.id !== current.id);
+      updateScene(() => ({ annotations: edited, draft: null, snapshot: null }));
       return;
     }
     if (!comment || !layerRef.current) return;
-    setCapturing(true);
-    try {
-      const target = current.target !== undefined ? current.target : await (current.pending ?? describeRegion(layerRef.current, current.rect, granularity));
-      if (revision !== generation.current) {
-        clearRegionSelection([{ ...current, id: -1, target }]);
-        return;
-      }
-      setPhase({ kind: "idle" });
-      setSnapshot(null); setPreviewVisible(false);
-      const annotation = { id: nextId.current++, rect: current.rect, pin: current.pin, comment, target };
-      clearRegionSelection([annotation]);
-      setAnnotations(items => [...items, annotation].slice(0, MAX_ANNOTATIONS));
-    } finally {
-      if (revision === generation.current) setCapturing(false);
+    const annotation = { id: nextId.current++, rect: current.rect, pin: current.pin, comment, target: current.target ?? null };
+    updateScene(batch => ({ ...batch, draft: null, snapshot: null, capturing: current.target === undefined,
+      annotations: [...batch.annotations, annotation].slice(0, MAX_ANNOTATIONS) }));
+    const target = current.target !== undefined ? current.target : await (current.pending ?? describeRegion(layerRef.current, current.rect, granularity));
+    clearRegionSelection([{ ...annotation, target }]);
+    if (current.target === undefined) {
+      updateScene(batch => batch.annotations.includes(annotation)
+        ? { ...batch, capturing: false, annotations: batch.annotations.map(item => item === annotation ? { ...item, target } : item) }
+        : batch);
     }
+  }
+
+  function roomForNotes() {
+    if (notes.has(scene) || notes.size < MAX_VIEWS) return true;
+    setPhase({ kind: "error", message: "Send or discard notes in another view before marking a new one." });
+    return false;
   }
 
   function moveDrag(event: ScenePoint) {
@@ -235,7 +272,8 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   }
 
   function beginDrag(event: ScenePoint) {
-    if (confirmDiscard || menuOpen || original || capturing || phase.kind === "sending" || phase.kind === "done" || spaceHeld || annotations.length >= MAX_ANNOTATIONS) return false;
+    if (confirmDiscard || menuOpen || original || capturing || sending || phase.kind === "done" || spaceHeld || annotations.length >= MAX_ANNOTATIONS) return false;
+    if (!roomForNotes()) return false;
     if (draft?.comment.trim()) void commitDraft(draft);
     else if (draft) cancelDraft();
     setDrag({ x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY });
@@ -282,15 +320,17 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
 
   async function send() {
     const revision = generation.current;
-    setPhase({ kind: "sending" });
+    updateScene(batch => ({ ...batch, sending: true }));
     try {
       const title = [documentTitle, storyStep != null && `Step ${storyStep + 1}`, frame && `Frame ${Number(frame) + 1}`].filter(Boolean).join(" · ");
-      const delivery = await deliverAnnotations(title, annotations, snapshot);
+      const delivery = await deliverAnnotations(title, annotations, snapshot, documentId);
+      updateScene(batch => batch.annotations === annotations ? emptyNotes : batch);
       if (revision !== generation.current) return;
-      discard();
+      setPreviewVisible(false);
       setPhase({ kind: "done", message: delivery === "sent" ? "Sent to the chat" : "Copied. Paste into your agent chat" });
       closeTimer.current = window.setTimeout(() => setActive(false), 1200);
     } catch (error) {
+      updateScene(batch => batch.annotations === annotations ? { ...batch, sending: false } : batch);
       if (revision === generation.current) setPhase({ kind: "error", message: error instanceof Error ? error.message : String(error) });
     }
   }
@@ -298,23 +338,31 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   function discard() {
     generation.current++;
     setConfirmDiscard(false);
-    current.current = { annotations: [], draft: null, snapshot: null };
+    updateScene(() => emptyNotes);
     clearRegionSelection([...annotations, ...(draft?.target ? [{ ...draft, id: -1, target: draft.target }] : [])]);
-    setAnnotations([]); setDraft(null); setDrag(null); setSnapshot(null); setPreviewVisible(false);
+    setDrag(null); setPreviewVisible(false);
     setMarkersVisible(true); setPhase({ kind: "idle" });
   }
 
   async function takeScreenshot() {
+    if (!roomForNotes()) return;
+    if (!snapshot && [...notes.values()].filter(batch => batch.snapshot || batch.pending).length >= MAX_IMAGES) {
+      setPhase({ kind: "error", message: "Send or discard an attached screenshot before capturing another." });
+      return;
+    }
     const revision = generation.current;
-    setCapturing(true);
+    const pending = captureAnnotatedView(annotations, documentId);
+    updateScene(batch => ({ ...batch, capturing: true, pending }));
+    let image: AnnotationImage | null = null;
     try {
-      const image = await captureAnnotatedView(annotations);
-      if (revision !== generation.current) return;
+      image = await pending;
       if (!image) throw new Error("This view does not support screenshots.");
-      setSnapshot(image); setPreviewVisible(true); setPhase({ kind: "idle" });
+      if (revision === generation.current) { setPreviewVisible(true); setPhase({ kind: "idle" }); }
     } catch (error) {
       if (revision === generation.current) setPhase({ kind: "error", message: error instanceof Error ? error.message : String(error) });
-    } finally { if (revision === generation.current) setCapturing(false); }
+    } finally {
+      updateScene(batch => batch.pending === pending ? { ...batch, snapshot: image ?? batch.snapshot, capturing: false, pending: undefined } : batch);
+    }
   }
 
   function moveBar(x: number, y: number, bar: HTMLElement | null) {
@@ -362,14 +410,14 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
         <div className="annotation-region" data-element={draft.element || undefined} style={local(draft.rect)} />
         <span className="annotation-pin" aria-hidden style={{ left: draft.pin.x - bounds.left, top: draft.pin.y - bounds.top }} />
         <form className="annotation-composer" style={{ left: Math.max(8, Math.min(composerLeft, bounds.width - COMPOSER_WIDTH - 8)), top: Math.min(Math.max(8, draft.pin.y - bounds.top - 20), bounds.height - 48) }}
-          onSubmit={(event) => { event.preventDefault(); void commitDraft(draft); }}>
+          onSubmit={(event) => { event.preventDefault(); if (!busy) void commitDraft(draft); }}>
           <input autoFocus value={draft.comment} maxLength={2000} placeholder="Describe a change or ask a question" aria-label="Annotation comment"
             onChange={(event) => setDraft({ ...draft, comment: event.target.value })}
             onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); event.preventDefault(); cancelDraft(); } }} />
           {draft.id != null && <button type="button" className="annotation-tool" aria-label="Delete annotation" onClick={() => void commitDraft({ ...draft, comment: "" })}>
             <Delete size={16} aria-hidden />
           </button>}
-          <button type="submit" className="annotation-submit" aria-label={draft.id == null ? "Add annotation" : "Save annotation"} disabled={!draft.comment.trim()}>
+          <button type="submit" className="annotation-submit" aria-label={draft.id == null ? "Add annotation" : "Save annotation"} disabled={busy || !draft.comment.trim()}>
             <Check size={16} aria-hidden />
           </button>
         </form>
@@ -399,7 +447,7 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
               event.preventDefault();
             }} />
           <span className="annotation-bar-label" data-error={phase.kind === "error" || undefined}>
-            {spaceHeld ? "Paused" : phase.kind === "sending" ? "Sending…" : capturing ? "Capturing…" : `Annotating · ${count}`}
+            {spaceHeld ? "Paused" : sending ? "Sending…" : capturing ? "Capturing…" : `Annotating · ${count}`}
           </span>
           <ShortcutTooltip label="Take a screenshot" side="top">
             <button type="button" className="annotation-tool" aria-label="Take a screenshot" disabled={busy} onClick={() => void takeScreenshot()}>
@@ -434,7 +482,7 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
             Send
           </button>
           <ShortcutTooltip label="Close annotations" side="top">
-            <button type="button" className="annotation-tool annotation-close" aria-label="Close annotations" disabled={phase.kind === "sending"} onClick={() => setActive(false)}>
+            <button type="button" className="annotation-tool annotation-close" aria-label="Close annotations" disabled={sending} onClick={() => setActive(false)}>
               <X size={18} aria-hidden />
             </button>
           </ShortcutTooltip>

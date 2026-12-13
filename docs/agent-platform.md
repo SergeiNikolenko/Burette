@@ -350,9 +350,9 @@ space below the list when that offers more room than its right edge.
 To include motion in a step, bundle one multi-frame XYZ or multi-model PDB
 resource in the archive, parse it in that snapshot and set the structure's
 zero-based `model_index` to the starting frame. Keep a consistent atom order.
-When exactly one multi-frame model is available, **Play frames** and a
-one-based slider control it independently of **Play Story**. Choose 1, 2, 5,
-10, 15, 20 or 30 fps. The viewer waits for the current frame to finish before
+When exactly one multi-frame model is available, **Loop** and a
+one-based slider control it independently of **Play Story**. Choose 0.1 to 60 fps.
+**Smooth** switches between the original and smoothed trajectories. The viewer waits for the current frame to finish before
 starting another. It retains speed when revisiting a step. Large, high-resolution
 Story views temporarily reduce rendering resolution during direct rotation or
 zoom and restore it at rest. Auto uses slimmer default MVS ball-and-stick

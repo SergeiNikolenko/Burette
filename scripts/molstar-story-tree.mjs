@@ -122,13 +122,14 @@ export function describeStoryScene(state, nodes) {
   }
   for (const { node, labels, structure } of components) {
     const mixed = node.theme === 'mvs-multilayer' && node.value === null;
-    if ((labels.length !== 1 || mixed) && (node.label === 'Polymer' || /^.+: \d+ residues$/.test(node.label))) {
+    const broad = structure.atomicResidueCount > 1 && /^(?:Chain .+|Polymer|All)$/.test(node.label);
+    if ((labels.length !== 1 || mixed || broad) && (node.label === 'Polymer' || /^.+: \d+ residues$/.test(node.label))) {
       describeSelection(node, structure);
     }
     if (labels.length !== 1) continue;
     const [annotation] = labels;
     node.linkedRef = annotation.ref;
-    if (mixed) {
+    if (mixed || broad) {
       node.detail = [node.note, annotation.label].filter(Boolean).join(' — ');
       node.note = annotation.label;
       continue;

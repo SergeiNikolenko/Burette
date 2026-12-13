@@ -165,6 +165,11 @@ test('A callout names only a uniquely identified component, even on a moving fra
   const unbound = annotation('Off molecule', [7, 0, 0]);
   assert.equal(render(ligand, unbound)[1].linkedRef, undefined);
   assert.equal(render(chain, label, moving)[0].label, 'X501');
+  const protein = component('protein', 'model', [1, 2, 3]);
+  protein.label = 'A (auth)';
+  cells.get('protein').obj.data.atomicResidueCount = 3;
+  const [row] = render(protein, annotation('His94', [1, 0, 0]));
+  assert.deepEqual([row.label, row.note, row.linkedRef], ['Chain A', 'His94', 'His94']);
 });
 
 test('Story names a verified contour but never attributes an open or ambiguous path', async () => {
@@ -205,4 +210,14 @@ test('Short selections use actual residue names, chain and insertion codes', asy
   assert.deepEqual(read('Polymer'), ['Chain B', '2 residues']);
   assert.deepEqual(read('B: 2 residues (auth)'), ['G12 N13A', 'Chain B']);
   assert.deepEqual(read('Named site'), ['Named site', '3 atoms']);
+});
+
+test('Mol* hover names the archive member without exposing the archive identifier', async () => {
+  const { patchMolstarArchiveLabel } = await import('../scripts/molstar-archive-label.mjs');
+  const source = patchMolstarArchiveLabel('let entry = location.unit.model.entry; return entry;');
+  const label = new Function('location', source);
+  const entry = value => label({ unit: { model: { entry: value } } });
+  assert.equal(entry('arcp://ni,MurmurHash3_128;example/path/chain%20A.pdb?test'), 'chain A.pdb');
+  assert.equal(entry('arcp://id/<b>'), 'Model');
+  assert.equal(entry('1HTB'), '1HTB');
 });

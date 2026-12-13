@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from "react";
+import { annotationViewerFrames } from "../lib/annotation-region";
 
 export type ScenePoint = { clientX: number; clientY: number };
 
@@ -19,9 +20,6 @@ export function useAnnotationViewer(input: SceneInput) {
   useEffect(() => {
     if (!enabled) return;
     let frame: HTMLIFrameElement | undefined;
-    const findFrame = () => Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe.viewer-iframe[data-renderer="molstar"]'))
-      .find(item => (!documentId || item.dataset.documentId === documentId)
-        && !item.closest(".tab-history-page[hidden], .page-surface:not([data-workspace-visible])"));
     let detach = () => {};
     const bind = () => {
       detach();
@@ -86,7 +84,7 @@ export function useAnnotationViewer(input: SceneInput) {
       };
     };
     const connect = () => {
-      const next = findFrame();
+      const next = annotationViewerFrames(documentId)[0];
       if (frame === next) return;
       frame?.removeEventListener("load", bind);
       frame = next;
@@ -96,7 +94,7 @@ export function useAnnotationViewer(input: SceneInput) {
     const frames = new MutationObserver(changes => {
       if (!frame?.isConnected || changes.some(change => change.type === "attributes")) connect();
     });
-    frames.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-source-preview-role", "data-workspace-visible", "hidden"] });
+    frames.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-source-preview-role", "data-workspace-visible", "hidden", "inert"] });
     connect();
     return () => { frames.disconnect(); frame?.removeEventListener("load", bind); detach(); };
   }, [enabled, documentId, through]);

@@ -83,18 +83,28 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
   document.elementsFromPoint = () => [frame];
   inner.elementFromPoint = () => canvas;
   const target = frame.contentWindow!;
-  target.postMessage = (message) => queueMicrotask(() => browser.dispatchEvent(new browser.MessageEvent('message', {
+  const reply = (id: string, result: object) => browser.dispatchEvent(new browser.MessageEvent('message', {
     source: target,
-    data: { source: 'burette-agent-viewer', body: { type: 'agent-action-result', id: message.body.id,
-      result: { ok: true, result: { surface: 'molstar', atomCount: 1 } } } },
-  })));
+    data: { source: 'burette-agent-viewer', body: { type: 'agent-action-result', id, result: { ok: true, result } } },
+  }));
+  let hold = false;
+  let pick = '';
+  target.postMessage = (message) => {
+    const { action, id } = message.body;
+    if (hold && action.type === 'describe_region') { pick = id; return; }
+    queueMicrotask(() => reply(id, action.type === 'annotation_snapshot'
+      ? { dataUri: 'data:image/jpeg;base64,scene', mimeType: 'image/jpeg' }
+      : { surface: 'molstar', atomCount: 1 }));
+  };
+  frame.getBoundingClientRect = () => new browser.DOMRect(0, 0, 500, 400);
   const tabs = ['first', 'second'].map(id => ({ id, location: { kind: 'file' as const, path: id }, back: [], forward: [] }));
   const documents = tabs.map(({ id }) => ({ id, path: id, title: id, renderer: 'molstar', extension: 'mvsx', runtimePath: id, byteCount: 2 }));
   const tool = { id: 'story', pane: 'right', location: { kind: 'tool', area: 'right', tool: 'story' } } as const;
   const previousSelection = useWorkspacePanesStore.getState().selectedTabs;
-  const render = async (focus: number, stepIndex = 1) => {
+  const render = async (focus: number, stepIndex = 1, closeSecond = false) => {
     const pages = [...tabs, { ...tool, back: [], forward: [] }];
     const activeTab = pages[focus];
+    if (closeSecond) pages.splice(1, 1);
     const second = { documentId: 'second', stepIndex, stepCount: 3, fileName: 'second', stage: 'Scene', summary: '', comparison: null };
     await act(async () => root.render(<WorkspaceAnnotationLayer state={{ tabs: pages, activeTab, activeTabId: activeTab.id,
       documents, activeDocument: documents[focus] ?? null, structureStories: { second } }} />));
@@ -144,7 +154,52 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     expect(host.textContent).toContain('Annotating · 0');
     await render(1);
     expect(host.textContent).toContain('Annotating · 1');
+    const click = async (selector: string) => act(async () => { host.querySelector<HTMLButtonElement>(selector)!.click(); });
+    const fill = async (text: string) => act(async () => {
+      const comment = host.querySelector('input')!;
+      Object.getOwnPropertyDescriptor(browser.HTMLInputElement.prototype, 'value')!.set!.call(comment, text);
+      comment.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('[aria-label="Take a screenshot"]');
+    expect(host.querySelector('img')?.src).toContain('scene');
+    await click('.annotation-pin');
+    await fill('Changed');
     await render(0);
+    expect(host.textContent).toContain('Annotating · 0');
+    expect(host.querySelector('input')).toBeNull();
+    await render(1);
+    expect(host.querySelector('input')?.value).toBe('Changed');
+    expect(host.querySelector<HTMLButtonElement>('[aria-label="Toggle screenshot preview"]')?.disabled).toBe(false);
+    await click('.annotation-submit');
+    await updateControls(false, '2');
+    hold = true;
+    await pointer(canvas, 'pointerdown');
+    await pointer(canvas, 'pointerup');
+    await fill('Slow pick');
+    await click('.annotation-submit');
+    await updateControls(false, '3');
+    expect(pick).toBeTruthy();
+    await act(async () => { reply(pick, { surface: 'molstar', atomCount: 3 }); });
+    expect(host.textContent).toContain('Annotating · 0');
+    await updateControls(false, '2');
+    expect(host.querySelector('.annotation-pin')?.getAttribute('aria-label')).toContain('Slow pick');
+    let finish = () => {};
+    const sent: unknown[] = [];
+    Object.assign(browser, { BuretteMcpWorkspace: { sendAnnotations: (message: unknown) => {
+      sent.push(message);
+      return new Promise<void>(resolve => { finish = resolve; });
+    } } });
+    await click('.annotation-send');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ image: { data: 'scene' }, text: expect.stringContaining('3 atoms') });
+    await updateControls(false, '1');
+    await act(async () => { finish(); });
+    expect(host.querySelector('.annotation-pin')?.getAttribute('aria-label')).toContain('Changed');
+    await updateControls(false, '2');
+    expect(host.textContent).toContain('Annotating · 0');
+    await render(0, 1, true);
+    await updateControls(false, '1');
+    await render(1);
     expect(host.textContent).toContain('Annotating · 0');
   } finally {
     await act(async () => root.unmount());

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Window } from 'happy-dom';
 
 const source = readFileSync('PreviewExtension/Web/viewer.js', 'utf8');
 const fn = name => {
-  const start = source.indexOf(`  function ${name}(`);
+  const start = source.search(new RegExp(`  (?:async )?function ${name}\\(`));
   assert.ok(start >= 0);
   return source.slice(start, source.indexOf('\n  }', start) + 4);
 };
@@ -103,6 +104,58 @@ const loci = { kind: 'element-loci', elements: [] };
 cells.get('distance').obj.data = [{ loci }];
 focus('distance');
 assert.deepEqual(focused.pop(), { loci: [loci], options: { durationMs: 250 } });
+
+const dom = new Window();
+try {
+  const { document } = dom;
+  const annotation = { ref: 'callout', label: 'Site', group: 'annotations', linkedRef: 'surface', children: [] };
+  add('callout', 'root', 'Primitive Data', 'Site');
+  const env = {
+    window: dom, document, activeMolstarViewer: () => viewer, focusSceneTreeNode: focus,
+    sceneTreeNodes: () => [annotation], sceneTreeNodeByRef: rows => rows[0],
+    sceneTreeRepresentationTargets: () => new Map(), sceneTreeColorTargets: () => new Map(),
+    sceneTreeMeasurementTargets: () => [], isMolstarLassoSceneRef: () => false,
+    sceneTreeIllustrativeTargets: () => [], sceneTreeMenuIllustrative() {}, sceneTreeMenuSection() {},
+    sceneTreeIconElement: () => document.createElement('span'), SCENE_TREE_ICON: {}, SCENE_TREE_TYPE_COLOR: {},
+    sceneTreeSelectedRef: '', molstarSceneMenuUndoLabel: () => null,
+    closeSceneTreeMenu: () => document.getElementById('buret-scene-tree-menu')?.remove(),
+    initViewportPanelDrag() {}, revealFloatingMenu() {}, showNativeViewerMenu() {},
+  };
+  const names = ['sceneTreeActionButton', 'sceneTreeFocusRef', 'sceneTreeNodeElement', 'sceneTreeMenuItem',
+    'openSceneTreeMenu', 'onSceneTreeDoubleClick', 'onSceneTreeClick', 'runSceneTreeAction'];
+  const ui = new Function(...Object.keys(env), 'let sceneTreeMenuRef;\n' + names.map(fn).join('\n')
+    + '\nreturn {sceneTreeNodeElement, openSceneTreeMenu, onSceneTreeDoubleClick, onSceneTreeClick};')(...Object.values(env));
+  const target = () => ui.sceneTreeNodeElement(annotation).querySelector('.buret-tree-trigger');
+  const menuFocus = () => {
+    ui.openSceneTreeMenu(annotation.ref, 10, 10);
+    return document.querySelector('[data-scene-tree-action="focus"]');
+  };
+  ui.onSceneTreeDoubleClick({ target: target() });
+  ui.onSceneTreeClick({ target: menuFocus() });
+  assert.deepEqual(focused.splice(0).map(call => call.spheres), Array(2).fill([cells.get('surface').obj.data.boundary.sphere]));
+  delete annotation.linkedRef;
+  assert.equal(menuFocus(), null);
+  ui.onSceneTreeDoubleClick({ target: target() });
+  assert.deepEqual(focused, []);
+  cells.get('callout').obj.data.boundary = { sphere: ligandSphere };
+  ui.onSceneTreeClick({ target: menuFocus() });
+  assert.deepEqual(focused.pop().spheres, [ligandSphere]);
+  const panel = document.createElement('div');
+  panel.id = 'buret-scene-tree';
+  const button = target();
+  panel.append(button);
+  const hint = document.createElement('div');
+  hint.getBoundingClientRect = () => ({ width: 240, height: 44 });
+  const position = new Function('window', 'molstarControlTooltip',
+    fn('positionMolstarControlTooltip') + '\nreturn positionMolstarControlTooltip;')(dom, hint);
+  for (const left of [12, dom.innerWidth - 284]) {
+    panel.getBoundingClientRect = () => ({ left, right: left + 272 });
+    button.getBoundingClientRect = () => ({ left, width: 180, height: 24, top: 252, bottom: 276 });
+    position(button);
+    const x = parseFloat(hint.style.left);
+    assert.ok(x >= left + 272 || x + 240 <= left, 'Scene hint must not cover adjacent rows on either edge');
+  }
+} finally { await dom.happyDOM.close(); }
 console.log('Scene presentation: empty cells hidden, single-model plumbing flattened, multiple models and assemblies preserved');
 
 // Wide scenes must not rescan every sibling for every row. Count state reads

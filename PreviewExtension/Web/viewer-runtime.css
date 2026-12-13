@@ -582,6 +582,9 @@ body .msp-plugin .msp-highlight-info {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+body:has(#buret-scene-tree:hover) .msp-plugin .msp-highlight-info {
+  display: none;
+}
 body .msp-plugin .msp-snapshot-description-wrapper *,
 body .msp-plugin .msp-highlight-info * {
   background: transparent !important;

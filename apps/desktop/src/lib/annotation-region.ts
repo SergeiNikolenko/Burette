@@ -67,8 +67,10 @@ export function controlAt(layer: HTMLElement, x: number, y: number) {
   return Boolean(inner && isControl(inner.elementFromPoint(x - frameRect.left, y - frameRect.top)));
 }
 
-function viewerFrames() {
-  return Array.from(document.querySelectorAll<HTMLIFrameElement>("iframe.viewer-iframe"));
+export function annotationViewerFrames(documentId?: string) {
+  return Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe.viewer-iframe[data-renderer="molstar"]'))
+    .filter(item => (!documentId || item.dataset.documentId === documentId)
+      && !item.closest("[hidden], [inert], .page-surface:not([data-workspace-visible])"));
 }
 
 function frameAction<T>(frame: HTMLIFrameElement, action: Record<string, unknown>): Promise<T | null> {
@@ -115,13 +117,14 @@ export function clearRegionSelection(annotations: Annotation[]) {
 }
 
 // One frame of the Mol* view with every mark numbered on it.
-export async function captureAnnotatedView(annotations: Annotation[]) {
+export async function captureAnnotatedView(annotations: Annotation[], documentId?: string) {
   const first = annotations.find((annotation) => annotation.target?.surface === "molstar");
-  const frame = viewerFrames().find((candidate) => {
+  const frame = annotationViewerFrames(documentId).find((candidate) => {
     const r = candidate.getBoundingClientRect();
-    if (!first) return r.width > 0 && r.height > 0;
+    if (!(r.width > 0 && r.height > 0)) return false;
+    if (!first) return true;
     const x = first.rect.left + first.rect.width / 2, y = first.rect.top + first.rect.height / 2;
-    return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   });
   if (!frame) return null;
   const frameRect = frame.getBoundingClientRect();
@@ -205,14 +208,14 @@ export function annotationContext(documentTitle: string, annotations: Annotation
 
 // The Codex native widget posts the batch into the chat as one message; every
 // other surface (desktop, browser shell) has no chat, so Send copies it.
-export async function deliverAnnotations(documentTitle: string, annotations: Annotation[], snapshot?: AnnotationImage | null): Promise<"sent" | "copied"> {
+export async function deliverAnnotations(documentTitle: string, annotations: Annotation[], snapshot?: AnnotationImage | null, documentId?: string): Promise<"sent" | "copied"> {
   const text = annotationText(documentTitle, annotations);
   const workspace = window.BuretteMcpWorkspace;
   if (!workspace?.sendAnnotations) {
     await writeClipboardText(text);
     return "copied";
   }
-  const image = snapshot ?? await captureAnnotatedView(annotations).catch(() => null);
+  const image = snapshot ?? await captureAnnotatedView(annotations, documentId).catch(() => null);
   await workspace.sendAnnotations({ text, context: annotationContext(documentTitle, annotations), image });
   return "sent";
 }
