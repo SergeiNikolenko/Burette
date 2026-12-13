@@ -90,14 +90,15 @@ export function EditorTabs({
   latestTabsRef.current = visibleTabs;
   const stripRef = useRef<HTMLDivElement>(null);
   const activeTabId = selectedTab?.id;
+  const thumbnailPath = selectedTab?.location.kind === "file" ? selectedTab.location.path : undefined;
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const renamingTab = state.tabs.find(tab => tab.id === renamingTabId) ?? null;
 
   useEffect(() => {
     if (!activeTabId) return;
-    const timers = TAB_THUMBNAIL_SETTLE_MS.map((delay) => window.setTimeout(() => void captureTabThumbnail(activeTabId), delay));
+    const timers = TAB_THUMBNAIL_SETTLE_MS.map((delay) => window.setTimeout(() => void captureTabThumbnail(activeTabId, thumbnailPath), delay));
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [activeTabId]);
+  }, [activeTabId, thumbnailPath]);
 
   useEffect(() => {
     for (const tab of state.tabs) {
@@ -649,7 +650,7 @@ export function EditorTabs({
 
   return (
     // Entering the strip usually precedes a switch, so the page is still visible here.
-    <div ref={stripRef} className="tab-strip" data-workspace-group={group} style={{ "--tab-count": visibleTabs.length || 1 } as CSSProperties} onPointerEnter={() => { if (activeTabId) void captureTabThumbnail(activeTabId); }}>
+    <div ref={stripRef} className="tab-strip" data-workspace-group={group} style={{ "--tab-count": visibleTabs.length || 1 } as CSSProperties} onPointerEnter={() => { if (activeTabId) void captureTabThumbnail(activeTabId, thumbnailPath); }}>
       {draggingTabId && !nativeDragPendingRef.current ? <TabDragPreview tabId={draggingTabId} title={describeTabPreview(draggingTabId)?.title ?? ""} /> : null}
       <TabHoverPreview stripRef={stripRef} describe={describeTabPreview} />
       <TabNameDialog tab={renamingTab} defaultName={renamingTab ? pageKind(renamingTab.location).title(renamingTab.location, state) : ""} onClose={() => setRenamingTabId(null)} />
