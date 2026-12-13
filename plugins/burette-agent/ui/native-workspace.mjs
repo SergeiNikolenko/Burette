@@ -118,7 +118,7 @@ export async function startNativeWorkspace(app, initialResult) {
     if (!transport && app.getHostCapabilities()?.updateModelContext) {
       const context = errorContext(failureMessage);
       const signature = JSON.stringify(context);
-      if (!annotations.pending && signature !== contextSignature) {
+      if (!annotations.ownsContext && signature !== contextSignature) {
         contextSignature = signature;
         contextQueue = contextQueue.then(() => app.updateModelContext(lifetime.closed ? { content: [] } : context)).catch(() => { contextSignature = ''; });
       }
@@ -340,13 +340,12 @@ export async function startNativeWorkspace(app, initialResult) {
     const label = context.presentation?.composerLabel;
     if (label) context.content = context.content.map(block => block.type === 'text' ? { ...block, _meta: { ...block._meta, 'openai/title': label } } : block);
     const signature = JSON.stringify(context);
-    // An annotation batch owns the model context until its message is posted.
-    if (annotations.pending || signature === contextSignature || !app.getHostCapabilities()?.updateModelContext) return;
+    if (annotations.ownsContext || signature === contextSignature || !app.getHostCapabilities()?.updateModelContext) return;
     contextSignature = signature;
     contextQueue = contextQueue.then(() => app.updateModelContext(lifetime.closed ? { content: [] } : context)).catch(() => { contextSignature = ''; });
   }
-  function sendAnnotations(batch) {
-    const delivery = annotations.send(batch, contextQueue);
+  function updateAnnotationDraft(batch) {
+    const delivery = annotations.update(batch, contextQueue);
     contextQueue = Promise.allSettled([contextQueue, delivery]).then(() => { contextSignature = ''; });
     return delivery;
   }
@@ -407,7 +406,11 @@ export async function startNativeWorkspace(app, initialResult) {
         initialPaths: !checkpoint.restored && ['auto', 'xyzrender'].includes(descriptor.view) ? descriptor.documents.map(item => item.path) : [],
         initialRenderer: descriptor.view === 'xyzrender' ? 'xyzrender-external' : undefined,
         restore: checkpoint.restored, storage: checkpoint.storage, authorizedPaths: descriptor.documents.map(item => item.path),
-        fetch: transport.fetch, Worker: WorkspaceWorker, preparePreview: prepareWorkspacePreview, sendAnnotations, home,
+        fetch: transport.fetch, Worker: WorkspaceWorker, preparePreview: prepareWorkspacePreview, home,
+        get annotationDraftCount() { return annotations.count; },
+        canAttachAnnotationImage: Boolean(app.getHostCapabilities()?.updateModelContext?.image),
+        addAnnotationsToChat: app.getHostCapabilities()?.updateModelContext ? updateAnnotationDraft : undefined,
+        clearAnnotationDraft: () => updateAnnotationDraft(null),
       };
       window.fetch = transport.fetch;
       window.Worker = WorkspaceWorker;

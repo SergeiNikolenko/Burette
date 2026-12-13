@@ -2,69 +2,85 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAnnotationDelivery } from '../plugins/burette-agent/ui/native-workspace-annotations.mjs';
 
-const batch = {
-  text: 'Frame 1', context: { content: [{ type: 'text', text: 'CLDN' }] },
-  image: { mimeType: 'image/png', data: 'eA==' },
-};
+function batch(document, comments, image = null) {
+  const text = [document, ...comments].join('\n');
+  return { text, image, context: {
+    content: [{ type: 'text', text }],
+    structuredContent: { burette: { annotations: { document, items: comments.map(comment => ({ comment })) } } },
+    presentation: { composerLabel: `Burette · ${comments.length} annotations · ${document}` },
+  } };
+}
 
-test('a second frame cannot replace the pending screenshot, and can retry', async () => {
-  const calls = [];
-  const sent = Promise.withResolvers();
-  const delivery = createAnnotationDelivery({
-    getHostCapabilities: () => ({ message: { text: {} }, updateModelContext: { text: {}, image: {} } }),
-    updateModelContext: async context => calls.push(context.content),
-    sendMessage: async message => { calls.push(message.content); await sent.promise; },
-  }, () => false);
-  const first = delivery.send(batch);
-  await assert.rejects(delivery.send({ ...batch, text: 'Frame 2' }), /Another annotation/);
-  sent.resolve();
-  await first;
-  assert.deepEqual(calls, [[...batch.context.content, { type: 'image', ...batch.image }], [{ type: 'text', text: batch.text }]]);
-  await delivery.send({ ...batch, text: 'Frame 2' });
-  assert.equal(calls[3][0].text, 'Frame 2');
-});
-
-test('a rejected attachment never degrades to an unmarked text message', async () => {
-  const sent = [];
+const image = { mimeType: 'image/png', data: 'eA==' };
+const first = batch('Frame 1', ['Check A', 'Check B'], image);
+const second = batch('Frame 2', ['Check C']);
+function host() {
+  const updates = [];
+  const messages = [];
   const app = {
-    getHostCapabilities: () => ({ message: { text: {} }, updateModelContext: { text: {}, image: {} } }),
-    updateModelContext: async () => { throw new Error('Image rejected'); },
-    sendMessage: async value => sent.push(value),
+    getHostCapabilities: () => ({ message: { image: {} }, updateModelContext: { text: {}, image: {} } }),
+    updateModelContext: async context => { updates.push(context); },
+    sendMessage: async message => { messages.push(message); },
   };
-  const delivery = createAnnotationDelivery(app, () => false);
-  await assert.rejects(delivery.send(batch), { name: 'AnnotationImageUploadError' });
-  app.getHostCapabilities = () => ({ message: {} });
-  await assert.rejects(delivery.send(batch), /cannot receive/);
-  app.getHostCapabilities = () => ({ message: { text: {} }, updateModelContext: { text: {} } });
-  await assert.rejects(delivery.send(batch), /cannot receive/);
-  assert.deepEqual(sent, []);
-  app.getHostCapabilities = () => ({ message: { image: {} } });
-  await delivery.send(batch);
-  assert.deepEqual(sent[0].content[1], { type: 'image', ...batch.image });
+  return { updates, messages, app, draft: createAnnotationDelivery(app, () => false) };
+}
+
+test('multiple comments and frames accumulate in one draft, never a chat message', async () => {
+  const { draft, updates, messages } = host();
+  const previous = Promise.withResolvers();
+  const attaching = draft.update(first, previous.promise);
+  assert.ok(draft.ownsContext);
+  await assert.rejects(draft.update(second), /being updated/);
+  assert.equal(updates.length, 0);
+  previous.resolve();
+  await attaching;
+  assert.equal(draft.count, 2);
+  assert.ok(draft.ownsContext);
+  assert.equal(updates[0].content[0]._meta['openai/title'], first.context.presentation.composerLabel);
+  await draft.update(second);
+  assert.equal(draft.count, 3);
+  assert.equal(updates[1].content[0].text, first.text + '\n\n' + second.text);
+  assert.equal(updates[1].content[1].data, image.data);
+  assert.equal(updates[1].structuredContent.burette.annotationGroups[1].document, 'Frame 2');
+  await draft.update(null);
+  assert.deepEqual(updates[2], { content: [] });
+  assert.equal(draft.count, 0);
+  assert.equal(draft.ownsContext, false);
+  assert.deepEqual(messages, []);
 });
 
-test('a context image failure allows one explicit text delivery and never resends an ambiguous post', async () => {
-  for (const reject of [true, false]) {
-    const posts = [];
-    const delivery = createAnnotationDelivery({
-      getHostCapabilities: () => ({ message: { text: {} }, updateModelContext: { text: {}, image: {} } }),
-      updateModelContext: async ({ content }) => {
-        if (!content.some(item => item.type === 'image')) return {};
-        if (reject) throw new Error('Connection lost');
-        return { isError: true };
-      },
-      sendMessage: async message => { posts.push(message); },
-    }, () => false);
-    await assert.rejects(delivery.send(batch), { name: 'AnnotationImageUploadError' });
-    assert.equal(posts.length, 0);
-    await delivery.send({ ...batch, image: null });
-    assert.deepEqual(posts, [{ role: 'user', content: [{ type: 'text', text: batch.text }] }]);
+test('unsupported draft host never falls back to a message', async () => {
+  const { draft, app, messages, updates } = host();
+  app.getHostCapabilities = () => ({ message: { image: {} } });
+  await assert.rejects(draft.update(first), /cannot attach/);
+  assert.equal(draft.ownsContext, false);
+  assert.deepEqual([messages, updates], [[], []]);
+});
+
+test('a rejected image can be retried as text without losing or duplicating comments', async () => {
+  for (const failure of ['throw', 'isError', 'unsupported']) {
+    const { draft, app, messages, updates } = host();
+    await draft.update(second);
+    const update = app.updateModelContext;
+    if (failure === 'unsupported') app.getHostCapabilities = () => ({ updateModelContext: { text: {} } });
+    app.updateModelContext = async context => {
+      if (context.content.length < 2) return update(context);
+      if (failure === 'throw') throw new Error('Offline');
+      return { isError: true };
+    };
+    await assert.rejects(draft.update(first), { name: 'AnnotationImageUploadError' });
+    assert.equal(draft.count, 1);
+    await draft.update({ ...first, image: null });
+    assert.equal(updates[1].content[0].text, second.text + '\n\n' + first.text);
+    assert.deepEqual(messages, []);
   }
-  let attempts = 0;
-  const delivery = createAnnotationDelivery({
-    getHostCapabilities: () => ({ message: { text: {}, image: {} } }),
-    sendMessage: async () => { attempts++; throw new Error('Connection lost'); },
-  }, () => false);
-  await assert.rejects(delivery.send(batch), { name: 'Error', message: 'Connection lost' });
-  assert.equal(attempts, 1);
+});
+
+test('failed removal keeps the existing draft protected', async () => {
+  const { draft, app } = host();
+  await draft.update(second);
+  app.updateModelContext = async () => ({ isError: true });
+  await assert.rejects(draft.update(null), /could not update/);
+  assert.equal(draft.count, 1);
+  assert.ok(draft.ownsContext);
 });
