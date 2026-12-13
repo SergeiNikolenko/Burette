@@ -1,9 +1,9 @@
 {
-  "pluginVersion": "0.2.105-molecular-frame.20261214",
-  "applicationSource": "d7fa1dc595afb74d8ec4ba38a3e30dcdf4f54e4b",
-  "transportSource": "072986a2eca1febdca11f45a8391b0ed84d4ac5a",
-  "molecularFrameVersion": "af7549db573b",
-  "nativeManifestSha256": "2d313d21257fe59578b1871a6250478c7b8b9e00b11f797b6ddc547fbf96f1db",
+  "pluginVersion": "0.2.106-molecular-frame.20261214",
+  "applicationSource": "20f57e5eb1dda018706f4298488331ae1134392f",
+  "transportSource": "e6cb2cd855a24c917fac505c52a3632cbd9336a8",
+  "molecularFrameVersion": "d5a04e4cb2ef",
+  "nativeManifestSha256": "e6cfaa08e2e90989c8ce2c935091f7556d9f651451334d8ee3b23677b49a2831",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
@@ -21,7 +21,7 @@
     "molecule-preview-ocl.js": "68b0afe10bdadd984c595ec0376a4c5e6d5e18c3339accc9c1f77078fe9b0ef0",
     "molstar-preset-preview-controller.js": "5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e",
     "molstar.css": "bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f",
-    "molstar.js": "b07b15783d20e2b3ebaebbd2fe631c569a559ac31b9851156f045dad02550f91",
+    "molstar.js": "fb144be3c1a98a7a69d22028a4ee3d0be391f8b65e0fa70095076d2aa0c92954",
     "native-viewer-menus.js": "6d0cbc588eb555a8c145926a8485fe089e3044cf2379dacc6c040f16eaf70ecf",
     "openchemlib/LICENSE": "38dc3aed3def8cc4dd15ac879daa4af9b0d71af86fef82611ca1752497c6f464",
     "openchemlib/openchemlib.js": "4eeaf0d576b66a0d3e7464cc78a117e25d2b5c206ed9b1e32e9ed0f3696c2b58",

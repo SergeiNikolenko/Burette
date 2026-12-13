@@ -1,4 +1,4 @@
-const VERSION = "e43af3b2eb46";
+const VERSION = "869757c2cb40";
 const LOAD_TIMEOUT_MS = 60_000;
 const COMMAND_TIMEOUT_MS = 30_000;
 const MAX_SCENE_BYTES = 100 * 1024 * 1024;
