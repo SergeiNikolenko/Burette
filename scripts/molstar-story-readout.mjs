@@ -3,7 +3,7 @@ import { Loci } from '@molstar/model/model/loci';
 import { StructureElement, StructureProperties as Props, Unit } from '@molstar/model/model/structure';
 import { MVSAnnotationTooltipsLabelProvider } from '@molstar/mvs/components/annotation-tooltips-prop';
 import { CustomTooltipsLabelProvider } from '@molstar/mvs/components/custom-tooltips-prop';
-import { pairedCallout } from './molstar-story-callouts.mjs';
+import { pairedCallout, pickStoryCallout } from './molstar-story-callouts.mjs';
 
 function atomLoci(structure, unit, index) {
   return StructureElement.Loci(structure, [{ unit, indices: OrderedSet.ofSingleton(index) }]);
@@ -94,12 +94,12 @@ export function installStoryReadout(plugin, { closeIcon, blocked }) {
   const dismiss = event => {
     if (event.key === 'Escape') close();
   };
-  const click = interaction.click.subscribe(({ current, button: mouseButton, modifiers }) => {
+  const click = interaction.click.subscribe(({ current, button: mouseButton, modifiers, page }) => {
     if (!ready || mouseButton !== 1 || Object.values(modifiers || {}).some(Boolean)) return;
     close();
     const props = current?.repr?.props;
     if (plugin.selectionMode || blocked() || props?.snapshotKey?.trim() || Object.keys(props?.markdownCommands || {}).length) return;
-    const [title, ...details] = storyDetails(plugin, current?.loci);
+    const [title, ...details] = storyDetails(plugin, pickStoryCallout(plugin, page) ?? current?.loci);
     if (!title) return;
     step = snapshot.state.current;
     card = document.createElement('aside');

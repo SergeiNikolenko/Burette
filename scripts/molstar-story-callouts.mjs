@@ -1,6 +1,22 @@
 import { ValueCell } from '@molstar/core/util';
 import { MarkerAction } from '@molstar/core/util/marker-action';
 
+const calloutBounds = new WeakMap();
+
+export function pickStoryCallout(plugin, page) {
+  if (!Number.isFinite(page?.[0]) || !Number.isFinite(page[1])) return;
+  const ratio = plugin.canvas3d?.input?.pixelRatio || 1;
+  const x = page[0] * ratio;
+  const y = page[1] * ratio;
+  for (const box of calloutBounds.get(plugin) || []) {
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
+    const repr = box.repr;
+    const object = repr.renderObjects[0];
+    if (!object?.state.visible) continue;
+    return repr.getLoci({ objectId: object.id, groupId: object.values.aGroup.ref.value[0], instanceId: 0 });
+  }
+}
+
 export function pairedCallout(parts) {
   if (parts?.length !== 2) return;
   const tube = parts.find(part => part.params?.kind === 'tube')?.params;
@@ -27,10 +43,10 @@ function resolveCallout(cell) {
   const point = Array.isArray(target) ? target : ctx.positionCache?.get(JSON.stringify(target))?.[1]?.center;
   if (!point || !(tube.radius > 0 && label.label_size > 0)) return;
   const anchor = label.position;
-  return { anchor, point, label, tube, props, values };
+  return { anchor, point, label, tube, props, values, repr: data.repr };
 }
 
-function positionCallout(camera, { anchor, label, props, values }, z, nearest) {
+function positionCallout(camera, { anchor, label, props, values, repr }, z, nearest) {
   const { viewport, position, scale } = camera;
   if (!(z > camera.near / scale && viewport.width > 0 && viewport.height > 0)) return;
 
@@ -58,8 +74,18 @@ function positionCallout(camera, { anchor, label, props, values }, z, nearest) {
   };
   ValueCell.updateIfChanged(values.uOffsetZ, lift - base);
   ValueCell.updateIfChanged(values.uSizeFactor, size);
-  ValueCell.updateIfChanged(values.uOffsetX, place(center[0] - viewport.x, viewport.width, mapping[0], mapping[4]));
-  ValueCell.updateIfChanged(values.uOffsetY, place(viewport.height - center[1] + viewport.y, viewport.height, mapping[3], mapping[1]));
+  const dx = place(center[0] - viewport.x, viewport.width, mapping[0], mapping[4]);
+  const dy = place(viewport.height - center[1] + viewport.y, viewport.height, mapping[3], mapping[1]);
+  ValueCell.updateIfChanged(values.uOffsetX, dx);
+  ValueCell.updateIfChanged(values.uOffsetY, dy);
+  const extent = size * label.label_size;
+  return {
+    repr,
+    left: center[0] + (dx + mapping[0] * extent) / pixel,
+    right: center[0] + (dx + mapping[4] * extent) / pixel,
+    top: center[1] - (dy + mapping[1] * extent) / pixel,
+    bottom: center[1] - (dy + mapping[3] * extent) / pixel,
+  };
 }
 
 export function followStoryCallouts(plugin) {
@@ -102,7 +128,12 @@ export function followStoryCallouts(plugin) {
       nearest = Math.min(nearest, Math.min(z, end) - item.tube.radius);
       visible.push({ item, z });
     }
-    for (const { item, z } of visible) positionCallout(camera, item, z, nearest);
+    const bounds = [];
+    for (const { item, z } of visible) {
+      const box = positionCallout(camera, item, z, nearest);
+      if (box) bounds.push(box);
+    }
+    calloutBounds.set(plugin, bounds);
   };
   const refresh = () => {
     syncMarkers();
@@ -112,6 +143,7 @@ export function followStoryCallouts(plugin) {
   const view = camera.changed.subscribe(update);
   const scene = state.events.changed.subscribe(refresh);
   return () => {
+    calloutBounds.delete(plugin);
     view.unsubscribe();
     scene.unsubscribe();
     for (const [ref, { repr, markerActions }] of markers) {
