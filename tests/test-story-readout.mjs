@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { OrderedSet } from '@molstar/core/data/int';
-import { Bond } from '@molstar/model/model/structure';
+import { Bond, StructureElement } from '@molstar/model/model/structure';
 import { ShapeGroup } from '@molstar/model/model/shape';
 import { installStoryReadout } from '../scripts/molstar-story-readout.mjs';
 
@@ -53,6 +53,13 @@ try {
   const bond = Bond.Loci(structure, [Bond.Location(structure, unit, 0, structure, unit, 1)]);
   click.next({ button: 1, current: { loci: bond } });
   assert.equal(card().textContent, 'GLY 12 · Chain A · N — GLY 12 · Chain A · CA');
+  const ribbon = StructureElement.Loci(structure, [{ unit, indices: OrderedSet.ofBounds(0, 2) }]);
+  click.next({ button: 1, current: { loci: ribbon } });
+  assert.equal(card().textContent, 'GLY 12 · Chain A');
+  unit.residueIndex[1] = 1;
+  click.next({ button: 1, current: { loci: ribbon } });
+  assert.equal(card().textContent, '2 atoms');
+  unit.residueIndex[1] = 0;
   const node = loci.shape.sourceData.node;
   const endpoint = { atom_index: 101 };
   group.params.position = [0, 0, 0];

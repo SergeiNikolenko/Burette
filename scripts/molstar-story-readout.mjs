@@ -60,12 +60,19 @@ function storyDetails(plugin, target) {
     const loci = Loci.normalize(atom);
     const location = StructureElement.Loci.getFirstLocation(loci);
     if (!location || !Unit.isAtomic(location.unit)) continue;
+    const count = StructureElement.Loci.size(loci);
+    const { unit, indices } = loci.elements[0];
+    const last = unit.elements[OrderedSet.max(indices)];
+    if (loci.elements.length > 1 || unit.residueIndex[location.element] !== unit.residueIndex[last]) {
+      labels.push(count + ' atoms');
+      continue;
+    }
     const chain = Props.chain.auth_asym_id(location);
     const number = String(Props.residue.auth_seq_id(location)) + (Props.residue.pdbx_PDB_ins_code(location) || '');
     labels.push([
       Props.residue.label_comp_id(location) + ' ' + number,
       chain && 'Chain ' + chain,
-      Props.atom.label_atom_id(location)
+      count === 1 && Props.atom.label_atom_id(location)
     ].filter(Boolean).join(' · '));
     descriptions.push(CustomTooltipsLabelProvider.label(loci), MVSAnnotationTooltipsLabelProvider.label(loci));
   }
