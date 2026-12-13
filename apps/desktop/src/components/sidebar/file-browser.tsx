@@ -1,5 +1,6 @@
 import { useProjectOrganization } from "./project-organization";
-import { Plus, ChevronRight, DotsHorizontal, X } from "../ui/app-icons";
+import { Plus, ChevronDown, ChevronRight, X } from "../ui/app-icons";
+import { AnimatedComposeIcon, AnimatedMoreIcon, AnimatedSearchIcon } from "../ui/animated-icons";
 import { Button } from "../ui/button";
 import { FolderExpandCollapseIcon } from "./folder-expand-collapse-icon";
 import { SshProjectDialog } from "../ssh/ssh-project-dialog";
@@ -10,9 +11,6 @@ import { showNativeContextMenu } from "../native-context-menu";
 import { SidebarTooltip } from "./sidebar-tooltip";
 import { useDropHighlightReset } from "../../hooks/use-drop-highlight-reset";
 import { useId, useMemo, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Search as Search01Icon } from "@/components/ui/app-icon-data";
-import { AnimatedOrbitIcon } from "../ui/animated-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { filterSidebarProjects, sortSidebarProjects } from "../../lib/sidebar-projects";
 import { defaultShortcutLabel } from "../../lib/keyboard-shortcuts";
 import { hasStructureDrag, readStructureDragPayload } from "../../lib/structure-drag";
@@ -172,7 +170,20 @@ export function FileBrowser({
       void showNativeContextMenu(sidebarCreationItems(state, actions), { x: event.clientX, y: event.clientY });
     }}>
       {sidebar && <div className="sidebar-browser-header">
-        <strong className="sidebar-browser-title">Burette</strong>
+        <NativeDropdownMenu
+          side="bottom"
+          align="start"
+          items={[
+            { kind: "item", id: "header-add-project", text: "Add project folder…", icon: "FolderPlus", action: () => { void actions.chooseWorkspace(); } },
+            { kind: "item", id: "header-open-project", text: "Open active project folder", icon: "FolderOpen", action: () => { void actions.openWorkspaceFolder(); } },
+          ]}
+          trigger={(
+            <button type="button" className="sidebar-browser-brand" aria-label="Workspace actions">
+              <strong className="sidebar-browser-title">Burette</strong>
+              <ChevronDown size={14} className="sidebar-browser-brand-chevron" aria-hidden />
+            </button>
+          )}
+        />
         <SidebarTooltip label={`Search commands and structures (${defaultShortcutLabel("view.command-palette")})`}>
           <button
             type="button"
@@ -182,7 +193,7 @@ export function FileBrowser({
             aria-label="Search commands and structures"
             aria-haspopup="dialog"
           >
-            <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={2} />
+            <AnimatedSearchIcon size={16} />
           </button>
         </SidebarTooltip>
       </div>}
@@ -218,7 +229,7 @@ export function FileBrowser({
           aria-label="Open molecular editor"
         >
           <span className="sidebar-tool-icon" aria-hidden="true">
-            <AnimatedOrbitIcon size={16} />
+            <AnimatedComposeIcon size={16} />
           </span>
           <span className="sidebar-tool-label">Molecular editor</span>
         </button>
@@ -333,7 +344,7 @@ export function FileBrowser({
                 className="sidebar-section-menu-button"
                 aria-label="Project options"
               >
-                <DotsHorizontal size={16} aria-hidden />
+                <AnimatedMoreIcon size={16} />
               </button>
             )}
           />

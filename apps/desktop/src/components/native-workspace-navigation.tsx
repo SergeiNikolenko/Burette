@@ -2,8 +2,8 @@ import { pageKind } from "./editor-area/page-kinds";
 import { RadixDropdownMenu } from "./radix-menu";
 import type { MenuItemSpec } from "./menu-types";
 import type { ShellActions, ShellViewState } from "./types";
-import { AnimatedOrbitIcon } from "./ui/animated-icons";
-import { History, SidebarLeft, SidebarLeftHidden } from "./ui/app-icons";
+import { AnimatedComposeIcon, AnimatedTasksIcon } from "./ui/animated-icons";
+import { SidebarLeft, SidebarLeftHidden } from "./ui/app-icons";
 import { ShortcutTooltip } from "./shortcut-tooltip";
 import "./native-workspace-navigation.css";
 
@@ -79,12 +79,12 @@ export function NativeWorkspaceSidebar({ state, actions, onToggleSidebar }: Prop
     <div className="sidebar-scroll">
       <button type="button" className="sidebar-tool-row" aria-current={current === "launcher" ? "page" : undefined}
         onClick={() => homeAction({ state, actions })}>
-        <span className="sidebar-tool-icon" aria-hidden="true"><History size={16} /></span>
+        <span className="sidebar-tool-icon" aria-hidden="true"><AnimatedTasksIcon size={16} /></span>
         <span className="sidebar-tool-label">Recent files</span>
       </button>
       <button type="button" className="sidebar-tool-row" aria-current={current === "ketcher" ? "page" : undefined}
         onClick={() => ketcherAction({ state, actions })}>
-        <span className="sidebar-tool-icon" aria-hidden="true"><AnimatedOrbitIcon size={16} /></span>
+        <span className="sidebar-tool-icon" aria-hidden="true"><AnimatedComposeIcon size={16} /></span>
         <span className="sidebar-tool-label">Molecular editor</span>
       </button>
       {pages.length ? <section className="sidebar-section" aria-labelledby="native-open-pages">

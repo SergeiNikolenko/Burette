@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { settingsNavGroups, type SettingsSectionId } from "../../lib/settings-sections";
-import { SidebarGlobe, Atom, Cube, Flask, Stopwatch, Agent as Bot, FolderOpen, Keyboard, Sun, Reload as RefreshCw, SettingsCog, SettingsWrench as Wrench, type AppIconType as LucideIcon } from "@/components/ui/app-icons";
+import { SidebarFolder, SidebarGlobe, Cube, Flask, Stopwatch, Agent as Bot, KeystrokeSearch, PluginPuzzle, ShieldCheck, Sun, SettingsCog, SettingsWrench as Wrench, type AppIconType as LucideIcon } from "@/components/ui/app-icons";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { AnimatedBackIcon } from "../ui/animated-icons";
+import { AnimatedBackIcon, AnimatedPluginsIcon, AnimatedProjectsIcon, AnimatedSearchIcon, AnimatedTasksIcon } from "../ui/animated-icons";
 import type { ShellActions, ShellViewState } from "../types";
 
 export function SettingsSidebar({ state, actions }: { state: ShellViewState; actions: ShellActions }) {
@@ -27,12 +27,12 @@ export function SettingsSidebar({ state, actions }: { state: ShellViewState; act
   return (
     <nav className="settings-sidebar" aria-label="Settings">
       <div className="settings-sidebar-spacer" data-tauri-drag-region />
-      <Button type="button" variant="ghost" className="settings-back-button" onClick={actions.backToApp}>
+      <Button type="button" variant="ghost" size="toolbar" className="settings-back-button" onClick={actions.backToApp}>
         <AnimatedBackIcon />
         <span>Back to app</span>
       </Button>
-      <SearchInput className="settings-search h-9 border-0 bg-(--color-background-primary-ghost-hover) px-3" name="settingsSearch" value={query} onValueChange={setQuery}
-        placeholder="Search" aria-label="Search settings" clearLabel="Clear settings search" />
+      <SearchInput className="settings-search px-3" name="settingsSearch" value={query} onValueChange={setQuery}
+        icon={<AnimatedSearchIcon />} placeholder="Search" aria-label="Search settings" clearLabel="Clear settings search" />
       <ScrollArea className="settings-nav-scroll">
         {visibleGroups.map((group) => (
           <section className="settings-nav-group" key={group.title} aria-label={group.title}>
@@ -71,6 +71,7 @@ function SettingsNavButton({
     <Button
       type="button"
       variant="ghost"
+      size="toolbar"
       className="settings-nav-item"
       data-active={active || undefined}
       onClick={onClick}
@@ -87,19 +88,22 @@ function SettingsNavButton({
 const SETTINGS_SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
   general: SettingsCog,
   appearance: Sun,
-  keyboard: Keyboard,
-  structure: Atom,
-  updates: RefreshCw,
-  workspace: FolderOpen,
+  keyboard: KeystrokeSearch,
+  structure: Cube,
+  updates: ShieldCheck,
+  workspace: SidebarFolder,
   jobs: Stopwatch,
   xtb: Flask,
   agent: Bot,
-  extensions: Cube,
+  extensions: PluginPuzzle,
   connections: SidebarGlobe,
   maintenance: Wrench,
 };
 
 function SettingsItemIcon({ id }: { id: SettingsSectionId }) {
+  if (id === "workspace") return <AnimatedProjectsIcon size={16} />;
+  if (id === "jobs") return <AnimatedTasksIcon size={16} />;
+  if (id === "extensions") return <AnimatedPluginsIcon size={16} />;
   const Icon = SETTINGS_SECTION_ICONS[id] ?? SettingsCog;
-  return <Icon size={16} aria-hidden />;
+  return <Icon size={16} className={`anim-icon settings-icon-${id}`} aria-hidden />;
 }

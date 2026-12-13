@@ -35,10 +35,10 @@ function resolveLigandScope(
 }
 
 function detailText(mode: ReturnType<typeof edit3dMode>, ligand: Edit3dLigandScope | null, multiFrame: boolean) {
-  if (mode === "in-place-graph") return "Atoms, bonds & coordinates";
-  if (mode === "in-place-geometry") return multiFrame ? "Active frame · editable 3D copy" : "Bond lengths, angles & Z-matrix";
+  if (mode === "in-place-graph") return null;
+  if (mode === "in-place-geometry") return multiFrame ? "Active frame · editable 3D copy" : null;
   if (ligand) return `${ligand.label} · opens 3D copy`;
-  return "Opens editable 3D copy";
+  return null;
 }
 
 /** Info panel entry point for 3D structure editing across all supported 3D formats. */
@@ -104,8 +104,8 @@ export function StructureEditToolRow({
     <div className="flex flex-col gap-1" role="listitem">
       <div className="flex min-w-0 items-center gap-2 py-1">
         <div className="min-w-0 flex-1 px-2">
-          <div className="truncate text-sm">Edit in 3D</div>
-          <div className="truncate text-xs text-muted-foreground">{detail}</div>
+          <div className="truncate text-sm text-(--color-text)">Edit in 3D</div>
+          {detail ? <div className="truncate text-xs text-muted-foreground">{detail}</div> : null}
         </div>
         <Button
           type="button"

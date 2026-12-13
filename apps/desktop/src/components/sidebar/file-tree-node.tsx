@@ -3,7 +3,8 @@ import { TreeCollapse } from "./tree-collapse";
 import { VirtualProjectItem } from "./virtual-project-item";
 import { useWorkspaceMenus } from "../workspace-menus";
 import { SidebarTooltip } from "./sidebar-tooltip";
-import { Pin, PinFilled, DotsHorizontal } from "../ui/app-icons";
+import { Pin, PinFilled } from "../ui/app-icons";
+import { AnimatedMoreIcon } from "../ui/animated-icons";
 import { SidebarFolderIcon } from "./sidebar-folder-icon";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import type { SidebarProject, SidebarProjectItem } from "../../lib/sidebar-projects";
@@ -814,7 +815,7 @@ function PinIcon({ pinned }: { pinned: boolean }) {
 }
 
 function MoreIcon() {
-  return <DotsHorizontal size={16} aria-hidden="true" />;
+  return <AnimatedMoreIcon size={16} />;
 }
 
 

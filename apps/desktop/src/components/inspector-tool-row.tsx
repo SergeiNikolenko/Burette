@@ -29,7 +29,7 @@ export function InspectorToolRow({
       <div className="flex min-w-0 items-center gap-2 py-1" data-state={state} role="listitem">
         <TooltipProvider><Tooltip><TooltipTrigger asChild>
           <DialogTrigger asChild>
-            <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start text-left text-(--color-text)"
+            <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start [--button-gutter:8px] text-left text-(--color-text)"
               aria-label={`${name} settings`} aria-description={hint}>
               <span className="min-w-0 truncate text-sm">{name}</span>
             </Button>

@@ -147,6 +147,7 @@ export function OpenInEditorMenu({ state, actions, presentation = "chrome", navi
                 <AppImageIcon src={preferredIconUrl} fallback={openDestinationIconText(state.preferences.openInDefaultDestination, preferredTarget)} />
               ) : openDestinationIconText(state.preferences.openInDefaultDestination, preferredTarget)}
             </span>
+            <span className="open-editor-trigger-label">Open</span>
             <ChevronDown className="open-editor-chevron" size={14} aria-hidden="true" />
           </button>
         </ShortcutTooltip>

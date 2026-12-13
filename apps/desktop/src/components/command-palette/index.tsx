@@ -15,7 +15,7 @@ import { structureEditAvailable } from "../../lib/workbench/graph-draft";
 import { edit3dMode, requestEditIn3d } from "../../lib/workbench/edit-3d";
 import { geometryPanelAvailable } from "../../lib/geometry-editing";
 import { OPTIMIZATION_COMMANDS, requestOptimizationCommand } from "../../lib/workbench/optimization-commands";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   Command,
   CommandDialog,
@@ -25,7 +25,21 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
-import { ArrowRight, Clipboard, FileDocument, FolderOpen, History, Link, Plus, Search, SettingsCog, type AppIconType } from "../ui/app-icons";
+import { FileKindIcon, fileKindForPath, type FileKind } from "../sidebar/file-kind-icon";
+import {
+  Agent, Archive, ArrowRight, Atom, BarChart, Bolt, Clipboard, ColorTheme,
+  CompareArrows, Copy, Cube, Delete, Download, Edit, FileCode, FileDocument,
+  Filter, Flask, Focus, FolderOpen, Grid, InfoCircle, Layers, Link,
+  MoveHorizontal, PlayCircle, Plus, Reload,
+  SettingsSlider, SettingsWrench, ShieldCheck, SidebarLeft,
+  SidebarLeftHidden, SlidersHorizontal, Sparkles, Stack,
+  Terminal, X,
+} from "../ui/app-icons";
+import {
+  AnimatedComposeIcon, AnimatedImagesIcon, AnimatedLibraryIcon, AnimatedOrbitIcon,
+  AnimatedPluginsIcon, AnimatedProjectsIcon, AnimatedSearchIcon, AnimatedSettingsIcon,
+  AnimatedTasksIcon,
+} from "../ui/animated-icons";
 import { Kbd } from "../ui/kbd";
 import { formatBytes, rendererLabel } from "../format";
 import type { ShellActions, ShellViewState } from "../types";
@@ -43,17 +57,64 @@ type CommandPaletteProps = {
   onRunError: (error: unknown, prefix?: string) => void;
 };
 
-type PaletteItem = ShellCommand & { icon?: AppIconType; detail?: string; shortcut?: string };
+type PaletteIconType = ComponentType<{ className?: string; size?: number; "aria-hidden"?: boolean | "true" | "false" }>;
+type PaletteItem = ShellCommand & { icon?: PaletteIconType; fileKind?: FileKind; detail?: string; shortcut?: string };
 
-const commandIcons: Record<string, AppIconType> = {
-  "open-structure": FolderOpen,
+const commandIcons: Record<string, PaletteIconType> = {
+  "open-structure": AnimatedProjectsIcon,
   "open-clipboard": Clipboard,
   "fetch-structure-url": Link,
   "new-window": Plus,
-  "open-recent": History,
-  "search-projects": Search,
-  "open-settings": SettingsCog,
+  "open-recent": AnimatedTasksIcon,
+  "search-projects": AnimatedSearchIcon,
+  "open-settings": AnimatedSettingsIcon,
+  "open-ketcher": AnimatedComposeIcon,
+  "open-fep-network": Flask,
+  "open-agent-integration": Agent,
+  "workbench-polymer": Atom,
+  "workbench-peptide": Atom,
+  "workbench-metal": Atom,
+  "workbench-nucleic": Atom,
+  "workbench-assembly": Cube,
+  "workbench-input-export": FileCode,
+  "calculate-properties": SlidersHorizontal,
+  "correlation-matrix": Grid,
+  "chart-columns": BarChart,
+  "add-calculated-values": Bolt,
+  "analyse-scaffolds": Flask,
+  "substructure-count": Filter,
+  "matched-pairs": CompareArrows,
+  "sar-table": Grid,
+  "delete-duplicate-rows": Delete,
+  "pivot-collection": CompareArrows,
+  "unpivot-collection": CompareArrows,
+  "merge-file-by-key": Stack,
+  "record-view": FileDocument,
+  "close-active": X,
+  "close-all": X,
+  "clear-recent": Delete,
+  "clear-cache": Archive,
+  "reveal-active": FolderOpen,
+  "copy-active-path": Copy,
+  "show-active-metadata": InfoCircle,
+  "export-preview-png": AnimatedImagesIcon,
+  "export-preview-svg": Download,
+  "reset-quicklook": Reload,
+  "open-logs": Terminal,
+  "export-diagnostics": SettingsWrench,
+  "runtime-doctor": Terminal,
+  "check-updates": ShieldCheck,
+  "renderer-auto": Sparkles,
+  "renderer-molstar": Cube,
+  "renderer-xyzrender": ColorTheme,
 };
+
+function iconForShellCommand(id: string, sidebarOpen: boolean): PaletteIconType {
+  if (id === "toggle-sidebar") return sidebarOpen ? SidebarLeftHidden : SidebarLeft;
+  if (id.startsWith("fetch-pdb-")) return Download;
+  if (id.startsWith("draw-smiles-")) return AnimatedComposeIcon;
+  return commandIcons[id] ?? ArrowRight;
+}
 const commandShortcuts: Record<string, string> = {
   "open-structure": defaultShortcutLabel("file.open"),
   "open-recent": defaultShortcutLabel("file.open-most-recent"),
@@ -89,6 +150,7 @@ export function CommandPalette({
       label: item.title,
       detail: project.title,
       icon: FileDocument,
+      fileKind: fileKindForPath(item.path, item.extension),
       description: `${project.title} · ${item.relativePath} · ${rendererLabel(item.renderer)} · ${formatBytes(item.byteCount)}${item.isOpen ? "" : " · Recent"}`,
       run: () => {
         if (item.documentId) {
@@ -110,42 +172,42 @@ export function CommandPalette({
   const items = useMemo<PaletteItem[]>(() => {
     const commands: PaletteItem[] = [
       ...projectItems,
-      ...(hasOrbitals && state.activeDocument ? [{ id: "workbench-tool-orbitals", group: "Suggested", ...ORBITALS_COMMAND, run: () => openOrbitals(actions, state.activeDocument!.id) }] : []),
-      ...(hasPotential && state.activeDocument ? [{ id: "workbench-tool-potential", group: "Suggested", ...POTENTIAL_COMMAND, run: () => openPotential(actions, state.activeDocument!.id) }] : []),
-      ...(hasFields && state.activeDocument ? [{ id: "workbench-tool-fields", group: "Suggested", ...FIELDS_COMMAND, run: () => openFields(actions, state.activeDocument!.id) }] : []),
-      ...(hasVibrations && state.activeDocument ? [{ id: "workbench-tool-vibrations", group: "Suggested", ...VIBRATIONS_COMMAND, run: () => openVibrations(actions, state.activeDocument!.id) }] : []),
-      ...(hasCrystal && state.activeDocument ? [{ id: "workbench-tool-crystal", group: "Suggested", ...CRYSTAL_COMMAND, run: () => openSymmetryTool(actions, state.activeDocument!.id, "crystal") }] : []),
-      ...(hasSymmetry && state.activeDocument ? [{ id: "workbench-tool-symmetry", group: "Suggested", ...SYMMETRY_COMMAND, run: () => openSymmetryTool(actions, state.activeDocument!.id, "symmetry") }] : []),
-      ...(hasPlots && state.activeDocument ? [{ id: "workbench-tool-plots", group: "Suggested", ...PLOTS_COMMAND, run: () => openPlots(actions, state.activeDocument!.id) }] : []),
-      ...(hasScientificSpectra && state.activeDocument ? [{ id: "workbench-tool-scientific-spectra", group: "Suggested", ...SCIENTIFIC_SPECTRA_COMMAND, run: () => openScientificSpectra(actions, state.activeDocument!.id) }] : []),
+      ...(hasOrbitals && state.activeDocument ? [{ id: "workbench-tool-orbitals", group: "Suggested", icon: AnimatedOrbitIcon, ...ORBITALS_COMMAND, run: () => openOrbitals(actions, state.activeDocument!.id) }] : []),
+      ...(hasPotential && state.activeDocument ? [{ id: "workbench-tool-potential", group: "Suggested", icon: Bolt, ...POTENTIAL_COMMAND, run: () => openPotential(actions, state.activeDocument!.id) }] : []),
+      ...(hasFields && state.activeDocument ? [{ id: "workbench-tool-fields", group: "Suggested", icon: Layers, ...FIELDS_COMMAND, run: () => openFields(actions, state.activeDocument!.id) }] : []),
+      ...(hasVibrations && state.activeDocument ? [{ id: "workbench-tool-vibrations", group: "Suggested", icon: MoveHorizontal, ...VIBRATIONS_COMMAND, run: () => openVibrations(actions, state.activeDocument!.id) }] : []),
+      ...(hasCrystal && state.activeDocument ? [{ id: "workbench-tool-crystal", group: "Suggested", icon: Cube, ...CRYSTAL_COMMAND, run: () => openSymmetryTool(actions, state.activeDocument!.id, "crystal") }] : []),
+      ...(hasSymmetry && state.activeDocument ? [{ id: "workbench-tool-symmetry", group: "Suggested", icon: Atom, ...SYMMETRY_COMMAND, run: () => openSymmetryTool(actions, state.activeDocument!.id, "symmetry") }] : []),
+      ...(hasPlots && state.activeDocument ? [{ id: "workbench-tool-plots", group: "Suggested", icon: BarChart, ...PLOTS_COMMAND, run: () => openPlots(actions, state.activeDocument!.id) }] : []),
+      ...(hasScientificSpectra && state.activeDocument ? [{ id: "workbench-tool-scientific-spectra", group: "Suggested", icon: SlidersHorizontal, ...SCIENTIFIC_SPECTRA_COMMAND, run: () => openScientificSpectra(actions, state.activeDocument!.id) }] : []),
       // The editing docks otherwise open from the dock header, Info panel, or Structure menu.
-      ...([["structure-edit", "Edit atoms and bonds", "Elements, charges and bond orders", structureEditAvailable], ["geometry", "Edit geometry", "Bond lengths, angles and dihedrals", geometryPanelAvailable]] as const)
-        .flatMap(([kind, label, description, available]) => state.activeDocument && available(state.activeDocument) ? [{ id: `workbench-tool-${kind}`, group: "Suggested", label, description,
+      ...([["structure-edit", "Edit atoms and bonds", "Elements, charges and bond orders", structureEditAvailable, Edit], ["geometry", "Edit geometry", "Bond lengths, angles and dihedrals", geometryPanelAvailable, SettingsSlider]] as const)
+        .flatMap(([kind, label, description, available, icon]) => state.activeDocument && available(state.activeDocument) ? [{ id: `workbench-tool-${kind}`, group: "Suggested", label, description, icon,
           run: () => { actions.setDockDocument("right", state.activeDocument!.id); actions.openDockTab("right", kind); } }] : []),
-      ...(state.activeDocument && edit3dMode(state.activeDocument) === "convert-to-sdf" ? [{ id: "workbench-tool-edit-3d", group: "Suggested", label: "Edit in 3D", description: "Open editable 3D copy",
+      ...(state.activeDocument && edit3dMode(state.activeDocument) === "convert-to-sdf" ? [{ id: "workbench-tool-edit-3d", group: "Suggested", label: "Edit in 3D", description: "Open editable 3D copy", icon: Cube,
         run: () => requestEditIn3d(state.activeDocument!) }] : []),
       ...(() => {
         const document = state.activeDocument ?? null;
         const panel = structureEditAvailable(document) ? "structure-edit" : geometryPanelAvailable(document) ? "geometry" : null;
-        return document && panel ? OPTIMIZATION_COMMANDS.map(({ command, label }) => ({ id: `optimization-${command}`, group: "Calculate", label, description: "",
+        return document && panel ? OPTIMIZATION_COMMANDS.map(({ command, label }) => ({ id: `optimization-${command}`, group: "Calculate", label, description: "", icon: Bolt,
           shortcut: command === "optimize" ? formatAccelerator("CmdOrCtrl+Alt+O") : undefined, run: () => requestOptimizationCommand(actions, document, panel, command) })) : [];
       })(),
       ...(state.activeDocument?.renderer === "molstar" ? [
-        ...SELECT_COMMANDS.map(({ command, label }) => ({ id: `select-${command}`, group: "Select", label, description: "",
+        ...SELECT_COMMANDS.map(({ command, label }) => ({ id: `select-${command}`, group: "Select", label, description: "", icon: Focus,
           run: () => runSelectCommand(actions, state.activeDocument!, command) })),
-        ...(structureEditAvailable(state.activeDocument) ? [{ id: "select-smarts", group: "Select", label: "Select by SMARTS…", description: "",
+        ...(structureEditAvailable(state.activeDocument) ? [{ id: "select-smarts", group: "Select", label: "Select by SMARTS…", description: "", icon: Filter,
           run: () => openSmartsSelect(state.activeDocument!) }] : []),
-        { id: "export-svg", group: "Export", label: "Export image as SVG", description: "", run: () => exportSceneSvg(actions, state.activeDocument!) },
-        { id: "record-movie", group: "Export", label: "Record movie…", description: "", run: () => openMovieDialog(state.activeDocument!) },
+        { id: "export-svg", group: "Export", label: "Export image as SVG", description: "", icon: Download, run: () => exportSceneSvg(actions, state.activeDocument!) },
+        { id: "record-movie", group: "Export", label: "Record movie…", description: "", icon: PlayCircle, run: () => openMovieDialog(state.activeDocument!) },
       ] : []),
       // Building blocks can be pasted, so the library does not need an open collection.
-      { id: "enumerate-library", group: "Collection", label: "Enumerate library…", description: "", run: () => openEnumerateLibrary(state.activeDocument ?? null) },
-      ...(state.activeDocument ? pluginCommands.map(entry => ({ id: `avogadro-command-${entry.id}`, group: "Extensions", label: entry.path.join(" › "),
+      { id: "enumerate-library", group: "Collection", label: "Enumerate library…", description: "", icon: AnimatedLibraryIcon, run: () => openEnumerateLibrary(state.activeDocument ?? null) },
+      ...(state.activeDocument ? pluginCommands.map(entry => ({ id: `avogadro-command-${entry.id}`, group: "Extensions", label: entry.path.join(" › "), icon: AnimatedPluginsIcon,
         description: entry.plugin.name, run: () => startAvogadroCommand(entry, state.activeDocument!) })) : []),
       ...buildShellCommands(state, actions, query).map((command) => ({
         ...command,
         group: command.group === "Suggested" ? "Quick actions" : command.group,
-        icon: commandIcons[command.id] ?? ArrowRight,
+        icon: iconForShellCommand(command.id, state.sidebarOpen),
         shortcut: commandShortcuts[command.id],
       })),
     ];
@@ -160,6 +222,7 @@ export function CommandPalette({
           group: "Suggested",
           label: "Open structure from URL",
           description: queryUrl,
+          icon: Link,
           run: () => actions.openStructureUrlInMolstar(queryUrl),
         }, ...items]
       : items;
@@ -207,7 +270,7 @@ export function CommandPalette({
   const renderItem = (item: PaletteItem, index: number) => {
     const Icon = item.icon ?? ArrowRight;
     const content = <>
-      <Icon aria-hidden="true" />
+      {item.fileKind ? <FileKindIcon kind={item.fileKind} /> : <Icon aria-hidden="true" />}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       <CommandShortcut className="flex min-w-0 items-center gap-2 tracking-normal">
         {item.detail ? <span className="max-w-32 truncate">{item.detail}</span> : null}
