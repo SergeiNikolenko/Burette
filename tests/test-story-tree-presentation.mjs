@@ -166,10 +166,14 @@ test('A callout names only a uniquely identified component, even on a moving fra
   assert.equal(render(ligand, unbound)[1].linkedRef, undefined);
   assert.equal(render(chain, label, moving)[0].label, 'X501');
   const protein = component('protein', 'model', [1, 2, 3]);
-  protein.label = 'A (auth)';
   cells.get('protein').obj.data.atomicResidueCount = 3;
-  const [row] = render(protein, annotation('His94', [1, 0, 0]));
-  assert.deepEqual([row.label, row.note, row.linkedRef], ['Chain A', 'His94', 'His94']);
+  for (const [source, expected] of [
+    ['A (auth)', 'Chain A'], ['A1 (auth)', 'Chain A1'], ['1 (auth)', 'Chain 1'],
+    ['A:92-94 (auth)', 'A:92-94'], ['Binding domain', 'Binding domain'],
+  ]) {
+    const [row] = render({ ...protein, label: source }, annotation('His94', [1, 0, 0]));
+    assert.deepEqual([row.label, row.note, row.linkedRef], [expected, 'His94', 'His94']);
+  }
 });
 
 test('Story names a verified contour but never attributes an open or ambiguous path', async () => {

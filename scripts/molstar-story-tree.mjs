@@ -93,7 +93,7 @@ export function describeStoryScene(state, nodes) {
       if (structure.isAtomic) node.note = count === 1 ? '1 atom' : `${count} atoms`;
       if (source !== node.label) {
         node.sourceLabel = node.label;
-        node.label = /^[A-Za-z]+$/.test(source) ? `Chain ${source}` : source;
+        node.label = (/^[A-Za-z]+$/.test(source) || (structure.atomicResidueCount > 1 && /^[A-Za-z0-9]+$/.test(source))) ? `Chain ${source}` : source;
       }
       if (structure.isAtomic && node.children.length) components.push({ node, structure, labels: [] });
     }
@@ -122,7 +122,7 @@ export function describeStoryScene(state, nodes) {
   }
   for (const { node, labels, structure } of components) {
     const mixed = node.theme === 'mvs-multilayer' && node.value === null;
-    const broad = structure.atomicResidueCount > 1 && /^(?:Chain .+|Polymer|All)$/.test(node.label);
+    const broad = structure.atomicResidueCount > 1;
     if ((labels.length !== 1 || mixed || broad) && (node.label === 'Polymer' || /^.+: \d+ residues$/.test(node.label))) {
       describeSelection(node, structure);
     }
@@ -130,7 +130,7 @@ export function describeStoryScene(state, nodes) {
     const [annotation] = labels;
     node.linkedRef = annotation.ref;
     if (mixed || broad) {
-      node.detail = [node.note, annotation.label].filter(Boolean).join(' — ');
+      node.detail = [node.detail || node.note, annotation.label].filter(Boolean).join(' — ');
       node.note = annotation.label;
       continue;
     }
