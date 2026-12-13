@@ -146,8 +146,9 @@ try {
   panel.append(button);
   const hint = document.createElement('div');
   hint.getBoundingClientRect = () => ({ width: 240, height: 44 });
-  const position = new Function('window', 'molstarControlTooltip',
-    fn('positionMolstarControlTooltip') + '\nreturn positionMolstarControlTooltip;')(dom, hint);
+  const viewport = { innerWidth: dom.innerWidth, innerHeight: dom.innerHeight };
+  const position = new Function('window', 'molstarControlTooltip', 'hideMolstarControlTooltip',
+    fn('positionMolstarControlTooltip') + '\nreturn positionMolstarControlTooltip;')(viewport, hint, () => { hint.hidden = true; });
   for (const left of [12, dom.innerWidth - 284]) {
     panel.getBoundingClientRect = () => ({ left, right: left + 272 });
     button.getBoundingClientRect = () => ({ left, width: 180, height: 24, top: 252, bottom: 276 });
@@ -155,6 +156,19 @@ try {
     const x = parseFloat(hint.style.left);
     assert.ok(x >= left + 272 || x + 240 <= left, 'Scene hint must not cover adjacent rows on either edge');
   }
+  button.getBoundingClientRect = () => ({ left: 48, width: 180, height: 24, top: 252, bottom: 276 });
+  for (viewport.innerWidth of [375, 480]) {
+    panel.getBoundingClientRect = () => ({ left: 12, right: 284, top: 96, bottom: 450 });
+    viewport.innerHeight = 650;
+    position(button);
+    assert.ok(!hint.hidden && parseFloat(hint.style.top) >= 450, 'Scene hint clears the entire panel on narrow screens');
+    viewport.innerHeight = 480;
+    position(button);
+    assert.ok(!hint.hidden && parseFloat(hint.style.top) + 44 <= 96, 'Scene hint flips up when space runs out below');
+  }
+  panel.getBoundingClientRect = () => ({ left: 12, right: 284, top: 12, bottom: 468 });
+  position(button);
+  assert.ok(hint.hidden, 'Scene hint never covers a row if no placement fits');
 } finally { await dom.happyDOM.close(); }
 console.log('Scene presentation: empty cells hidden, single-model plumbing flattened, multiple models and assemblies preserved');
 
