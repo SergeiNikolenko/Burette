@@ -496,9 +496,14 @@
     const width = tooltipRect.width || 160;
     const height = tooltipRect.height || 30;
     const center = rect.left + rect.width / 2;
-    const left = Math.min(window.innerWidth - margin - width, Math.max(margin, center - width / 2));
+    let left = Math.min(window.innerWidth - margin - width, Math.max(margin, center - width / 2));
     let top = rect.bottom + 8;
     if (top + height > window.innerHeight - margin) top = rect.top - height - 8;
+    const tree = control.closest?.('#buret-scene-tree')?.getBoundingClientRect();
+    if (tree && (tree.right + 8 + width <= window.innerWidth - margin || tree.left - 8 - width >= margin)) {
+      left = tree.right + 8 + width <= window.innerWidth - margin ? tree.right + 8 : tree.left - 8 - width;
+      top = Math.min(window.innerHeight - margin - height, rect.top + (rect.height - height) / 2);
+    }
     if (top < margin) top = margin;
     molstarControlTooltip.style.left = Math.round(left) + 'px';
     molstarControlTooltip.style.top = Math.round(top) + 'px';
@@ -9317,6 +9322,17 @@ SOFTWARE.
     return button;
   }
 
+  function sceneTreeFocusRef(node) {
+    if (node.group !== 'annotations') return node.ref;
+    if (node.linkedRef) return node.linkedRef;
+    const cells = activeMolstarViewer()?.plugin?.state?.data?.cells;
+    const hasExtent = item => {
+      const data = cells?.get(item.ref)?.obj?.data;
+      return data?.boundary?.sphere || data?.sourceData?.boundary?.sphere || item.children.some(hasExtent);
+    };
+    return hasExtent(node) ? node.ref : '';
+  }
+
   function sceneTreeNodeElement(node) {
     const item = document.createElement('div');
     item.className = 'buret-tree-item';
@@ -9330,7 +9346,8 @@ SOFTWARE.
     row.className = 'buret-tree-row';
     row.dataset.ref = node.ref;
     if (node.linkedRef) row.dataset.linkedRef = node.linkedRef;
-    if (node.group === 'annotations' && node.linkedRef) row.dataset.focusRef = node.linkedRef;
+    const focusRef = sceneTreeFocusRef(node);
+    if (focusRef) row.dataset.focusRef = focusRef;
 
     if (expandable) {
       const twisty = document.createElement('button');
@@ -9376,7 +9393,7 @@ SOFTWARE.
     const detail = node.group === 'annotations' ? 'Annotation' : node.detail || node.note;
     const description = [node.label, detail].filter(Boolean).join(' — ');
     trigger.title = description;
-    if (node.linkedRef || node.colorable) {
+    if (focusRef && (node.group === 'annotations' || node.colorable)) {
       trigger.setAttribute('aria-description', [detail, 'Double-click to focus'].filter(Boolean).join('. '));
       trigger.title = `${description}. Double-click to focus`;
     }
@@ -9800,7 +9817,8 @@ SOFTWARE.
       return sphere ? [sphere] : childRefs.flatMap(spheres);
     };
     try {
-      plugin.managers.camera.focusSpheres(spheres(ref), sphere => sphere, { durationMs: 250 });
+      const targets = spheres(ref);
+      if (targets.length) plugin.managers.camera.focusSpheres(targets, sphere => sphere, { durationMs: 250 });
     } catch (error) {
       debug('scene tree focus failed: ' + (error && error.message || String(error)));
     }
@@ -11019,7 +11037,8 @@ SOFTWARE.
     menu.appendChild(header);
 
     if (!measurementTargets.length) {
-      menu.appendChild(sceneTreeMenuItem('Focus', 'focus', { icon: SCENE_TREE_ICON.focus }));
+      const focusRef = sceneTreeFocusRef(node);
+      if (focusRef) menu.appendChild(sceneTreeMenuItem('Focus', 'focus', { icon: SCENE_TREE_ICON.focus, data: { ref: focusRef } }));
       menu.appendChild(sceneTreeMenuItem(node.hidden ? 'Show' : 'Hide', 'visibility', {
         icon: node.hidden ? SCENE_TREE_ICON.eyeOff : SCENE_TREE_ICON.eye
       }));
@@ -11341,8 +11360,8 @@ SOFTWARE.
 
   function onSceneTreeDoubleClick(event) {
     const row = event.target.closest('.buret-tree-row');
-    if (!row?.dataset.ref || event.target.closest('.buret-tree-actions, .buret-tree-twisty')) return;
-    focusSceneTreeNode(row.dataset.focusRef || row.dataset.ref);
+    if (!row?.dataset.focusRef || event.target.closest('.buret-tree-actions, .buret-tree-twisty')) return;
+    focusSceneTreeNode(row.dataset.focusRef);
   }
 
   function onSceneTreeContextMenu(event) {
