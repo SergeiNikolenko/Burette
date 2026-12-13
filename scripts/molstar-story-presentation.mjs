@@ -16,9 +16,10 @@ function styleCallout(transform) {
   return { ...transform, params: { ...transform.params, node: { ...node, children } } };
 }
 
-function styleTree(tree, illustrative = true) {
+function styleTree(tree, illustrative, cameraRadius) {
   const transforms = tree?.transforms;
   if (!Array.isArray(transforms)) return tree;
+  const minBondRadius = illustrative && Number.isFinite(cameraRadius) ? Math.min(cameraRadius / 250, 0.13) : 0;
   const litPrimitiveParents = new Set();
   for (const transform of transforms) {
     if (transform?.transformer === 'mvs.mvs-build-primitive-shape'
@@ -36,10 +37,14 @@ function styleTree(tree, illustrative = true) {
     if (transform?.transformer === 'ms-plugin.structure-representation-3d'
       && transform.params?.type && transform.params.type.name !== 'label') {
       const { type, sizeTheme } = transform.params;
-      const slim = type.name === 'ball-and-stick' && type.params?.sizeFactor === 0.5
-        && sizeTheme?.name === 'uniform' && sizeTheme.params?.value === 1;
+      const mvsSticks = type.name === 'ball-and-stick' && type.params?.sizeFactor === 0.5
+        && sizeTheme?.name === 'uniform';
+      const scale = sizeTheme?.params?.value;
+      const slim = mvsSticks && scale === 1;
+      const bondRatio = mvsSticks && type.params.sizeAspectRatio === 0.5 && scale > 0 && scale < 1
+        ? Math.min(2 / 3, minBondRadius / (scale * type.params.sizeFactor)) : 0;
       const flat = illustrative && type.params?.ignoreLight !== true;
-      if (!slim && !flat) return transform;
+      if (!slim && !flat && bondRatio <= 0.5) return transform;
       changed = true;
       return {
         ...transform,
@@ -48,6 +53,7 @@ function styleTree(tree, illustrative = true) {
           type: { ...type, params: {
             ...type.params, ...(flat && { ignoreLight: true }),
             ...(slim && { sizeFactor: 0.27, sizeAspectRatio: 0.42 }),
+            ...(bondRatio > 0.5 && { sizeAspectRatio: bondRatio }),
           } },
         },
       };
@@ -65,7 +71,8 @@ function styleTree(tree, illustrative = true) {
 function withIllustrativeTransition(snapshot) {
   const frames = snapshot.transition?.frames;
   let changed = false;
-  const nextTree = snapshot.data?.tree ? styleTree(snapshot.data.tree) : snapshot.data?.tree;
+  const radius = snapshot.camera?.current?.radius;
+  const nextTree = snapshot.data?.tree ? styleTree(snapshot.data.tree, true, radius) : snapshot.data?.tree;
   const nextData = nextTree !== snapshot.data?.tree ? (changed = true, { ...snapshot.data, tree: nextTree }) : snapshot.data;
   let nextTransition = snapshot.transition;
   if (Array.isArray(frames) && frames.length) {
@@ -73,7 +80,7 @@ function withIllustrativeTransition(snapshot) {
     const nextFrames = frames.map(frame => {
       const tree = frame?.data?.tree;
       if (!tree) return frame;
-      const updatedTree = styleTree(tree);
+      const updatedTree = styleTree(tree, true, radius);
       if (updatedTree === tree) return frame;
       framesChanged = true;
       return { ...frame, data: { ...frame.data, tree: updatedTree } };
@@ -97,9 +104,9 @@ function hasAuthoredStyle(transform) {
   return colorTheme?.name?.startsWith('mvs-') === true;
 }
 
-function automaticTree(tree, appearance) {
+function automaticTree(tree, appearance, radius) {
   if (tree.transforms.some(hasAuthoredStyle)) {
-    return styleTree(tree, appearance === 'illustrative');
+    return styleTree(tree, appearance === 'illustrative', radius);
   }
   const removed = new Set();
   const transforms = tree.transforms.filter(transform => {
@@ -145,7 +152,7 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
       const data = cached?.appearance === settings.appearance ? cached.data : undefined;
       await original.call(state, {
         ...snapshot,
-        data: data || { ...snapshot.data, tree: automaticTree(snapshot.data.tree, settings.appearance) },
+        data: data || { ...snapshot.data, tree: automaticTree(snapshot.data.tree, settings.appearance, snapshot.camera?.current?.radius) },
         canvas3d: undefined, structureComponentManager: undefined,
         structureFocus: undefined, camera: undefined,
         transition: undefined, startAnimation: false,

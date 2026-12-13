@@ -132,7 +132,7 @@ try {
         { ...snapshots[0].root.children[0], params: { url: name } },
         callout('Target', [0, 0, 0]),
         callout('Ambiguous', [-1.204, 0.176, 0]),
-        callout('Unbound', [0.001, 0, 0]),
+        callout('Unbound', [0.001, 0, -3]),
       ] },
     })),
   }, resourcesByStep);
@@ -145,7 +145,7 @@ try {
       const [{ params: { end } }, { params: { text } }] = primitives;
       return [text, Array.isArray(end) ? end : positionCache.get(JSON.stringify(end))[1].center.map(Math.fround)];
     }));
-  const expected = { Target: [0, 0, 0], Ambiguous: [-1.204, 0.176, 0], Unbound: [0.001, 0, 0] };
+  const expected = { Target: [0, 0, 0], Ambiguous: [-1.204, 0.176, 0], Unbound: [0.001, 0, -3] };
   assert.deepEqual(anchorPositions(), expected);
   const camera = plugin.canvas3d.camera;
   const text = [...state.cells.values()].find(c => c.obj?.data?.repr?.renderObjects?.[0]?.type === 'text').obj.data.repr;
@@ -157,7 +157,7 @@ try {
     const range = mode === 'perspective' ? Math.hypot(10, 10, 50) : 50;
     const base = values.aDepth.ref.value[0] * 0.95;
     const lift = values.uOffsetZ.ref.value + base;
-    assert.ok(lift * 50 / range > 10.2, 'text and background render in front of the nearest face of the tube');
+    assert.ok(lift * 50 / range > 13.2, 'a neighboring leader cannot cross the text when the camera rotates');
     const magnification = mode === 'perspective' ? (range - base) / (range - lift) : 1;
     assert.ok(Math.abs(values.uSizeFactor.ref.value * magnification - text.props.sizeFactor) < 1e-6);
     assert.equal(values.uOffsetX.ref.value, 0);

@@ -248,6 +248,14 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     expect(sent).toHaveLength(1);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
     expect(host.querySelectorAll('.annotation-pin')).toHaveLength(20);
+    projectionView[0] = 2;
+    await act(async () => redraw());
+    const accessories = host.querySelector('.annotation-accessories')!;
+    expect(accessories.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
+    expect(accessories.querySelector('[role="radiogroup"]')?.textContent).toContain('Atoms');
+    expect(accessories.querySelectorAll('.annotation-detached button')).toHaveLength(20);
+    projectionView[0] = 1;
+    await act(async () => redraw());
     await click('.annotation-pin');
     expect(host.querySelector('input')?.value).toBe('Ω'.repeat(1200) + 1);
   } finally {

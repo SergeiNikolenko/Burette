@@ -134,8 +134,7 @@ export function clearRegionSelection(annotations: Annotation[]) {
   }
 }
 
-// One frame of the Mol* view with every mark numbered on it.
-export async function captureAnnotatedView(annotations: Annotation[], documentId?: string) {
+function annotationView(annotations: Annotation[], documentId?: string) {
   const first = annotations.find((annotation) => annotation.target?.surface === "molstar");
   const frame = annotationViewerFrames(documentId).find((candidate) => {
     const r = candidate.getBoundingClientRect();
@@ -144,10 +143,22 @@ export async function captureAnnotatedView(annotations: Annotation[], documentId
     const x = first.rect.left + first.rect.width / 2, y = first.rect.top + first.rect.height / 2;
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   });
-  if (!frame) return null;
+  return frame ? { frame, projection: annotationProjection(frame) } : null;
+}
+
+export async function captureAnnotatedView(annotations: Annotation[], documentId?: string) {
+  return captureView(annotations, annotationView(annotations, documentId));
+}
+
+function fromAnotherView(original?: string, current?: string) {
+  return original && current && original !== current;
+}
+
+async function captureView(annotations: Annotation[], view: ReturnType<typeof annotationView>) {
+  if (!view) return null;
+  const { frame, projection } = view;
   const frameRect = frame.getBoundingClientRect();
-  const projection = annotationProjection(frame);
-  const marks = annotations.flatMap(({ rect, pin, projection: original }, index) => original && original !== projection ? [] : [{ index: index + 1,
+  const marks = annotations.flatMap(({ rect, pin, projection: original }, index) => fromAnotherView(original, projection) ? [] : [{ index: index + 1,
     left: rect.left - frameRect.left, top: rect.top - frameRect.top, width: rect.width, height: rect.height,
     pinX: pin.x - frameRect.left, pinY: pin.y - frameRect.top }]);
   if (annotations.length && !marks.length) return null;
@@ -207,21 +218,21 @@ function describeTarget(target: RegionTarget | null) {
   }
 }
 
-export function annotationText(documentTitle: string, annotations: Annotation[]) {
+export function annotationText(documentTitle: string, annotations: Annotation[], projection?: string) {
   const lines = annotations.map((annotation, index) =>
-    `${index + 1}. ${annotation.comment}\n   → ${describeTarget(annotation.target)}`);
+    `${index + 1}. ${fromAnotherView(annotation.projection, projection) ? "[From another view] " : ""}${annotation.comment}\n   → ${describeTarget(annotation.target)}`);
   return `Burette annotations on ${documentTitle}:\n\n${lines.join("\n")}`;
 }
 
 // The batch's composer card: the readable list plus the structured targets.
-export function annotationContext(documentTitle: string, annotations: Annotation[]) {
+export function annotationContext(documentTitle: string, annotations: Annotation[], projection?: string) {
   const items = annotations.map(({ comment, target }, index) => {
     const { box: _box, ...rest } = target ?? { surface: "document" as const };
     return { index: index + 1, comment, target: rest };
   });
   const count = annotations.length;
   return {
-    content: [{ type: "text" as const, text: annotationText(documentTitle, annotations) }],
+    content: [{ type: "text" as const, text: annotationText(documentTitle, annotations, projection) }],
     structuredContent: { burette: { annotations: { document: documentTitle, items } } },
     presentation: { composerAttachmentLayout: "card" as const, composerLabel: `Burette · ${count} annotation${count === 1 ? "" : "s"} · ${documentTitle}` },
   };
@@ -229,18 +240,19 @@ export function annotationContext(documentTitle: string, annotations: Annotation
 
 // The Codex native widget posts the batch into the chat as one message; every
 // other surface (desktop, browser shell) has no chat, so Send copies it.
-export async function deliverAnnotations(documentTitle: string, annotations: Annotation[], snapshot?: AnnotationImage | null, documentId?: string): Promise<"sent" | "copied"> {
+export async function deliverAnnotations(documentTitle: string, annotations: Annotation[], snapshot?: AnnotationImage | null, documentId?: string, mode: "with-image" | "text" = "with-image"): Promise<"sent" | "copied"> {
   const workspace = window.BuretteMcpWorkspace;
   if (!workspace?.sendAnnotations) {
     await writeClipboardText(annotationText(documentTitle, annotations));
     return "copied";
   }
-  const context = annotationContext(documentTitle, annotations);
+  const view = snapshot ? null : annotationView(annotations, documentId);
+  const context = annotationContext(documentTitle, annotations, view?.projection);
   const message = { text: context.content[0].text, context };
   if (new TextEncoder().encode(JSON.stringify(message)).byteLength > MAX_ANNOTATION_MESSAGE_BYTES) {
     throw new Error("This batch is too large to send. Your notes are saved. Shorten the comments or remove a large selection and try again.");
   }
-  const image = snapshot ?? await captureAnnotatedView(annotations, documentId).catch(() => null);
+  const image = mode === "text" ? null : snapshot ?? await captureView(annotations, view).catch(() => null);
   await workspace.sendAnnotations({ ...message, image });
   return "sent";
 }

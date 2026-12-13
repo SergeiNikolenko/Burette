@@ -11,7 +11,7 @@ export function pairedCallout(parts) {
   if (matches(tube.end)) return { label, tube, endpoint: 'start' };
 }
 
-function positionCallout(camera, cell) {
+function resolveCallout(cell) {
   const data = cell?.obj?.data;
   const ctx = data?.sourceData?.data;
   const props = data?.repr?.props;
@@ -26,18 +26,18 @@ function positionCallout(camera, cell) {
   const point = Array.isArray(target) ? target : ctx.positionCache?.get(JSON.stringify(target))?.[1]?.center;
   if (!point || !(tube.radius > 0 && label.label_size > 0)) return;
   const anchor = label.position;
-  const { viewport, position, view, scale } = camera;
-  const depth = p => (position[0] - p[0]) * view[2] + (position[1] - p[1]) * view[6] + (position[2] - p[2]) * view[10];
-  const z = depth(anchor);
+  return { anchor, point, label, tube, props, values };
+}
+
+function positionCallout(camera, { anchor, label, props, values }, z, nearest) {
+  const { viewport, position, scale } = camera;
   if (!(z > camera.near / scale && viewport.width > 0 && viewport.height > 0)) return;
 
-  // Mol* moves perspective text along the eye ray. Bring the background
-  // ahead of the entire leader without changing its apparent font size.
   const perspective = camera.state.mode === 'perspective';
   const range = perspective ? Math.hypot(...anchor.map((v, i) => position[i] - v)) : z;
   const base = values.aDepth.ref.value[0] * 0.95;
-  const clearance = tube.radius + range * 0.004;
-  const front = Math.max(camera.near / scale + clearance, depth(point) - clearance);
+  const clearance = range * 0.004;
+  const front = Math.max(camera.near / scale + clearance, nearest - clearance);
   const lift = Math.max(base, (z - front) * range / z);
   const factor = perspective ? (range - lift) / (range - base) : 1;
   if (!(range > base && factor > 0 && Number.isFinite(factor))) return;
@@ -72,7 +72,22 @@ export function followStoryCallouts(plugin) {
   }
   if (!refs.length) return;
   const update = () => {
-    for (const ref of refs) positionCallout(camera, state.cells.get(ref));
+    const { position, view } = camera;
+    const depth = p => (position[0] - p[0]) * view[2] + (position[1] - p[1]) * view[6] + (position[2] - p[2]) * view[10];
+    const visible = [];
+    let nearest = Infinity;
+    for (const ref of refs) {
+      const cell = state.cells.get(ref);
+      if (cell?.state?.isHidden) continue;
+      const item = resolveCallout(cell);
+      if (!item) continue;
+      const z = depth(item.anchor);
+      const end = depth(item.point);
+      if (!(z > 0 && end > 0)) continue;
+      nearest = Math.min(nearest, Math.min(z, end) - item.tube.radius);
+      visible.push({ item, z });
+    }
+    for (const { item, z } of visible) positionCallout(camera, item, z, nearest);
   };
   update();
   const view = camera.changed.subscribe(update);

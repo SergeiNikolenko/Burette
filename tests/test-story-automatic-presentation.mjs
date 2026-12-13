@@ -126,6 +126,37 @@ test('Automatic reduces default MVS sticks while keeping explicit sizes and colo
   assert.deepEqual(loaded[2].params.colorTheme, repr.params.colorTheme);
 });
 
+test('Illustrative overview keeps thin MVS bonds readable without enlarging atoms or changing the element palette', async () => {
+  const x = setup();
+  const repr = x.snapshot.data.tree.transforms[2];
+  repr.params = {
+    type: { name: 'ball-and-stick', params: { sizeFactor: 0.5, sizeAspectRatio: 0.5 } },
+    colorTheme: { name: 'mvs-multilayer', params: { layers: [{ color: 0x06b6d4 }, { color: 0xdc2626 }] } },
+    sizeTheme: { name: 'uniform', params: { value: 0.38 } },
+  };
+  async function apply(radius, appearance = 'illustrative', bondRatio = 0.5) {
+    const snapshot = structuredClone(x.snapshot);
+    snapshot.camera.current.radius = radius;
+    snapshot.data.tree.transforms[2].params.type.params.sizeAspectRatio = bondRatio;
+    const before = structuredClone(snapshot);
+    x.plugin.managers.snapshot.state.entries = [{ snapshot }];
+    x.settings.appearance = appearance;
+    x.calls.length = 0;
+    await x.plugin.state.setSnapshot(snapshot);
+    assert.deepEqual(snapshot, before);
+    return x.calls.find(c => c[0] === 'snapshot')[1].data.tree.transforms[2].params;
+  }
+  const overview = await apply(31);
+  const ratio = overview.type.params.sizeAspectRatio;
+  assert.ok(ratio > 0.5 && ratio <= 2 / 3);
+  assert.deepEqual(overview, { ...repr.params, type: {
+    name: 'ball-and-stick', params: { sizeFactor: 0.5, sizeAspectRatio: ratio, ignoreLight: true },
+  } });
+  assert.equal((await apply(16)).type.params.sizeAspectRatio, 0.5);
+  assert.equal((await apply(31, 'illustrative', 0.4)).type.params.sizeAspectRatio, 0.4);
+  assert.deepEqual(await apply(31, 'default'), repr.params);
+});
+
 test('Automatic keeps Illustrative ignoreLight on primitive shapes even when structure has no authored color', async () => {
   const x = setup();
   x.snapshot.data.tree.transforms.push(

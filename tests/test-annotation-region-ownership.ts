@@ -55,13 +55,25 @@ try {
   await deliverAnnotations("Visible document", [{ id: 2, rect, pin: { x: 10, y: 10 }, comment: "Page 2", target }], null, "1");
   assert.deepEqual(sent.map(message => (message as { image: unknown }).image), [expected]);
   assert.deepEqual(actions[0], ["describe_region", "clear_selection"]);
+  await deliverAnnotations("Visible document", [{ id: 2, rect, pin: { x: 10, y: 10 }, comment: "Page 2", target }], expected, "1", "text");
+  assert.equal((sent.pop() as { image: unknown }).image, null);
   const mark = { id: 3, rect, pin: { x: 10, y: 10 }, comment: "Old view", target, projection: annotationProjection(frames[1]) };
   frames[1].getBoundingClientRect = () => new window.DOMRect(0, 0, 350, 400);
   assert.equal(await captureAnnotatedView([mark], "1"), null);
-  await deliverAnnotations("Changed view", [mark], expected, "1");
-  assert.deepEqual((sent[1] as { image: unknown }).image, expected);
-  await captureAnnotatedView([mark, { ...mark, id: 4, projection: annotationProjection(frames[1]) }], "1");
+  const saved = { ...expected, data: "saved-view" };
+  await deliverAnnotations("Changed view", [mark], saved, "1");
+  assert.deepEqual((sent[1] as { image: unknown }).image, saved);
+  assert.doesNotMatch((sent[1] as { text: string }).text, /another view/);
+  await deliverAnnotations("Mixed views", [mark, { ...mark, id: 4, comment: "Current view", projection: annotationProjection(frames[1]) }], null, "1");
+  const mixed = sent[2] as { image: unknown; text: string; context: { content: { text: string }[] } };
+  assert.deepEqual(mixed.image, expected);
+  assert.match(mixed.text, /1\. \[From another view\] Old view[\s\S]*2\. Current view/);
+  assert.equal(mixed.context.content[0].text, mixed.text);
+  assert.ok(!JSON.stringify(mixed).includes(mark.projection));
   assert.deepEqual((regions.at(-1) as { marks?: unknown[] }).marks, [{ index: 2, ...rect, pinX: 10, pinY: 10 }]);
+  await deliverAnnotations("Changed view", [mark], null, "1");
+  assert.equal((sent[3] as { image: unknown }).image, null);
+  assert.match((sent[3] as { text: string }).text, /1\. \[From another view\] Old view/);
 
   // Controls such as the Annotate button itself must never be captured or highlighted.
   const toggle = document.createElement("button");

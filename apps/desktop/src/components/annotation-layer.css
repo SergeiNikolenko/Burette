@@ -68,13 +68,15 @@ span.annotation-pin {pointer-events: none}
 .annotation-send:hover:not(:disabled) {background:#087ee2}
 .annotation-send:disabled {opacity:.45; cursor:default}
 .annotation-close {margin-left:0}
-.annotation-selection-options {position:absolute; bottom:70px; left:50%; transform:translateX(-50%); display:flex; gap:2px; padding:3px; border-radius:10px; background:#242424; box-shadow:0 3px 12px #0002}
+.annotation-accessories {position:absolute; bottom:70px; inset-inline:16px; display:flex; flex-direction:column; align-items:center; gap:8px}
+.annotation-selection-options {display:flex; gap:2px; padding:3px; border-radius:10px; background:#242424; box-shadow:0 3px 12px #0002}
 .annotation-selection-options button {border:0; background:transparent; color:#aaa; border-radius:7px; padding:5px 9px; font:inherit; font-size:12px; cursor:pointer}
 .annotation-selection-options button[aria-checked=true] {background:#343e49; color:#67b4ff}
 .annotation-screenshot-preview {position:absolute; bottom:72px; right:16px; margin:0; width:220px; max-width:calc(100% - 32px); padding:6px; background:#242424; border:1px solid #424242; border-radius:12px; color:#eee; box-shadow:0 6px 24px #0004}
 .annotation-screenshot-preview img {display:block; width:100%; max-height:160px; object-fit:contain; border-radius:7px}
 .annotation-screenshot-preview figcaption {padding:6px 4px 2px; font-size:12px}
-.annotation-error {position:absolute; left:50%; bottom:70px; transform:translateX(-50%); max-width:calc(100% - 32px); padding:8px 12px; border-radius:10px; background:#422929; color:#ffb4ab; font-size:12px}
+.annotation-error button {display:block; margin-top:6px; border:0; padding:4px 0; color:white; background:none; text-decoration:underline; cursor:pointer}
+.annotation-error {box-sizing:border-box; max-width:min(440px,100%); overflow-wrap:anywhere; padding:8px 12px; border-radius:10px; background:#422929; color:#ffb4ab; font-size:12px}
 /* Topbar toggle matches Codex panel-header chrome; compact file headers keep
    their floating 32px capsule override in workspace-file-header.css. */
 .annotate-toggle.annotate-toggle {
@@ -118,5 +120,5 @@ span.annotation-pin {pointer-events: none}
 .annotation-layer[data-suspended] :is(.annotation-pin,.annotation-region,.annotation-composer,.annotation-screenshot-preview,.annotation-selection-options) {visibility:hidden}
 .annotation-grip:focus-visible {outline:2px solid #59adff;outline-offset:2px}
 @media(max-width:440px) {.annotation-bar {white-space:normal;height:auto}.annotation-bar-label {min-width:0;overflow-wrap:anywhere}}
-.annotation-detached {position:absolute;bottom:110px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;max-width:calc(100% - 32px);overflow:auto;white-space:nowrap;padding:3px 6px 3px 10px;border-radius:10px;background:#242424;color:#eee;font-size:12px;pointer-events:auto}
+.annotation-detached {box-sizing:border-box;display:flex;align-items:center;gap:2px;max-width:100%;overflow:auto;white-space:nowrap;padding:3px 6px 3px 10px;border-radius:10px;background:#242424;color:#eee;font-size:12px;pointer-events:auto}
 .annotation-layer[data-suspended] .annotation-detached {visibility:hidden}
