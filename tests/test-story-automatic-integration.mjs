@@ -8,6 +8,7 @@ import { MolViewSpec } from '@molstar/mvs/behavior';
 import { loadMVSData } from '@molstar/mvs/components/formats';
 import { createMVSX } from '@molstar/mvs-builder/export';
 import { BuretteStory } from '../scripts/molstar-story-facade.js';
+import { MarkerAction } from '@molstar/core/util/marker-action';
 import { Camera } from '@molstar/graphics/canvas3d/camera';
 import { Canvas3DParams } from '@molstar/graphics/canvas3d/canvas3d';
 import { ParamDefinition as PD } from '@molstar/core/util/param-definition';
@@ -150,6 +151,19 @@ try {
   const camera = plugin.canvas3d.camera;
   const text = [...state.cells.values()].find(c => c.obj?.data?.repr?.renderObjects?.[0]?.type === 'text').obj.data.repr;
   const values = text.renderObjects[0].values;
+  const checkLeaders = automatic => {
+    const meshes = [...state.cells.values()]
+      .filter(c => c.transform.transformer.id === 'mvs.shape-representation-3d'
+        && state.cells.get(c.transform.parent)?.transform.params?.kind === 'mesh')
+      .map(c => c.obj.data.repr);
+    assert.equal(meshes.length, 3);
+    for (const repr of meshes) {
+      assert.ok(repr.state.pickable);
+      assert.equal(repr.mark(repr.getAllLoci()[0], MarkerAction.Highlight), !automatic);
+      repr.mark(repr.getAllLoci()[0], MarkerAction.RemoveHighlight);
+    }
+  };
+  checkLeaders(true);
   for (const mode of ['perspective', 'orthographic']) {
     Object.assign(camera.viewport, { width: 840, height: 685 });
     camera.setState({ mode, position: [0, 0, -40], target: [0, 0, 0], up: [0, 1, 0], radius: 30, radiusMax: 30 }, 0);
@@ -173,6 +187,7 @@ try {
     await manager.applyNext(1);
     const model = plugin.managers.structure.hierarchy.current.structures[0].model.cell.transform;
     await state.build().to(model.ref).update({ ...model.params, modelIndex: 1 }).commit();
+    checkLeaders(option === 'automatic');
     assert.deepEqual(anchorPositions(), { ...expected, Target: option === 'automatic' ? [4, 0, 0] : [0, 0, 0] });
     await manager.applyNext(-1);
     assert.deepEqual(anchorPositions(), expected);

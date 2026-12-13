@@ -1,4 +1,5 @@
 import { ValueCell } from '@molstar/core/util';
+import { MarkerAction } from '@molstar/core/util/marker-action';
 
 export function pairedCallout(parts) {
   if (parts?.length !== 2) return;
@@ -66,9 +67,23 @@ export function followStoryCallouts(plugin) {
   const state = plugin.state.data;
   if (!camera?.changed || !state?.cells) return;
   const refs = [];
+  const leaders = [];
+  const markers = new Map();
+  const syncMarkers = () => {
+    for (const ref of leaders) {
+      const data = state.cells.get(ref)?.obj?.data;
+      const ctx = data?.sourceData?.data;
+      const repr = data?.repr;
+      if (!repr || !ctx?.options?.label_background_color || !pairedCallout(ctx.primitives)) continue;
+      if (markers.get(ref)?.repr !== repr) markers.set(ref, { repr, markerActions: repr.state.markerActions });
+      if (repr.state.markerActions !== MarkerAction.None) repr.setState({ markerActions: MarkerAction.None });
+    }
+  };
   for (const { transform } of state.cells.values()) {
-    if (transform.transformer.id === 'mvs.shape-representation-3d'
-      && state.cells.get(transform.parent)?.transform.params?.kind === 'labels') refs.push(transform.ref);
+    if (transform.transformer.id !== 'mvs.shape-representation-3d') continue;
+    const kind = state.cells.get(transform.parent)?.transform.params?.kind;
+    if (kind === 'labels') refs.push(transform.ref);
+    if (kind === 'mesh') leaders.push(transform.ref);
   }
   if (!refs.length) return;
   const update = () => {
@@ -89,11 +104,18 @@ export function followStoryCallouts(plugin) {
     }
     for (const { item, z } of visible) positionCallout(camera, item, z, nearest);
   };
-  update();
+  const refresh = () => {
+    syncMarkers();
+    update();
+  };
+  refresh();
   const view = camera.changed.subscribe(update);
-  const scene = state.events.changed.subscribe(update);
+  const scene = state.events.changed.subscribe(refresh);
   return () => {
     view.unsubscribe();
     scene.unsubscribe();
+    for (const [ref, { repr, markerActions }] of markers) {
+      if (state.cells.get(ref)?.obj?.data?.repr === repr) repr.setState({ markerActions });
+    }
   };
 }
