@@ -1587,9 +1587,9 @@ function StructureStoryPanel({ story, document, actions, visible }: { story: Str
         </div>
         {story.source === "mvs" && document ? (
           <div className="structure-story-controls" aria-label="MolViewSpec Story controls">
-            <Button size="sm" variant="outline" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", operation: "previous", label: "Previous Story step", notify: false })}>Previous</Button>
-            <Button size="sm" variant="secondary" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", operation: story.isPlaying ? "pause" : "play", label: story.isPlaying ? "Pause Story" : "Play Story", notify: false })}>{story.isPlaying ? "Pause" : "Play"}</Button>
-            <Button size="sm" variant="outline" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", operation: "next", label: "Next Story step", notify: false })}>Next</Button>
+            <Button size="sm" variant="outline" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", interactive: true, operation: "previous", label: "Previous Story step", notify: false })}>Previous</Button>
+            <Button size="sm" variant="secondary" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", interactive: true, operation: story.isPlaying ? "pause" : "play", label: story.isPlaying ? "Pause Story" : "Play Story", notify: false })}>{story.isPlaying ? "Pause" : "Play"}</Button>
+            <Button size="sm" variant="outline" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", interactive: true, operation: "next", label: "Next Story step", notify: false })}>Next</Button>
           </div>
         ) : null}
       </section>

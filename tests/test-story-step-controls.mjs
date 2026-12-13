@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
 const controls = source.slice(source.indexOf('  function controlMolstarStory('), source.indexOf('  // Mol* keeps the author'));
 const applied = [];
+const reported = [];
 let applying = false;
 const manager = {
   state: { current: 'one', entries: ['one', 'two', 'three'].map(id => ({ key: id, snapshot: { id } })) },
@@ -30,7 +31,7 @@ const context = {
   agentActionFailure: (_command, code) => ({ error: code }),
   configuredMolstarStyle: () => 'default', configuredMolstarAppearance: () => 'illustrative',
   molstarStoryPresentationRequiresRebuild: () => false,
-  applyMolstarStoryStyleToSnapshots() {}, setMolstarStoryTransition() {}, syncMolstarStoryUi() {},
+  applyMolstarStoryStyleToSnapshots() {}, setMolstarStoryTransition() {}, syncMolstarStoryUi() { reported.push(manager.state.current); },
   MOLSTAR_STORY_TRANSITION_MS: 180,
 };
 const control = new Function(...Object.keys(context), `let molstarStoryStepQueue = Promise.resolve(), pendingStoryNavigation = null, molstarStoryStepInFlight = false; let molstarStoryReportedAt = 0; ${controls}; return controlMolstarStory;`)(...Object.values(context));
@@ -44,6 +45,19 @@ assert.deepEqual(applied, ['two', 'three', 'two'], 'duplicate selection must not
 assert.deepEqual(results, [{ current: 'two' }, { current: 'two' }, { current: 'three' }, { current: 'two' }]);
 assert.deepEqual(await control({ operation: 'goto', id: 'missing' }), { error: 'STORY_STEP_NOT_FOUND' });
 assert.deepEqual(await control({ operation: 'goto', index: 0 }), { current: 'one' });
+{
+  const load = viewer.plugin.state.setSnapshot;
+  viewer.plugin.state.setSnapshot = async snapshot => {
+    if (snapshot.id === 'two') throw new Error('failed read');
+    return load(snapshot);
+  };
+  await assert.rejects(control({ operation: 'next' }), /failed read/);
+  assert.equal(reported.at(-1), 'one');
+  viewer.plugin.state.setSnapshot = load;
+  await control({ operation: 'goto', key: 'two' });
+  assert.deepEqual(applied.slice(-2), ['one', 'two']);
+  await control({ operation: 'previous' });
+}
 console.log('Story controls: ordered steps, duplicate selection skipped, invalid selection preserves queue');
 
 {
@@ -478,7 +492,8 @@ for (const mode of ['orthographic', 'perspective']) {
   const { ModifiersKeys } = await import('@molstar/core/util/input/input-observer');
   const { StructureElement } = await import('@molstar/model/model/structure');
   const { EmptyLoci } = await import('@molstar/model/model/loci');
-  const install = new Function(source.match(/  function installStoryClickBindings\(plugin\) \{[\s\S]*?\n  \}/)[0] + '; return installStoryClickBindings;')();
+  const calls = [];
+  const install = new Function('controlMolstarStory', source.match(/  function installStoryClickBindings\(plugin\) \{[\s\S]*?\n  \}/)[0] + '; return installStoryClickBindings;')((action, interactive) => calls.push({ action, interactive }));
   const plugin = new PluginContext(DefaultPluginSpec());
   try {
     await plugin.init();
@@ -487,12 +502,10 @@ for (const mode of ['orthographic', 'perspective']) {
     const model = await plugin.builders.structure.createModel(trajectory);
     const result = await plugin.builders.structure.createStructure(model);
     const loci = StructureElement.Loci.all(result.obj.data);
-    const calls = [];
     plugin.canvas3d = { mark() {}, dispose() {} };
     plugin.managers.camera.focusLoci = () => calls.push('camera');
     plugin.managers.camera.reset = () => calls.push('reset');
     plugin.managers.structure.focus.setFromLoci = () => calls.push('environment');
-    plugin.managers.snapshot.applyKey = key => calls.push(key);
     plugin.managers.markdownExtensions.tryExecute = (event, commands) => calls.push(commands[event]);
     const click = (props = {}, modifiers = {}, pick = loci) => plugin.behaviors.interaction.click.next({
       current: { loci: pick, repr: { props } }, button: 1, modifiers: ModifiersKeys.create(modifiers),
@@ -503,13 +516,13 @@ for (const mode of ['orthographic', 'perspective']) {
     assert.deepEqual(calls, [], 'Reading a Story must not fly the camera or create a focus environment');
     click({ snapshotKey: 'next' });
     click({ markdownCommands: { click: 'action' } });
-    assert.deepEqual(calls, ['next', 'action']);
+    assert.deepEqual(calls, [{ action: { operation: 'goto', key: 'next' }, interactive: true }, 'action']);
     plugin.selectionMode = true;
     click({ snapshotKey: 'next' });
     assert.ok(plugin.managers.structure.selection.stats.elementCount > 0);
     click({}, {}, EmptyLoci);
     assert.equal(plugin.managers.structure.selection.stats.elementCount, 0);
-    assert.deepEqual(calls, ['next', 'action']);
+    assert.deepEqual(calls, [{ action: { operation: 'goto', key: 'next' }, interactive: true }, 'action']);
     plugin.selectionMode = false;
     click({}, { control: true }, EmptyLoci);
     assert.ok(calls.includes('reset'), 'Control-click still requests an explicit reset');

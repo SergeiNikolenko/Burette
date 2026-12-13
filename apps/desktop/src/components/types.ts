@@ -40,6 +40,7 @@ export type StructureViewerAction =
     }
   | {
       type: "story_control";
+      interactive?: boolean;
       label: string;
       operation: "next" | "previous" | "goto" | "play" | "pause";
       index?: number;

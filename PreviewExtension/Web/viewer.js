@@ -1155,7 +1155,7 @@
       return molstarStoryResult('story_observe');
     }
     if (type === 'story_control') {
-      return controlMolstarStory(action);
+      return controlMolstarStory(action, action.interactive === true);
     }
     if (type === 'get_xtb_context') {
       const target = molstarSelectedMoleculeTargetFromSelection();
@@ -2010,6 +2010,7 @@
     const canvas3d = activeViewer?.plugin?.canvas3d;
     if ((isStep || operation === 'play') && !(activeViewer.__buretteAutomaticStory && configuredMolstarPreset(config) === 'automatic')) applyMolstarStoryStyleToSnapshots(manager, style, appearance);
     if (isStep) setMolstarStoryTransition(manager, MOLSTAR_STORY_TRANSITION_MS);
+    const previousId = manager.state.current;
     if (isStep) molstarStoryStepInFlight = true;
     if (restyles) {
       canvas3d?.pause?.(true);
@@ -2031,18 +2032,30 @@
         if (!current()) return discarded();
         await restoreMolstarStoryPresentation(activeViewer);
       }
+    } catch (error) {
+      if (isStep && current() && previousId && previousId !== manager.state.current) {
+        try {
+          const previous = manager.setCurrent(previousId);
+          if (previous) await viewer.plugin.state.setSnapshot(previous);
+          if (restyles && current()) await restoreMolstarStoryPresentation(viewer);
+        } catch (restoreError) {
+          debug('Story recovery failed: ' + (restoreError?.message || String(restoreError)));
+        }
+      }
+      throw error;
     } finally {
       if (isStep) molstarStoryStepInFlight = false;
       if (restyles) {
         canvas3d?.resume?.();
         canvas3d?.requestDraw?.();
       }
+      if (current()) {
+        molstarStoryReportedAt = 0;
+        syncMolstarStoryUi();
+      }
     }
     if (!current()) return discarded();
-    const result = molstarStoryResult('story_control');
-    molstarStoryReportedAt = 0;
-    syncMolstarStoryUi();
-    return result;
+    return molstarStoryResult('story_control');
   }
 
   // Mol* keeps the author's canvas settings - background, renderer, post-
@@ -2182,6 +2195,7 @@
   // report re-renders the Story controls and the host's Story dock. They are
   // coalesced, and the last one always arrives.
   function syncMolstarStoryUi() {
+    if (molstarStoryStepInFlight) return;
     const now = Date.now();
     const sinceLast = now - molstarStoryReportedAt;
     if (sinceLast < MOLSTAR_STORY_REPORT_INTERVAL_MS) {
@@ -2270,7 +2284,7 @@
         if (plugin.selectionMode || button !== 1 || Object.values(modifiers || {}).some(Boolean)) return;
         const props = current?.repr?.props;
         const key = props?.snapshotKey?.trim();
-        if (key) plugin.managers.snapshot.applyKey(key);
+        if (key) void controlMolstarStory({ operation: 'goto', key }, true);
         else if (props?.markdownCommands && Object.keys(props.markdownCommands).length) {
           plugin.managers.markdownExtensions.tryExecute('click', props.markdownCommands);
         }
