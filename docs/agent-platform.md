@@ -18,6 +18,15 @@ controls. Use the information button to open or close Story. Notes and captured
 images stay with the current Story step and trajectory frame. Closing Annotate
 keeps pending notes on the open page. The trash button discards the current
 view's notes after confirmation. Send includes the current view only.
+
+In a Story, open Scene to see the current step and its structures and annotations.
+Hover over a component or its callout to highlight the pair. Double-click to
+focus the camera. A single unambiguous label can name a component, with its
+original chain or residue ID retained. Ambiguous selections keep their source
+names. On a single untransformed multi-model trajectory starting at frame one,
+Auto can follow a callout with a unique atom at its original endpoint. Author
+moving callouts with explicit atom selectors whenever possible.
+
 Workspace navigation uses a sidebar toggle, or an icon menu in compact cards;
 it has no redundant product-title button. File and molecular toolbar text share
 the same typography when they occupy one header band.
