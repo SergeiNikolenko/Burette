@@ -209,6 +209,25 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     expect(host.textContent).toContain('Annotating · 0');
     await updateControls(false, '2');
     expect(host.querySelector('.annotation-pin')?.getAttribute('aria-label')).toContain('Slow pick');
+    const style = document.createElement('style');
+    style.textContent = await Bun.file(new URL('../apps/desktop/src/components/annotation-layer.css', import.meta.url)).text();
+    document.head.append(style);
+    const retries: unknown[] = [];
+    Object.assign(browser, { BuretteMcpWorkspace: { sendAnnotations: async (message: unknown) => {
+      retries.push(message);
+      throw Object.assign(new Error('This chat cannot receive the screenshot.'), {
+        name: retries.length === 1 ? 'AnnotationImageUploadError' : 'Error',
+      });
+    } } });
+    await click('.annotation-send');
+    const retryButton = host.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+    expect(browser.getComputedStyle(retryButton).pointerEvents).toBe('auto');
+    expect(retries).toHaveLength(1);
+    await click('[role="alert"] button');
+    expect(retries).toHaveLength(2);
+    expect(retries[1]).toMatchObject({ image: null, text: expect.stringContaining('Slow pick') });
+    expect(host.querySelector('[role="alert"] button')).toBeNull();
+    expect(host.textContent).toContain('Annotating · 1');
     let finish = () => {};
     const sent: unknown[] = [];
     Object.assign(browser, { BuretteMcpWorkspace: { sendAnnotations: (message: unknown) => {
