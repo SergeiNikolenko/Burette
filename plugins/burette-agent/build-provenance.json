@@ -1,18 +1,18 @@
 {
-  "pluginVersion": "0.2.97-molecular-frame.20261213",
-  "applicationSource": "bef499ad8172abb128408254c56da0a9181f1708",
-  "transportSource": "7801559249419f8654bb844ebb311553a84494f1",
-  "molecularFrameVersion": "96bbb7ee16da",
-  "nativeManifestSha256": "f694dad10e75c3bdec194933bfb93577bb0234747a60718091f84425665ee06d",
+  "pluginVersion": "0.2.98-molecular-frame.20261213",
+  "applicationSource": "20626fd784efc162e78982093ae5497ea3c7e794",
+  "transportSource": "57c17b4d312e7c9a7468e6ec1688a149a60d8b90",
+  "molecularFrameVersion": "792b65025ff5",
+  "nativeManifestSha256": "232c0423da7ba46bfafdbdd5c314c527fcc6ea33ab1efbbc9ec60cf400525170",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
     "burette-agent.js": "e7de40bd05c0acfa1b7883d5c6edf6590b43d0932258476b827aae4bfb8cc032",
     "color-picker.js": "2f117fda2171d55f79512982aa5458390485a324805371dd445e73709aff5732",
     "geometry-preview.js": "86c61fb26974851d5b7abcc0a8da00df62957e0cb91cccfc502e4b20e8776e3a",
-    "grid-ui.js": "f0cdc44c9ce82e6dc2143f5c5cb76351a86e5393295960310b3331b4344c7af2",
+    "grid-ui.js": "3582e0daac2cda49303fa684461c8510ed62d8dec9271a3848379548476cd63c",
     "grid-viewer.js": "5aa8beb8e3c8627b6294afe2e40bed7c5b214795dff6dc2a5602ea2bd5357f23",
-    "grid.css": "bf772ab5c7a83dc059bba049cbb3e2c995f1a7cb25bdde5287d7390560c13005",
+    "grid.css": "353958bf7610d5e5f13877c553dbecc3fed80f64302f53b8c7eabcb89995f2b0",
     "index.html": "d708961ab0789f7bd9ac9b5b37543a247a2679ce30b604e3328471f287fd5ece",
     "measurement-coordinate.js": "99927d5f61a2b11575ab56dccb5501ffa898672b5208bd1e66fd63dcb776ce9a",
     "mesoscale.css": "0347ae8e528f125ae69d7fad0b00f2b7235789cc0fe21f21f124825452c08ff1",
@@ -22,7 +22,7 @@
     "molstar-preset-preview-controller.js": "5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e",
     "molstar.css": "bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f",
     "molstar.js": "73c5f9e59f8ff60c13888eacc96257d2d5952f4fbb89f7025033b29db9c4aac2",
-    "native-viewer-menus.js": "9f534e703d4553f2155735343b884215ea8d3995c6565b2a22e7275e4d66cf24",
+    "native-viewer-menus.js": "6d0cbc588eb555a8c145926a8485fe089e3044cf2379dacc6c040f16eaf70ecf",
     "openchemlib/LICENSE": "38dc3aed3def8cc4dd15ac879daa4af9b0d71af86fef82611ca1752497c6f464",
     "openchemlib/openchemlib.js": "4eeaf0d576b66a0d3e7464cc78a117e25d2b5c206ed9b1e32e9ed0f3696c2b58",
     "polymer-pick.js": "7235e6782ffe72b0664d14dc046f2e59fcda487603c8a67a34c4a33de92f846f",
@@ -48,7 +48,7 @@
     "viewer-bootstrap.js": "e93c2c98104f10ac7a69930e1a48781f95da802fdb96f248c09947af01128c56",
     "viewer-runtime.css": "4c7257efe90099bab102468d64628f61a7f7bda5c153438b1d6cdaad59a1228a",
     "viewer-shell.js": "44572d3f3264f9999579747dedb7cd2973d1cca1297f1da98b0e9a20686abc38",
-    "viewer.js": "3a6d7b90a8f646473bca3674e8ff413b96736425480611068dcd293b177ba5fa",
+    "viewer.js": "32d1cc019b87d958350d561d3c8510cfef19fb3b71c50fbd8cfaa58bbdf6a0c3",
     "xyzrender-3d-editor.js": "03496b674a0bfb540ccf7020a591eb076cc2b96ec7c3023799117cf52f886d68"
   }
 }
