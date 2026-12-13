@@ -15,7 +15,7 @@ const MAX_VIEWS = 64;
 const MAX_IMAGES = 8;
 const COMPOSER_WIDTH = 320;
 
-type Draft = { key: number; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null; pending?: Promise<RegionTarget | null> };
+type Draft = { key: number; projection?: string; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null; pending?: Promise<RegionTarget | null> };
 type Phase = { kind: "idle" } | { kind: "done"; message: string } | { kind: "error"; message: string };
 
 export function shouldCompactAnnotateToggle({
@@ -90,6 +90,7 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   const setActive = useAnnotationStore((state) => state.setActive);
   const layerRef = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState(() => new Map<string, Notes>());
+  const [projection, setProjection] = useState("");
   const [frame, setFrame] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [original, setOriginal] = useState(false);
@@ -162,6 +163,12 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
 
   useAnnotationViewer({
     enabled: active && picksResidues, documentId, through: spaceHeld,
+    watchProjection: draft || annotations.length ? scene : undefined,
+    onProjection: next => {
+      if (next === projection) return;
+      if (draft?.projection === next || draft?.projection === projection ||
+          annotations.some(mark => mark.projection === projection || mark.projection === next)) setProjection(next);
+    },
     onStart: beginDrag, onMove: moveDrag, onEnd: onPointerUp, onCancel: () => setDrag(null), onFrame: (index, open) => {
       setFrame(index);
       setMenuOpen(open);
@@ -171,6 +178,12 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
       }
     },
   });
+
+  useLayoutEffect(() => {
+    if (draft?.projection && draft.projection !== projection && draft.target) {
+      clearRegionSelection([{ ...draft, id: -1, target: draft.target }]);
+    }
+  }, [draft, projection]);
 
   useEffect(() => {
     const layer = layerRef.current;
@@ -240,11 +253,11 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
       if (!comment) clearRegionSelection(annotations.filter(item => item.id === current.id));
       const edited = comment ? annotations.map(item => item.id === current.id ? { ...item, comment } : item)
         : annotations.filter(item => item.id !== current.id);
-      updateScene(() => ({ annotations: edited, draft: null, snapshot: null }));
+      updateScene(() => ({ annotations: edited, draft: null, snapshot: comment ? snapshot : null }));
       return;
     }
     if (!comment || !layerRef.current) return;
-    const annotation = { id: nextId.current++, rect: current.rect, pin: current.pin, comment, target: current.target ?? null };
+    const annotation = { id: nextId.current++, projection: current.projection, rect: current.rect, pin: current.pin, comment, target: current.target ?? null };
     updateScene(batch => ({ ...batch, draft: null, snapshot: null, capturing: current.target === undefined,
       annotations: [...batch.annotations, annotation].slice(0, MAX_ANNOTATIONS) }));
     const target = current.target !== undefined ? current.target : await (current.pending ?? describeRegion(layerRef.current, current.rect, granularity));
@@ -289,7 +302,7 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
     if (beginDrag(event)) event.currentTarget.setPointerCapture(event.pointerId);
   }
 
-  function onPointerUp({ clientX: x, clientY: y }: ScenePoint) {
+  function onPointerUp({ clientX: x, clientY: y, projection }: ScenePoint) {
     if (!drag || !layerRef.current) return;
     setDrag(null);
     const width = Math.abs(x - drag.x0), height = Math.abs(y - drag.y0);
@@ -303,7 +316,8 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
     const revision = generation.current;
     const pin = point ? { x: rect.left + rect.width, y: rect.top } : { x, y };
     const pending = describeRegion(layerRef.current, rect, granularity, point);
-    setDraft({ key, rect, pin, comment: "", element: Boolean(box), pending });
+    if (projection) setProjection(projection);
+    setDraft({ key, rect, pin, projection, comment: "", element: Boolean(box), pending });
     void pending.then(target => {
       if (revision !== generation.current || key !== draftKey.current) {
         clearRegionSelection([{ id: -1, rect, pin, comment: "", target }]);
@@ -388,28 +402,42 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   const dragRect = drag ? local({ left: Math.min(drag.x0, drag.x1), top: Math.min(drag.y0, drag.y1), width: Math.abs(drag.x1 - drag.x0), height: Math.abs(drag.y1 - drag.y0) }) : null;
   const composerLeft = draft ? (draft.pin.x - bounds.left + 20 + COMPOSER_WIDTH > bounds.width ? draft.pin.x - bounds.left - 20 - COMPOSER_WIDTH : draft.pin.x - bounds.left + 20) : 0;
   const count = annotations.length;
+  const detachedDraft = draft?.projection && draft.projection !== projection;
+  const detached = annotations.filter(mark => mark.projection && mark.projection !== projection);
 
   return (
     <div ref={layerRef} className="annotation-layer" data-suspended={menuOpen || original || spaceHeld || undefined} data-capturing={capturing || undefined} data-passthrough={spaceHeld || passthrough || undefined}>
       {!picksResidues && <div className="annotation-surface" data-passthrough={spaceHeld || passthrough || undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp}
         onPointerCancel={() => setDrag(null)} onPointerMove={onSurfaceMove} />}
-      {markersVisible && annotations.map((annotation, index) => draft?.id === annotation.id ? null : (
+      {markersVisible && annotations.map((annotation, index) => draft?.id === annotation.id || detached.includes(annotation) ? null : (
         <div key={annotation.id}>
           <div className="annotation-region" style={local(annotation.rect)} />
           <ShortcutTooltip label={annotation.comment}>
             <button type="button" className="annotation-pin" style={{ left: annotation.pin.x - bounds.left, top: annotation.pin.y - bounds.top }}
               aria-label={`Edit annotation ${index + 1}: ${annotation.comment}`} disabled={busy || Boolean(draft)}
-              onClick={() => setDraft({ key: ++draftKey.current, rect: annotation.rect, pin: annotation.pin, comment: annotation.comment, element: false, id: annotation.id })}>
+              onClick={() => setDraft({ key: ++draftKey.current, projection: annotation.projection, rect: annotation.rect, pin: annotation.pin, comment: annotation.comment, element: false, id: annotation.id })}>
               {index + 1}
             </button>
           </ShortcutTooltip>
         </div>
       ))}
+      {markersVisible && detached.length > 0 && !draft && <div className="annotation-detached">
+        <span>Other views</span>
+        {detached.map(annotation => {
+          const number = annotations.indexOf(annotation) + 1;
+          return <ShortcutTooltip key={annotation.id} label={annotation.comment}>
+            <button type="button" className="annotation-tool" aria-label={`Edit annotation ${number}: ${annotation.comment}`} disabled={busy}
+              onClick={() => setDraft({ ...annotation, key: ++draftKey.current, element: false })}>{number}</button>
+          </ShortcutTooltip>;
+        })}
+      </div>}
       {dragRect ? <div className="annotation-region" style={dragRect} /> : null}
       {draft ? <>
-        <div className="annotation-region" data-element={draft.element || undefined} style={local(draft.rect)} />
-        <span className="annotation-pin" aria-hidden style={{ left: draft.pin.x - bounds.left, top: draft.pin.y - bounds.top }} />
-        <form className="annotation-composer" style={{ left: Math.max(8, Math.min(composerLeft, bounds.width - COMPOSER_WIDTH - 8)), top: Math.min(Math.max(8, draft.pin.y - bounds.top - 20), bounds.height - 48) }}
+        {!detachedDraft && <>
+          <div className="annotation-region" data-element={draft.element || undefined} style={local(draft.rect)} />
+          <span className="annotation-pin" aria-hidden style={{ left: draft.pin.x - bounds.left, top: draft.pin.y - bounds.top }} />
+        </>}
+        <form className="annotation-composer" style={detachedDraft ? { left: "50%", bottom: 112, transform: "translateX(-50%)" } : { left: Math.max(8, Math.min(composerLeft, bounds.width - COMPOSER_WIDTH - 8)), top: Math.min(Math.max(8, draft.pin.y - bounds.top - 20), bounds.height - 48) }}
           onSubmit={(event) => { event.preventDefault(); if (!busy) void commitDraft(draft); }}>
           <input autoFocus value={draft.comment} maxLength={2000} placeholder="Describe a change or ask a question" aria-label="Annotation comment"
             onChange={(event) => setDraft({ ...draft, comment: event.target.value })}

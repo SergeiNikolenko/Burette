@@ -118,3 +118,5 @@ span.annotation-pin {pointer-events: none}
 .annotation-layer[data-suspended] :is(.annotation-pin,.annotation-region,.annotation-composer,.annotation-screenshot-preview,.annotation-selection-options) {visibility:hidden}
 .annotation-grip:focus-visible {outline:2px solid #59adff;outline-offset:2px}
 @media(max-width:440px) {.annotation-bar {white-space:normal;height:auto}.annotation-bar-label {min-width:0;overflow-wrap:anywhere}}
+.annotation-detached {position:absolute;bottom:110px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;max-width:calc(100% - 32px);overflow:auto;white-space:nowrap;padding:3px 6px 3px 10px;border-radius:10px;background:#242424;color:#eee;font-size:12px;pointer-events:auto}
+.annotation-layer[data-suspended] .annotation-detached {visibility:hidden}

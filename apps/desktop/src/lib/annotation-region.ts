@@ -25,7 +25,7 @@ export type RegionTarget = {
   box?: RegionRect;
 };
 
-export type Annotation = { id: number; rect: RegionRect; pin: { x: number; y: number }; comment: string; target: RegionTarget | null };
+export type Annotation = { id: number; rect: RegionRect; pin: { x: number; y: number }; comment: string; target: RegionTarget | null; projection?: string };
 export type AnnotationImage = { data: string; mimeType: string };
 
 const REGION_TIMEOUT_MS = 8000;
@@ -71,6 +71,23 @@ export function annotationViewerFrames(documentId?: string) {
   return Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe.viewer-iframe[data-renderer="molstar"]'))
     .filter(item => (!documentId || item.dataset.documentId === documentId)
       && !item.closest("[hidden], [inert], .page-surface:not([data-workspace-visible])"));
+}
+
+type ViewerWindow = Window & {
+  BuretteViewer?: { plugin?: { canvas3d?: {
+    camera?: { projectionView?: ArrayLike<number> };
+    didDraw?: { subscribe(callback: () => void): { unsubscribe(): void } };
+  } } };
+};
+
+export function annotationCanvas(frame: HTMLIFrameElement) {
+  return (frame.contentDocument?.defaultView as ViewerWindow | null)?.BuretteViewer?.plugin?.canvas3d;
+}
+
+export function annotationProjection(frame: HTMLIFrameElement) {
+  const { left, top, width, height } = frame.getBoundingClientRect();
+  const matrix = annotationCanvas(frame)?.camera?.projectionView;
+  return [left, top, width, height, ...(matrix ? Array.from(matrix) : [])].join(",");
 }
 
 function frameAction<T>(frame: HTMLIFrameElement, action: Record<string, unknown>): Promise<T | null> {
@@ -122,16 +139,19 @@ export async function captureAnnotatedView(annotations: Annotation[], documentId
   const frame = annotationViewerFrames(documentId).find((candidate) => {
     const r = candidate.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return false;
-    if (!first) return true;
+    if (!first || first.projection && documentId) return true;
     const x = first.rect.left + first.rect.width / 2, y = first.rect.top + first.rect.height / 2;
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   });
   if (!frame) return null;
   const frameRect = frame.getBoundingClientRect();
-  const marks = annotations.map(({ rect, pin }, index) => ({ index: index + 1,
+  const projection = annotationProjection(frame);
+  const marks = annotations.flatMap(({ rect, pin, projection: original }, index) => original && original !== projection ? [] : [{ index: index + 1,
     left: rect.left - frameRect.left, top: rect.top - frameRect.top, width: rect.width, height: rect.height,
-    pinX: pin.x - frameRect.left, pinY: pin.y - frameRect.top }));
+    pinX: pin.x - frameRect.left, pinY: pin.y - frameRect.top }]);
+  if (annotations.length && !marks.length) return null;
   const shot = await frameAction<{ dataUri: string; mimeType: string }>(frame, { type: "annotation_snapshot", marks });
+  if (marks.length && projection !== annotationProjection(frame)) return null;
   return shot?.dataUri ? { data: shot.dataUri.replace(/^data:[^,]*,/, ""), mimeType: shot.mimeType } : null;
 }
 

@@ -83,6 +83,15 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
   document.elementsFromPoint = () => [frame];
   inner.elementFromPoint = () => canvas;
   const target = frame.contentWindow!;
+  const projectionView = [1, 0, 0, 1];
+  let redraw = () => {};
+  Object.assign(target, { BuretteViewer: { plugin: { canvas3d: {
+    camera: { projectionView },
+    didDraw: { subscribe(listener: () => void) {
+      redraw = listener;
+      return { unsubscribe() { redraw = () => {}; } };
+    } },
+  } } } });
   const reply = (id: string, result: object) => browser.dispatchEvent(new browser.MessageEvent('message', {
     source: target,
     data: { source: 'burette-agent-viewer', body: { type: 'agent-action-result', id, result: { ok: true, result } } },
@@ -162,8 +171,25 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     });
     await click('[aria-label="Take a screenshot"]');
     expect(host.querySelector('img')?.src).toContain('scene');
+    const originalBounds = frame.getBoundingClientRect;
+    expect(host.querySelector('.annotation-region')).toBeTruthy();
+    frame.getBoundingClientRect = () => new browser.DOMRect(0, 0, 350, 400);
+    await act(async () => redraw());
+    expect(host.querySelector('.annotation-region')).toBeNull();
+    expect(host.querySelector('.annotation-pin')).toBeNull();
+    expect(host.querySelector('.annotation-detached button')?.getAttribute('aria-label')).toContain('Check position');
+    expect(host.querySelector('img')?.src).toContain('scene');
+    frame.getBoundingClientRect = originalBounds;
+    await act(async () => redraw());
     await click('.annotation-pin');
     await fill('Changed');
+    projectionView[0] = 2;
+    await act(async () => redraw());
+    expect(host.querySelector('.annotation-region')).toBeNull();
+    expect(host.querySelector('input')?.value).toBe('Changed');
+    projectionView[0] = 1;
+    await act(async () => redraw());
+    expect(host.querySelector('.annotation-region')).toBeTruthy();
     await render(0);
     expect(host.textContent).toContain('Annotating · 0');
     expect(host.querySelector('input')).toBeNull();

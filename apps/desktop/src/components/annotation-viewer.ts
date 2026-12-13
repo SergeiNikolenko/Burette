@@ -1,12 +1,14 @@
 import { useEffect, useEffectEvent } from "react";
-import { annotationViewerFrames } from "../lib/annotation-region";
+import { annotationCanvas, annotationProjection, annotationViewerFrames } from "../lib/annotation-region";
 
-export type ScenePoint = { clientX: number; clientY: number };
+export type ScenePoint = { clientX: number; clientY: number; projection?: string };
 
 type SceneInput = {
   enabled: boolean;
   documentId?: string;
   through: boolean;
+  watchProjection?: string;
+  onProjection: (projection: string) => void;
   onStart: (point: ScenePoint) => boolean;
   onMove: (point: ScenePoint) => void;
   onEnd: (point: ScenePoint) => void;
@@ -15,7 +17,7 @@ type SceneInput = {
 };
 
 export function useAnnotationViewer(input: SceneInput) {
-  const { enabled, documentId, through } = input;
+  const { enabled, documentId, through, watchProjection } = input;
   const latest = useEffectEvent(() => input);
   useEffect(() => {
     if (!enabled) return;
@@ -27,6 +29,11 @@ export function useAnnotationViewer(input: SceneInput) {
       const viewer = frame;
       const doc = viewer?.contentDocument;
       if (!viewer || !doc?.head) return;
+      const sync = () => latest().onProjection(annotationProjection(viewer));
+      const resize = watchProjection && window.ResizeObserver ? new window.ResizeObserver(sync) : null;
+      resize?.observe(viewer);
+      const draw = watchProjection ? annotationCanvas(viewer)?.didDraw?.subscribe(sync) : undefined;
+      if (watchProjection) sync();
       const point = (event: PointerEvent) => {
         const bounds = viewer.getBoundingClientRect();
         return { clientX: event.clientX + bounds.left, clientY: event.clientY + bounds.top };
@@ -49,7 +56,7 @@ export function useAnnotationViewer(input: SceneInput) {
         if (pointer !== event.pointerId) return;
         pointer = undefined;
         event.stopPropagation();
-        if (event.type === "pointerup") latest().onEnd(point(event));
+        if (event.type === "pointerup") latest().onEnd({ ...point(event), projection: annotationProjection(viewer) });
         else latest().onCancel();
       };
       const style = doc.createElement("style");
@@ -75,6 +82,8 @@ export function useAnnotationViewer(input: SceneInput) {
       detach = () => {
         if (pointer != null) latest().onCancel();
         style.remove();
+        resize?.disconnect();
+        draw?.unsubscribe();
         observer.disconnect();
         doc.removeEventListener("pointerdown", start, true);
         doc.removeEventListener("pointermove", move, true);
@@ -97,5 +106,5 @@ export function useAnnotationViewer(input: SceneInput) {
     frames.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-source-preview-role", "data-workspace-visible", "hidden", "inert"] });
     connect();
     return () => { frames.disconnect(); frame?.removeEventListener("load", bind); detach(); };
-  }, [enabled, documentId, through]);
+  }, [enabled, documentId, through, watchProjection]);
 }
