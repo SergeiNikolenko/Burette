@@ -1,3 +1,10 @@
+class AnnotationImageUploadError extends Error {
+  constructor(cause) {
+    super('This chat cannot receive the screenshot. Your notes are saved.', { cause });
+    this.name = 'AnnotationImageUploadError';
+  }
+}
+
 export function createAnnotationDelivery(app, isClosed) {
   let pending = false;
   return {
@@ -13,12 +20,17 @@ export function createAnnotationDelivery(app, isClosed) {
         const picture = image ? [{ type: 'image', data: image.data, mimeType: image.mimeType }] : [];
         const attachToContext = image && !capabilities.message.image;
         if (attachToContext && !capabilities.updateModelContext?.image) {
-          throw new Error('This chat cannot receive the screenshot. Your notes are saved.');
+          throw new AnnotationImageUploadError();
         }
         if (capabilities.updateModelContext) {
           const payload = attachToContext ? { ...context, content: [...context.content, ...picture] } : context;
-          const update = await app.updateModelContext(payload);
-          if (update?.isError) throw new Error('The chat rejected the annotation context. Your notes are saved.');
+          try {
+            const update = await app.updateModelContext(payload);
+            if (update?.isError) throw new Error('The chat rejected the annotation context. Your notes are saved.');
+          } catch (error) {
+            if (attachToContext) throw new AnnotationImageUploadError(error);
+            throw error;
+          }
         }
         if (isClosed()) throw new Error('The workspace is closed.');
         const content = [{ type: 'text', text }, ...(attachToContext ? [] : picture)];

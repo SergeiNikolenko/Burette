@@ -32,7 +32,7 @@ test('a rejected attachment never degrades to an unmarked text message', async (
     sendMessage: async value => sent.push(value),
   };
   const delivery = createAnnotationDelivery(app, () => false);
-  await assert.rejects(delivery.send(batch), /Image rejected/);
+  await assert.rejects(delivery.send(batch), { name: 'AnnotationImageUploadError' });
   app.getHostCapabilities = () => ({ message: {} });
   await assert.rejects(delivery.send(batch), /cannot receive/);
   app.getHostCapabilities = () => ({ message: { text: {} }, updateModelContext: { text: {} } });
@@ -41,4 +41,30 @@ test('a rejected attachment never degrades to an unmarked text message', async (
   app.getHostCapabilities = () => ({ message: { image: {} } });
   await delivery.send(batch);
   assert.deepEqual(sent[0].content[1], { type: 'image', ...batch.image });
+});
+
+test('a context image failure allows one explicit text delivery and never resends an ambiguous post', async () => {
+  for (const reject of [true, false]) {
+    const posts = [];
+    const delivery = createAnnotationDelivery({
+      getHostCapabilities: () => ({ message: { text: {} }, updateModelContext: { text: {}, image: {} } }),
+      updateModelContext: async ({ content }) => {
+        if (!content.some(item => item.type === 'image')) return {};
+        if (reject) throw new Error('Connection lost');
+        return { isError: true };
+      },
+      sendMessage: async message => { posts.push(message); },
+    }, () => false);
+    await assert.rejects(delivery.send(batch), { name: 'AnnotationImageUploadError' });
+    assert.equal(posts.length, 0);
+    await delivery.send({ ...batch, image: null });
+    assert.deepEqual(posts, [{ role: 'user', content: [{ type: 'text', text: batch.text }] }]);
+  }
+  let attempts = 0;
+  const delivery = createAnnotationDelivery({
+    getHostCapabilities: () => ({ message: { text: {}, image: {} } }),
+    sendMessage: async () => { attempts++; throw new Error('Connection lost'); },
+  }, () => false);
+  await assert.rejects(delivery.send(batch), { name: 'Error', message: 'Connection lost' });
+  assert.equal(attempts, 1);
 });
