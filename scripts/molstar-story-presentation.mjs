@@ -1,17 +1,18 @@
+import { followStoryCallouts, pairedCallout } from './molstar-story-callouts.mjs';
+import { bindTrajectoryCallouts } from './molstar-story-trajectory.mjs';
+
 // Adapt only snapshots owned by the current MVS Story. The source snapshots
 // remain intact, so choosing another preset never destroys the authored data.
 function styleCallout(transform) {
   const node = transform.params?.node;
   const parts = node?.children;
-  if (!node?.params?.label_background_color || node.custom?.molstar_mesh_params || parts?.length !== 2) return transform;
-  const label = parts.find(part => part.params?.kind === 'label')?.params;
-  const tube = parts.find(part => part.params?.kind === 'tube');
-  const anchor = label?.position;
-  if (!tube || !Array.isArray(anchor) || anchor.length !== 3 || !anchor.every(Number.isFinite)) return transform;
-  if (![tube.params.start, tube.params.end].some(point => Array.isArray(point) && anchor.every((value, i) => value === point[i]))) return transform;
+  if (!node?.params?.label_background_color || node.custom?.molstar_mesh_params) return transform;
+  const pair = pairedCallout(parts);
+  if (!pair) return transform;
+  const { label, tube } = pair;
   const radius = label.label_size * 0.085;
-  if (!(tube.params.radius > 0 && tube.params.radius < radius && Number.isFinite(radius))) return transform;
-  const children = parts.map(part => part === tube ? { ...tube, params: { ...tube.params, radius } } : part);
+  if (!(tube.radius > 0 && tube.radius < radius && Number.isFinite(radius))) return transform;
+  const children = parts.map(part => part.params === tube ? { ...part, params: { ...tube, radius } } : part);
   return { ...transform, params: { ...transform.params, node: { ...node, children } } };
 }
 
@@ -115,11 +116,14 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
   const state = plugin.state;
   const original = state.setSnapshot;
   const cache = new WeakMap();
+  let stopCallouts;
   let queue = Promise.resolve();
   const belongsToStory = snapshot => Array.from(plugin.managers.snapshot.state.entries)
     .some(entry => entry.snapshot === snapshot);
 
   async function apply(snapshot) {
+    stopCallouts?.();
+    stopCallouts = undefined;
     const settings = presentation.settings();
     // Animated MVS tracks own additional frame trees. This adapter handles
     // ordinary Story steps; never silently flatten a scientific animation.
@@ -152,9 +156,11 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
       await presentation.appearance(settings.appearance);
       if (!data) {
         await presentation.automatic();
+        await bindTrajectoryCallouts(plugin);
         cache.set(snapshot, { appearance: settings.appearance, data: state.data.getSnapshot(), camera });
       }
       await presentation.camera(camera);
+      stopCallouts = followStoryCallouts(plugin);
     } finally {
       canvas?.resume();
       canvas?.requestDraw();
@@ -167,5 +173,8 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
     return task;
   };
   state.setSnapshot = wrapped;
-  return () => { if (state.setSnapshot === wrapped) state.setSnapshot = original; };
+  return () => {
+    stopCallouts?.();
+    if (state.setSnapshot === wrapped) state.setSnapshot = original;
+  };
 }

@@ -3994,9 +3994,9 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
   flex: 1 1 auto;
   overflow: hidden;
   color: var(--buret-molstar-muted-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4149,6 +4149,8 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
   box-shadow: 0 0 0 1px var(--buret-molstar-accent);
 }
 .buret-tree-label {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4156,7 +4158,7 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
   line-height: 1.25;
 }
 .buret-tree-note {
-  flex: 0 1 auto;
+  flex: 0 2 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4190,6 +4192,9 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
 /* The picked row keeps a mark of its own so a left click reads as having done
    something even when the hover block has moved on. A coloured outline shouted
    over a panel that is otherwise greyscale; a flat tint carries it quietly. */
+.buret-tree-row[data-linked] {
+  background: var(--buret-molstar-hover-background);
+}
 .buret-tree-item[data-selected="true"] > .buret-tree-row {
   background: color-mix(in srgb, var(--buret-molstar-text) 9%, transparent);
   border-radius: 8px;

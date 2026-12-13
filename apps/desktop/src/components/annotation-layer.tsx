@@ -5,6 +5,8 @@ import { ShortcutTooltip } from "./shortcut-tooltip";
 import { formatAccelerator } from "../lib/keyboard-shortcuts";
 import { Annotate, Camera, Check, Compare, Delete, Eye, EyeOff, FileImage, X } from "./ui/app-icons";
 import { useAnnotationViewer, type ScenePoint } from "./annotation-viewer";
+import { useStorySource } from "../hooks/use-story-source";
+import type { ShellViewState } from "./types";
 import "./annotation-layer.css";
 
 const CLICK_BOX = 16;
@@ -51,6 +53,22 @@ export function AnnotateToggle({ className, compact = false }: { className?: str
 
 type LayerProps = { documentTitle: string; documentId?: string; storyStep?: number; picksResidues: boolean };
 type Notes = { annotations: Annotation[]; draft: Draft | null; snapshot: AnnotationImage | null };
+
+type AnnotationWorkspace = Pick<ShellViewState, "tabs" | "activeTab" | "activeTabId" | "documents" | "activeDocument" | "structureStories">;
+
+export function WorkspaceAnnotationLayer({ state }: { state: AnnotationWorkspace }) {
+  const source = useStorySource(state.tabs, state.activeTabId, state.documents);
+  const tab = source?.tab ?? state.activeTab;
+  if (!tab || tab.location.kind === "launcher") return null;
+  const document = source?.document ?? state.activeDocument;
+  return <AnnotationLayer
+    key={`${tab.id}:${document?.id ?? JSON.stringify(tab.location)}`}
+    documentId={document?.id}
+    documentTitle={document?.title ?? "Burette"}
+    storyStep={document ? state.structureStories?.[document.id]?.stepIndex : undefined}
+    picksResidues={document?.renderer === "molstar"}
+  />;
+}
 
 export function AnnotationLayer({ documentTitle, documentId, storyStep, picksResidues }: LayerProps) {
   const active = useAnnotationStore((state) => state.active);

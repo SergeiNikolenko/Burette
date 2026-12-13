@@ -174,7 +174,7 @@ try {
   const mvs = makeMvsHarness(true);
   await mvs.runNormalize(true);
   assert.equal(mvs.getCommits(), 1);
-  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.backgroundOpacity, 1);
+  assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.backgroundOpacity, 0.96);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.borderWidth, 0);
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.fontWeight, 'normal');
   assert.equal(mvs.cellMap.get('lbl-bg-shape').obj.data.repr.props.sizeFactor, 1.1);

@@ -29,7 +29,7 @@ assert.ok(protocol);
 const listed = await rpc('tools/list', {});
 const expected = ['preview_pdb_structure', 'preview_molecular_file', 'render_molecular_scene', 'open_molecular_editor', 'control_molecular_editor',
   'open_workspace_tab', 'open_app', 'open_structure_file', 'open_sketch_file', 'prepare_structure_content',
-  'search_pdb_mentions'];
+  'search_pdb_mentions', 'preview_molecule_grid', 'preview_docking_poses'];
 assert.deepEqual(listed.tools.map((tool) => tool.name).sort(), expected.sort());
 const call = (name, args) => rpc('tools/call', { name, arguments: args });
 const preview = await call('preview_pdb_structure', { pdbId: '1CRN' });

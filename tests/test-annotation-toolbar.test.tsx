@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AnnotationLayer, AnnotateToggle, shouldCompactAnnotateToggle } from '../apps/desktop/src/components/annotation-layer';
+import { AnnotationLayer, AnnotateToggle, WorkspaceAnnotationLayer, shouldCompactAnnotateToggle } from '../apps/desktop/src/components/annotation-layer';
 import { useAnnotationStore } from '../apps/desktop/src/stores/annotation-store';
 import { deliverAnnotations } from '../apps/desktop/src/lib/annotation-region';
 
@@ -45,4 +45,114 @@ test('explicit captured screenshot is sent once with molecular context', async (
   expect(await deliverAnnotations('1STP', [{id: 1,rect: {left:0,top:0,width:10,height:10},pin:{x:0,y:0},comment:'Explain this atom',target:{surface:'molstar',atomCount:1,atomIdentities:[{chain:'A',sequence:300,compId:'BTN',atomName:'O1',atomIndex:9}]}}], image)).toBe('sent');
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({image,text:expect.stringContaining('BTN300 O1')});
+});
+
+test('Story focus keeps notes on the visible molecule, with the wheel and viewer buttons live', async () => {
+  const { Window } = await import('happy-dom');
+  const { act } = await import('react');
+  const { useWorkspacePanesStore } = await import('../apps/desktop/src/stores/workspace-panes-store');
+  const browser = new Window({ url: 'http://localhost/' });
+  const globals = new Map<string, PropertyDescriptor | undefined>();
+  for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLIFrameElement', 'HTMLCanvasElement', 'Node', 'Event', 'MutationObserver', 'IS_REACT_ACT_ENVIRONMENT'] as const) {
+    globals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    const value = key === 'IS_REACT_ACT_ENVIRONMENT' ? true : key === 'window' ? browser : browser[key];
+    Object.defineProperty(globalThis, key, { configurable: true, value, writable: true });
+  }
+  const { createRoot } = await import('react-dom/client');
+  const host = document.createElement('div');
+  const frame = document.createElement('iframe');
+  frame.className = 'viewer-iframe';
+  frame.dataset.renderer = 'molstar';
+  frame.dataset.documentId = 'second';
+  document.body.append(frame, host);
+  const root = createRoot(host);
+  const inner = frame.contentDocument!;
+  const canvas = inner.createElement('canvas');
+  const info = inner.createElement('button');
+  info.setAttribute('aria-label', 'Story panel');
+  const controls = inner.createElement('div');
+  controls.className = 'buret-docking-poses';
+  const trajectory = inner.createElement('div');
+  trajectory.className = 'buret-story-trajectory';
+  const slider = inner.createElement('input');
+  slider.className = 'buret-docking-pose-slider';
+  slider.value = '1';
+  trajectory.append(slider);
+  controls.append(info, trajectory);
+  inner.body.append(canvas, controls);
+  document.elementsFromPoint = () => [frame];
+  inner.elementFromPoint = () => canvas;
+  const target = frame.contentWindow!;
+  target.postMessage = (message) => queueMicrotask(() => browser.dispatchEvent(new browser.MessageEvent('message', {
+    source: target,
+    data: { source: 'burette-agent-viewer', body: { type: 'agent-action-result', id: message.body.id,
+      result: { ok: true, result: { surface: 'molstar', atomCount: 1 } } } },
+  })));
+  const tabs = ['first', 'second'].map(id => ({ id, location: { kind: 'file' as const, path: id }, back: [], forward: [] }));
+  const documents = tabs.map(({ id }) => ({ id, path: id, title: id, renderer: 'molstar', extension: 'mvsx', runtimePath: id, byteCount: 2 }));
+  const tool = { id: 'story', pane: 'right', location: { kind: 'tool', area: 'right', tool: 'story' } } as const;
+  const previousSelection = useWorkspacePanesStore.getState().selectedTabs;
+  const render = async (focus: number, stepIndex = 1) => {
+    const pages = [...tabs, { ...tool, back: [], forward: [] }];
+    const activeTab = pages[focus];
+    const second = { documentId: 'second', stepIndex, stepCount: 3, fileName: 'second', stage: 'Scene', summary: '', comparison: null };
+    await act(async () => root.render(<WorkspaceAnnotationLayer state={{ tabs: pages, activeTab, activeTabId: activeTab.id,
+      documents, activeDocument: documents[focus] ?? null, structureStories: { second } }} />));
+  };
+  const pointer = async (element: Element, type: string) => act(async () => {
+    element.dispatchEvent(new browser.PointerEvent(type, { pointerId: 1, bubbles: true, button: 0, clientX: 44, clientY: 64 }));
+  });
+  try {
+    useWorkspacePanesStore.setState({ selectedTabs: { main: 'second' } });
+    useAnnotationStore.setState({ active: true });
+    await render(1);
+    await pointer(canvas, 'pointerdown');
+    await pointer(canvas, 'pointerup');
+    const input = host.querySelector('input')!;
+    expect(input).toBeTruthy();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(browser.HTMLInputElement.prototype, 'value')!.set!.call(input, 'Check position');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(host.textContent).toContain('Annotating · 1');
+    await render(2);
+    expect(host.querySelector('.annotation-surface')).toBeNull();
+    expect(host.textContent).toContain('Annotating · 1');
+    let zoom = 0, toggles = 0;
+    canvas.addEventListener('wheel', () => zoom++);
+    info.addEventListener('pointerdown', () => toggles++);
+    canvas.dispatchEvent(new browser.WheelEvent('wheel', { bubbles: true, deltaY: 10 }));
+    await pointer(info, 'pointerdown');
+    await pointer(info, 'pointerup');
+    expect([zoom, toggles, host.querySelector('form')]).toEqual([1, 1, null]);
+    const updateControls = (open: boolean, value: string) => act(async () => {
+      controls.classList.toggle('buret-docking-poses-files-open', open);
+      info.setAttribute('aria-expanded', String(open));
+      slider.value = value;
+      slider.setAttribute('aria-valuetext', 'Frame ' + value);
+      await new Promise(resolve => setTimeout(resolve, 5));
+    });
+    await updateControls(true, '1');
+    expect(host.querySelector('.annotation-layer[data-suspended]')).toBeTruthy();
+    await updateControls(false, '2');
+    expect(host.querySelector('.annotation-layer[data-suspended]')).toBeNull();
+    expect(host.textContent).toContain('Annotating · 0');
+    await updateControls(false, '1');
+    expect(host.textContent).toContain('Annotating · 1');
+    await render(2, 2);
+    expect(host.textContent).toContain('Annotating · 0');
+    await render(1);
+    expect(host.textContent).toContain('Annotating · 1');
+    await render(0);
+    expect(host.textContent).toContain('Annotating · 0');
+  } finally {
+    await act(async () => root.unmount());
+    useWorkspacePanesStore.setState({ selectedTabs: previousSelection });
+    await browser.happyDOM.close();
+    for (const [key, descriptor] of globals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
 });

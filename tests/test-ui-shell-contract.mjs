@@ -6086,7 +6086,6 @@ assert.match(previewViewer, /group: String\(cell\.obj\.type\?\.name \|\| ''\) ==
 assert.match(previewViewer, /root\.appendChild\(sceneTreeSectionElement\('Structures'\)\)/);
 assert.match(previewViewer, /root\.appendChild\(sceneTreeSectionElement\('Annotations'\)\)/);
 assert.match(previewViewer, /function updateSceneTreeStoryCaption\(\)/);
-assert.match(previewViewer, /caption\.textContent = `\$\{story\.stepIndex \+ 1\}\/\$\{story\.stepCount\} · \$\{story\.current\?\.title \|\| 'Story state'\}`/);
 assert.match(previewShell, /data-buret-scene-tree-story/);
 assert.match(previewRuntimeCss, /\.buret-tree-section \{/);
 // The tree is a control surface: a drag across it must not paint a text

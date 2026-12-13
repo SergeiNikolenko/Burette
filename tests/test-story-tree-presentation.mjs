@@ -8,7 +8,7 @@ test('Story tree hides import plumbing and empty components without changing sta
   const cells = new Map();
   const children = new Map();
   function node(ref, parent, name, transformer = '', elements) {
-    cells.set(ref, { transform: { transformer: { id: transformer } }, obj: { label: ref, type: { name }, data: { elementCount: elements } }, state: {} });
+    cells.set(ref, { transform: { parent, transformer: { id: transformer } }, obj: { label: ref, type: { name }, data: { elementCount: elements } }, state: {} });
     children.set(parent, [...(children.get(parent) || []), ref]);
   }
   node('receptor', 'root', 'Data');
@@ -21,6 +21,7 @@ test('Story tree hides import plumbing and empty components without changing sta
   node('pocket', 'structure', 'Structure', '', 49);
   node('contacts', 'root', 'Primitive Data');
   const deps = {
+    document: { getElementById: () => null }, window: {},
     activeSdfCollectionVisibilityState: null, activeDockingPoseCollectionState: null, activeXyzFrameOverlayState: null,
     sceneTreeChildRefs: () => ({ children, rootRef: 'root' }), sceneTreeColorTargets: () => new Map(),
     isSceneTreeDecorator: () => false, molstarStoryState: () => ({ available: true }),

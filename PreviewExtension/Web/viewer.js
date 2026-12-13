@@ -415,7 +415,7 @@
     if (!target?.closest) return null;
     const control = target.closest(
       '#buret-toolbar button, .buret-viewport-rail button, ' +
-      '.buret-corner-toggle, .buret-docking-poses button, ' +
+      '.buret-corner-toggle, .buret-docking-poses button, #buret-scene-tree button, ' +
       '.msp-plugin button[aria-label], .msp-plugin button[title], ' +
       '.msp-plugin [role="button"][aria-label], .msp-plugin [role="button"][title], ' +
       '.msp-plugin select[aria-label], .msp-plugin select[title], ' +
@@ -3341,8 +3341,8 @@
           && primitives.every(item => isWhiteMvsColorValue(item?.params?.label_color));
         const patch = {};
         if (hasAuthoredBg) {
-          if (custom.backgroundOpacity === undefined && reprProps.backgroundOpacity !== 1) {
-            patch.backgroundOpacity = 1;
+          if (custom.backgroundOpacity === undefined && reprProps.backgroundOpacity !== 0.96) {
+            patch.backgroundOpacity = 0.96;
           }
           if ((options.label_opacity === undefined || Number(options.label_opacity) >= 0.85) && reprProps.alpha !== undefined && reprProps.alpha < 1) {
             patch.alpha = 1;
@@ -9001,6 +9001,14 @@ SOFTWARE.
   // an element-symbol theme, which is how atom-level representations are painted.
   function sceneTreeRepresentationTint(representation) {
     const theme = representation?.cell?.transform?.params?.colorTheme;
+    if (theme?.name === 'mvs-multilayer') {
+      const carbon = theme.params?.layers?.filter(layer => {
+        const rows = layer.selection?.params?.args;
+        return rows?.length === 1 && rows[0].args?.type_symbol === 'C' && Object.keys(rows[0].args).length === 1;
+      });
+      const tint = carbon?.length === 1 && carbon[0].theme;
+      return tint?.name === 'uniform' && Number.isFinite(tint.params?.value) ? tint.params.value : null;
+    }
     if (theme?.name === 'uniform') {
       return Number.isFinite(theme.params?.value) ? theme.params.value : null;
     }
@@ -9049,7 +9057,7 @@ SOFTWARE.
     const stem = extensionMatch ? fileName.slice(0, -extensionMatch[0].length) : fileName;
     const words = stem
       .replace(/[_-]+/g, ' ')
-      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
       .replace(/\s+/g, ' ')
       .trim();
     let label = words;
@@ -9074,6 +9082,14 @@ SOFTWARE.
       if (kind) counts.set(kind, (counts.get(kind) || 0) + 1);
     }
     if (counts.size === 0) return null;
+    if (counts.get('label') === 1) {
+      const text = children.find(child => child.params?.kind === 'label')?.params?.text;
+      if (typeof text === 'string' && text.trim()) return { label: text.trim().slice(0, 256), note: '' };
+    }
+    const tooltip = children.length === 1 && children[0]?.params?.tooltip;
+    if (typeof tooltip === 'string' && tooltip.trim() && !tooltip.includes('<')) {
+      return { label: tooltip.split(/:\s/)[0].trim().slice(0, 256), note: '' };
+    }
     const total = Array.from(counts.values()).reduce((sum, count) => sum + count, 0);
     // A scene usually holds one primitive per row, so the plural form and a
     // count of "1" beside it would both be noise.
@@ -9082,6 +9098,8 @@ SOFTWARE.
       angle_measurement: ['Angle', 'Angles'],
       label: ['Label', 'Labels'],
       line: ['Line', 'Lines'],
+      lines: ['Lines', 'Lines'],
+      mesh: ['Mesh', 'Meshes'],
       tube: ['Tube', 'Tubes'],
       arrow: ['Arrow', 'Arrows'],
       ellipse: ['Ellipse', 'Ellipses'],
@@ -9140,6 +9158,7 @@ SOFTWARE.
   function sceneTreeNodes(viewer) {
     const state = viewer?.plugin?.state?.data;
     if (!state?.cells) return [];
+    const story = molstarStoryState().available;
     const cachedRoots = new Set();
     for (const scene of [activeSdfCollectionVisibilityState, activeDockingPoseCollectionState, activeXyzFrameOverlayState]) {
       if (scene?.viewer !== viewer) continue;
@@ -9204,8 +9223,11 @@ SOFTWARE.
             && state.cells.get(cell.transform.parent)?.obj?.data?.frameCount === 1;
           const plainStructure = cell.transform.transformer?.id === 'ms-plugin.structure-from-model'
             && siblingCount === 1 && cell.obj.label === 'Model' && childRefs.length > 0;
-          if (singleTrajectory || singleModel || plainStructure || (molstarStoryState().available && (
-            (['Trajectory', 'Model'].includes(objectName) && childRefs.length === 1)
+          if (singleTrajectory || singleModel || plainStructure || (story && (
+            (objectName === 'Trajectory' && childRefs.length === 1)
+            || (objectName === 'Model' && siblingCount === 1 && childRefs.length > 0)
+            || (cell.transform.transformer?.id === 'ms-plugin.parse-cif' && childRefs.length === 1)
+            || (cell.transform.transformer?.id === 'mvs.mvs-build-primitive-shape' && childRefs.length === 1)
             || cell.transform.transformer?.id === 'ms-plugin.structure-from-model'
           ))) {
             nodes.push(...build(chain));
@@ -9251,7 +9273,9 @@ SOFTWARE.
       }
       return nodes;
     };
-    return build([rootRef]);
+    const nodes = build([rootRef]);
+    if (!story || document.getElementById('buret-scene-tree')?.classList.contains('hidden')) return nodes;
+    return window.molstar?.BuretteStory?.describeScene?.(state, nodes) ?? nodes;
   }
 
   function reconcileSceneTreeExpansion(nodes) {
@@ -9305,6 +9329,8 @@ SOFTWARE.
     const row = document.createElement('div');
     row.className = 'buret-tree-row';
     row.dataset.ref = node.ref;
+    if (node.linkedRef) row.dataset.linkedRef = node.linkedRef;
+    if (node.group === 'annotations' && node.linkedRef) row.dataset.focusRef = node.linkedRef;
 
     if (expandable) {
       const twisty = document.createElement('button');
@@ -9323,7 +9349,8 @@ SOFTWARE.
 
     const bar = document.createElement('span');
     bar.className = 'buret-tree-bar';
-    bar.style.background = SCENE_TREE_TYPE_COLOR[node.typeClass] || SCENE_TREE_TYPE_COLOR.Object;
+    bar.style.background = Number.isFinite(node.marker) ? sceneTreeColorHex(node.marker)
+      : SCENE_TREE_TYPE_COLOR[node.typeClass] || SCENE_TREE_TYPE_COLOR.Object;
     row.appendChild(bar);
 
     if (sceneTreeSelectedRef === node.ref) item.dataset.selected = 'true';
@@ -9346,7 +9373,13 @@ SOFTWARE.
       note.textContent = node.note;
       trigger.appendChild(note);
     }
-    trigger.title = node.note ? `${node.label} — ${node.note}` : node.label;
+    const detail = node.group === 'annotations' ? 'Annotation' : node.detail || node.note;
+    const description = [node.label, detail].filter(Boolean).join(' — ');
+    trigger.title = description;
+    if (node.linkedRef || node.colorable) {
+      trigger.setAttribute('aria-description', [detail, 'Double-click to focus'].filter(Boolean).join('. '));
+      trigger.title = `${description}. Double-click to focus`.slice(0, 96);
+    }
     row.appendChild(trigger);
 
     const actions = document.createElement('span');
@@ -9416,8 +9449,12 @@ SOFTWARE.
       return;
     }
     caption.classList.remove('hidden');
-    caption.textContent = `${story.stepIndex + 1}/${story.stepCount} · ${story.current?.title || 'Story state'}`;
-    caption.title = String(story.current?.title || '');
+    const index = story.stepIndex + 1;
+    const title = String(story.current?.title || '').trim().replace(/^(\d+)\s*[·.)]\s+/u,
+      (prefix, number) => Number(number) === index ? '' : prefix);
+    const position = `${index}/${story.stepCount}`;
+    caption.textContent = title && title !== `Step ${index}` ? `${position}  ${title}` : position;
+    caption.title = caption.textContent;
   }
 
   function sceneTreeSectionElement(title) {
@@ -9490,14 +9527,38 @@ SOFTWARE.
     updateSceneTreeExpandButton();
   }
 
+  function previewSceneTreeRow(row) {
+    const plugin = activeMolstarViewer()?.plugin;
+    const state = plugin?.state?.data;
+    if (!state?.cells || !window.molstar?.BuretteStory?.highlight) return;
+    const refs = [];
+    if (row && row.parentElement?.dataset.hidden !== 'true') {
+      const { children } = sceneTreeChildRefs(state);
+      const collect = ref => {
+        const cell = state.cells.get(ref);
+        if (!cell || cell.state?.isHidden) return;
+        if (cell.obj?.data?.repr?.getAllLoci) refs.push(ref);
+        else for (const child of children.get(ref) || []) collect(child);
+      };
+      collect(row.dataset.ref);
+      if (row.dataset.linkedRef) collect(row.dataset.linkedRef);
+    }
+    void window.molstar.BuretteStory.highlight(plugin, refs).catch(error => debug(`Scene highlight failed: ${error}`));
+  }
+
   // One block slides between rows instead of every row painting its own hover fill.
   function moveSceneTreeHighlight(row, options = {}) {
+    if ((row?.dataset.ref || '') !== sceneTreeHoverRef) previewSceneTreeRow(row);
     const highlight = document.querySelector('#buret-scene-tree .buret-tree-highlight');
-    if (!highlight) return;
-    const root = highlight.parentElement;
+    const root = highlight?.parentElement;
+    root?.querySelector('.buret-tree-row[data-linked]')?.removeAttribute('data-linked');
+    if (row?.dataset.linkedRef) {
+      const linked = root?.querySelector(`.buret-tree-row[data-ref="${CSS.escape(row.dataset.linkedRef)}"]`);
+      if (linked) linked.dataset.linked = 'true';
+    }
     if (!row || !root) {
       sceneTreeHoverRef = '';
-      highlight.classList.remove('buret-tree-highlight-active');
+      highlight?.classList.remove('buret-tree-highlight-active');
       return;
     }
     sceneTreeHoverRef = row.dataset.ref || '';
@@ -11281,7 +11342,7 @@ SOFTWARE.
   function onSceneTreeDoubleClick(event) {
     const row = event.target.closest('.buret-tree-row');
     if (!row?.dataset.ref || event.target.closest('.buret-tree-actions, .buret-tree-twisty')) return;
-    focusSceneTreeNode(row.dataset.ref);
+    focusSceneTreeNode(row.dataset.focusRef || row.dataset.ref);
   }
 
   function onSceneTreeContextMenu(event) {
@@ -12832,6 +12893,9 @@ SOFTWARE.
       panel.addEventListener('pointerleave', () => moveSceneTreeHighlight(null));
       panel.addEventListener('focusin', event => {
         moveSceneTreeHighlight(event.target.closest('.buret-tree-row'));
+      });
+      panel.addEventListener('focusout', event => {
+        if (!panel.contains(event.relatedTarget)) moveSceneTreeHighlight(null);
       });
       initViewportPanelDrag(panel);
       window.addEventListener('resize', updateViewportCornerLayout);

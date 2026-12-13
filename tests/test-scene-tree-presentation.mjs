@@ -133,3 +133,52 @@ for (const label of ['Data', 'Distance']) {
     `doubling a wide ${label} scene must retain near-linear state reads: ${wideSceneReads}`);
 }
 console.log('Wide scene presentation scales linearly in state reads');
+
+const caption = { classList: { add() {}, remove() {} } };
+const story = { available: true, stepIndex: 1, stepCount: 11, current: {} };
+const update = new Function('document', 'molstarStoryState',
+  fn('updateSceneTreeStoryCaption') + '\nreturn updateSceneTreeStoryCaption;')(
+  { querySelector: () => caption }, () => story);
+for (const title of ['2 · Example', '2. Example', 'Example']) {
+  story.current.title = title;
+  update();
+  assert.equal(caption.textContent.trim().replace(/\s+/g, ' '), '2/11 Example');
+}
+story.current.title = '3. Group';
+update();
+assert.match(caption.textContent, /3\. Group/);
+
+const treeFns = ['molstarPrimitiveDataLabel', 'sceneTreeRepresentationTint', 'sceneTreeChildRefs', 'previewSceneTreeRow'];
+const hovered = [];
+const { molstarPrimitiveDataLabel, sceneTreeRepresentationTint, previewSceneTreeRow } =
+  new Function('activeMolstarViewer', 'window',
+    treeFns.map(fn).join('\n') + '\nreturn { molstarPrimitiveDataLabel, sceneTreeRepresentationTint, previewSceneTreeRow };')(
+    () => viewer, { molstar: { BuretteStory: { highlight: async (_, refs) => { hovered.push(refs); } } } });
+const primitive = (...parts) => molstarPrimitiveDataLabel({ params: { values: {
+  node: { children: parts.map(params => ({ params })) },
+} } });
+assert.deepEqual(primitive({ kind: 'tube' }, { kind: 'label', text: 'Chelator' }), { label: 'Chelator', note: '' });
+assert.deepEqual(primitive({ kind: 'label', text: 'One' }, { kind: 'label', text: 'Two' }), { label: 'Labels', note: '2' });
+const tint = (...layers) => sceneTreeRepresentationTint({ cell: { transform: { params: {
+  colorTheme: { name: 'mvs-multilayer', params: { layers } },
+} } } });
+const layer = (args, value) => ({
+  selection: { params: { args: [{ args }] } }, theme: { name: 'uniform', params: { value } },
+});
+const carbon = layer({ type_symbol: 'C' }, 0x117744);
+assert.equal(tint(layer({ type_symbol: 'N' }, 0x1144ff), carbon), 0x117744);
+assert.equal(tint(layer({ type_symbol: 'C', auth_seq_id: 42 }, 0x117744)), null);
+assert.equal(tint(carbon, carbon), null);
+
+add('note', 'root', 'Primitive Data', 'Annotation');
+const repr = { getAllLoci() {} };
+add('line', 'note', 'Shape 3D', 'Line', { repr });
+add('label', 'note', 'Shape 3D', 'Label', { repr });
+add('ligand', 'root', 'Structure', 'Ligand');
+add('sticks', 'ligand', 'Structure 3D', 'Ball & Stick', { repr });
+const row = { dataset: { ref: 'note', linkedRef: 'ligand' } };
+previewSceneTreeRow(row);
+cells.get('ligand').state.isHidden = true;
+previewSceneTreeRow(row);
+previewSceneTreeRow(null);
+assert.deepEqual(hovered, [['line', 'label', 'sticks'], ['line', 'label'], []]);

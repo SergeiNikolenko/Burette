@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { useStorySource } from "./use-story-source";
 import { withScientificExportWarning, type ScientificExportOwner } from "../lib/agent-scientific-export";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -131,7 +132,7 @@ type UseAgentSessionArgs = {
 };
 
 export function useAgentSession({
-  activeDocument,
+  activeDocument: focusedDocument,
   activeTabId,
   activeTabKind,
   openDockingDocument,
@@ -145,6 +146,8 @@ export function useAgentSession({
   setDockDocument,
   sourceDraftForDocument,
 }: UseAgentSessionArgs) {
+  const storySource = useStorySource(tabs, activeTabId, documents);
+  const activeDocument = storySource?.document ?? focusedDocument;
   const sessionDirRef = useRef<string | null>(null);
   const activeDocumentRef = useRef<ViewerDocument | null | undefined>(activeDocument);
   const activeTabIdRef = useRef<string | null | undefined>(activeTabId);

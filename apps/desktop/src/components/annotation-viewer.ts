@@ -20,7 +20,8 @@ export function useAnnotationViewer(input: SceneInput) {
     if (!enabled) return;
     let frame: HTMLIFrameElement | undefined;
     const findFrame = () => Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe.viewer-iframe[data-renderer="molstar"]'))
-      .find(item => !documentId || item.dataset.documentId === documentId);
+      .find(item => (!documentId || item.dataset.documentId === documentId)
+        && !item.closest(".tab-history-page[hidden], .page-surface:not([data-workspace-visible])"));
     let detach = () => {};
     const bind = () => {
       detach();
@@ -57,7 +58,8 @@ export function useAnnotationViewer(input: SceneInput) {
       if (!through) style.textContent = ".msp-plugin canvas {cursor:crosshair!important;touch-action:none}";
       doc.head.append(style);
       const readFrame = () => {
-        const slider = doc.querySelector<HTMLInputElement>(".buret-docking-pose-slider");
+        const slider = doc.querySelector<HTMLInputElement>(".buret-story-trajectory .buret-docking-pose-slider")
+          ?? doc.querySelector<HTMLInputElement>(".buret-docking-pose-slider");
         const index = slider?.dataset.globalFrameIndex ?? (slider ? String(Number(slider.value) - 1) : "");
         latest().onFrame(index, !!doc.querySelector(".buret-docking-poses-files-open"));
       };
@@ -94,7 +96,7 @@ export function useAnnotationViewer(input: SceneInput) {
     const frames = new MutationObserver(changes => {
       if (!frame?.isConnected || changes.some(change => change.type === "attributes")) connect();
     });
-    frames.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-source-preview-role"] });
+    frames.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-source-preview-role", "data-workspace-visible", "hidden"] });
     connect();
     return () => { frames.disconnect(); frame?.removeEventListener("load", bind); detach(); };
   }, [enabled, documentId, through]);

@@ -2,8 +2,15 @@ import { StructureElement } from '@molstar/model/model/structure';
 import { PluginCommands } from '@molstar/plugin/commands';
 import { getCellBoundingSphere } from '@molstar/plugin/state/manager/focus-camera/focus-object';
 import { installAutomaticStoryPresentation } from './molstar-story-presentation.mjs';
+import { describeStoryScene } from './molstar-story-tree.mjs';
 
 export const BuretteStory = {
+  describeScene: describeStoryScene,
+  highlight(plugin, refs) {
+    return refs.length
+      ? PluginCommands.Interactivity.Object.Highlight(plugin, { state: plugin.state.data, ref: refs })
+      : PluginCommands.Interactivity.ClearHighlights(plugin);
+  },
   install: installAutomaticStoryPresentation,
   async automatic(plugin) {
     const representations = new Map();
