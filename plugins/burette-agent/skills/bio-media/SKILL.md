@@ -114,11 +114,23 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
      click-focus geometry + native Mol* `interactions`, optional
      `ref: "burette-focus-target"` (1–4 focal residues), and optional
      `ref: "burette-surface"` (translucent `alpha: 0.2` context surface).
+   - Keep `ball_and_stick` slim (`size_factor: 0.42–0.55`) and color carbons
+     only (`custom: { molstar_color_theme_name: "element-symbol" }` +
+     `selector: { type_symbol: "C" }`) so N/O/S/P heteroatoms keep CPK colors.
    - Compute explicit unobstructed `camera` (`position`, `target`, `up`) from 3D
      atom coordinates, anchor every distance line to visible atoms, place
-     `label_background_color` on the parent `primitives` node, set
-     `frame_time_ms: 50` on MVS animations, strip hydrogens/duplicate receptors
-     for fast loading, and update open Stories in-place with `replace_file`.
+     `label_background_color` on the parent `primitives` node with
+     `custom.molstar_label_params: { backgroundOpacity: 0.96, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`,
+     put leader `tube` and `label` in separate `primitives` nodes with edge
+     `label_attachment` (`middle-left`, `middle-right`, `bottom-center`,
+     `top-center`) and `label_offset: 0.9–1.5`, and on multi-frame MD steps
+     place `primitives` under `structure` with MVS atom expressions so callouts
+     track moving atoms across playback and **Smooth**.
+   - Write titles, 3D labels, and self-contained captions in the user's
+     conversation language (legend + main observation + method/status), overlay
+     same-target candidates/paralogs in one coordinate frame, set
+     `frame_time_ms: 50` on MVS animations, strip hydrogens/duplicate receptors,
+     and update open Stories in-place with `replace_file`.
 
 ## Workflow
 

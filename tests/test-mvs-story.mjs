@@ -106,6 +106,70 @@ cartoon.children = [
 measurement.params.label_template = "{{distance}}";
 assert.deepEqual(validateMvsStory(explained).warnings, []);
 
+const flawedPresentation = buildMvsStory({
+  title: "Diagnostics check",
+  steps: [
+    {
+      key: "md-flaws",
+      title: "MD flaws",
+      description: "Trajectory step with authoring defects",
+      root: {
+        kind: "root",
+        children: [
+          {
+            kind: "download",
+            params: { url: "traj.pdb" },
+            children: [{
+              kind: "parse",
+              params: { format: "pdb" },
+              children: [{
+                kind: "structure",
+                params: { type: "model", model_index: 0 },
+                children: [{
+                  kind: "component",
+                  params: { selector: "ligand" },
+                  children: [{
+                    kind: "representation",
+                    params: { type: "ball_and_stick", size_factor: 1.15 },
+                    children: [{ kind: "color", params: { color: "#f97316" } }],
+                  }],
+                }],
+              }],
+            }],
+          },
+          {
+            kind: "primitives",
+            params: { label_background_color: "#1e293b" },
+            children: [
+              { kind: "primitive", params: { kind: "tube", start: [0, 0, 0], end: [5, 5, 5], radius: 0.05 } },
+              { kind: "primitive", params: { kind: "label", position: [5, 5, 5], text: "Crossed" } },
+              ...Array.from({ length: 81 }, (_, idx) => ({
+                kind: "primitive",
+                params: { kind: "ellipsoid", center: [idx, 0, 0], radius: 0.2 },
+              })),
+            ],
+          },
+        ],
+      },
+    },
+  ],
+});
+const multiModelBytes = new TextEncoder().encode("MODEL        1\nATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\nENDMDL\nMODEL        2\nATOM      1  CA  ALA A   1       1.000   0.000   0.000  1.00  0.00           C\nENDMDL\n");
+const flawedResult = validateMvsStory(flawedPresentation, {
+  resourceNames: ["traj.pdb"],
+  requireBundledResources: true,
+  assetEntries: new Map([["traj.pdb", multiModelBytes]]),
+});
+assert.equal(flawedResult.ok, true);
+assert.deepEqual(flawedResult.warnings.map(w => w.code), [
+  "STATIC_PRIMITIVES_ON_TRAJECTORY_STEP",
+  "TUBE_CROSSES_CENTERED_LABEL",
+  "LOW_CONTRAST_PRIMITIVE_LABEL",
+  "MONOCHROME_BALL_AND_STICK",
+  "FAT_BALL_AND_STICK",
+  "EXCESSIVE_GEOMETRIC_PRIMITIVES",
+]);
+
 const invalidLabelBg = structuredClone(story);
 invalidLabelBg.snapshots[0].root.children.push({
   kind: "primitives",

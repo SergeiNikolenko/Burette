@@ -411,7 +411,16 @@ colors or hex codes without any molecular color nodes. This advisory can also
 match descriptions of colored annotations. It does not match colors to models
 or guarantee that a selection is visible. A separate warning identifies
 distance templates with an extra Å after `{{distance}}`, which includes its own
-unit. Both warnings report one-based step numbers and leave the file unchanged.
+unit. Additional presentation warnings report static `[x, y, z]` callout or
+measurement endpoints on multi-frame trajectory steps, leader tubes terminating
+at the center of `middle-center` labels, low-opacity primitive label badges,
+monochrome `ball_and_stick` representations that paint over CPK heteroatoms,
+oversized `ball_and_stick` geometry (`size_factor > 0.72`), and excessive raw
+geometric primitives. All warnings report one-based step numbers, surface in
+MCP `create_story` / `validate_story` text output, and leave the file
+unchanged. At runtime, Burette also normalizes MVS label badge opacity and
+light/dark contrast automatically when explicit `molstar_label_params`
+overrides are absent.
 
 ## Ketcher Agent Contract
 

@@ -66,7 +66,7 @@ export function registerMvsStory(server) {
 
   registerAppTool(server, "burette.create_story", {
     title: "Create MolViewSpec Story",
-    description: "Validate and write a multi-step MolViewSpec Story as MVSJ or a self-contained MVSX archive without overwriting an existing file by default. In Automatic mode, tag 6-12 curated interface residues with ref burette-environment (click-focus sticks + native interactions), optional focal residues with burette-focus-target, and a context chain with burette-surface; prefer explicit unobstructed camera, anchored distances, label_background_color on parent primitives, and frame_time_ms: 50 for animations.",
+    description: "Validate and write a multi-step MolViewSpec Story as MVSJ or a self-contained MVSX archive without overwriting an existing file by default. Write titles, 3D labels, and self-contained captions in the user's language (color legend + main observation + method/validation status). Overlay same-target candidates or paralogs in one shared coordinate frame. Keep ball_and_stick slim (size_factor: 0.42-0.55) and color carbons only ({ kind: 'color', params: { color: 'white' }, custom: { molstar_color_theme_name: 'element-symbol' } } + selector: { type_symbol: 'C' }) so N/O/S/P stay CPK. Put label_background_color on parent primitives with custom.molstar_label_params: { backgroundOpacity: 0.96, backgroundMargin: 0.34, borderWidth: 0, fontWeight: 'bold' }, split leader tube and label into separate primitives with edge label_attachment (middle-left/right, bottom/top-center) and label_offset: 0.9-1.5, and on multi-frame MD trajectory steps place primitives under structure using MVS atom expressions (never static Frame-0 [x,y,z] tubes). Tag 6-12 interface residues with ref burette-environment, optional focal residues with burette-focus-target, and context surface with burette-surface; resolve any returned presentation warnings before presenting.",
     inputSchema: {
       story: z.unknown(),
       outputPath: z.string().trim(),
@@ -100,7 +100,7 @@ export function registerMvsStory(server) {
 
   registerAppTool(server, "burette.validate_story", {
     title: "Validate MolViewSpec Story",
-    description: "Validate MVSJ or MVSX structure, snapshot metadata, unique keys, archive safety, and referenced resources.",
+    description: "Validate MVSJ or MVSX structure, snapshot metadata, unique keys, archive safety, referenced resources, and 3D presentation diagnostics (callout contrast, centered tube crossings, frozen trajectory primitives, fat or monochrome sticks).",
     inputSchema: { file: z.string().trim() },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     _meta: { ui: { visibility: ["model"] } },
@@ -167,6 +167,13 @@ function cliStoryResult(tool, result, extra = {}) {
   const nested = payload?.action?.result ?? payload?.result ?? payload;
   const ok = result.ok && payload?.ok !== false && nested?.ok !== false && payload?.action?.status !== "failed";
   const error = result.error || nested?.error || payload?.action?.result?.error || null;
+  const warnings = Array.isArray(nested?.warnings) ? nested.warnings : Array.isArray(payload?.warnings) ? payload.warnings : [];
+  const warningNote = ok && warnings.length > 0
+    ? ` ${warnings.length} presentation warning(s): ` + warnings.slice(0, 6).map(w => {
+      const steps = Array.isArray(w?.details?.steps) && w.details.steps.length ? ` (steps ${w.details.steps.join(",")})` : "";
+      return `[${w?.code || "WARNING"}${steps}] ${w?.message || ""}`;
+    }).join(" ")
+    : "";
   const structuredContent = boundedStoryOutput({
     ok,
     tool,
@@ -176,7 +183,7 @@ function cliStoryResult(tool, result, extra = {}) {
     exitCode: result.exitCode,
   });
   return {
-    content: toolText(ok ? `${tool} completed.` : `${tool} failed: ${boundedToolMessage(error?.message)}`),
+    content: toolText(ok ? `${tool} completed.${boundedToolMessage(warningNote === "" ? " " : warningNote).trim() ? warningNote : ""}` : `${tool} failed: ${boundedToolMessage(error?.message)}`),
     ...(ok ? {} : { isError: true }),
     structuredContent,
   };
