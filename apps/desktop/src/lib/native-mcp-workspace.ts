@@ -38,7 +38,10 @@ declare global {
       /** Resolve a packaged resource through the offline widget transport. */
       asset: (path: string) => Promise<string>;
       home?: NativeWorkspaceHome;
-      sendAnnotations?: (batch: {
+      readonly annotationDraftCount?: number;
+      canAttachAnnotationImage?: boolean;
+      clearAnnotationDraft?: () => Promise<void>;
+      addAnnotationsToChat?: (batch: {
         text: string;
         context: { content: { type: "text"; text: string }[]; structuredContent: unknown; presentation: unknown };
         image: { data: string; mimeType: string } | null;

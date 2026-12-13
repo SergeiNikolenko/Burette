@@ -333,15 +333,14 @@ annotation carries a comment and a bounded description of its target:
   in the page or inside a same-origin viewer frame, the layer lets the pointer
   through, so only the scene and plain content take annotations.
 
-In the native Codex widget Send posts the batch as one chat message through
-`BuretteMcpWorkspace.sendAnnotations`: the numbered comments as text, one JPEG
-frame of the Mol* view with every mark drawn and numbered (the
-`annotation_snapshot` agent action, within the 1 MiB image budget), and a
-`Burette · N annotations` composer card carrying the structured targets. Hosts
-that take no images in widget messages get the frame in the card instead.
-Plugin hosts without a chat bridge copy the numbered summary to the clipboard.
-Send and Cancel both clear the selection the layer added. The bottom
-dock and its toggle are hidden on plugin surfaces.
+Enter saves a numbered comment on the structure. **Add to chat** attaches the
+current set of comments to the composer through `updateModelContext`. Users
+can add more sets from other views and remove the combined draft from the
+annotation toolbar. Only the chat composer submits a turn. The card retains the
+document, numbered comments and structured targets for each view. Hosts with
+image support also receive a marked frame (up to 1 MiB per capture). Explicit
+captures that cannot be attached offer a text-only retry. Hosts without draft
+support offer **Copy** for the numbered summary.
 
 ## MolViewSpec Story Contract
 
