@@ -18,6 +18,7 @@ function referenceKey(snapshot) {
       return JSON.stringify(key);
     }
     if (current.transformer === 'ms-plugin.structure-from-model' ||
+        current.transformer === 'ms-plugin.model-from-trajectory' ||
         current.transformer.startsWith('ms-plugin.trajectory-from-')) {
       key.push([current.transformer, current.params]);
     }
@@ -50,6 +51,10 @@ export function storyViews(plugin) {
       active = referenceKey(snapshot);
       const current = views.get(active);
       return current && { current, transitionStyle: 'instant', transitionDurationInMs: 0 };
+    },
+    reset() {
+      views.delete(active);
+      moved = false;
     },
     clear() { views.clear(); },
     dispose() {

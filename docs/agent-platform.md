@@ -17,17 +17,17 @@ the structure, and holding Space temporarily returns the canvas to camera
 controls. Use the information button to open or close Story. Notes and captured
 images stay with the current Story step and trajectory frame. Closing Annotate
 keeps pending notes on the open page. The trash button discards the current
-view's notes after confirmation. Send includes the current view only.
+view's notes after confirmation. Add to chat adds this view to the draft.
 When the camera or viewport changes, the old region disappears from the
 canvas. Its note remains available under Other views. A saved screenshot
 keeps the original framing. Each view holds up to 20 notes. If text and
 structured selections exceed 256 KiB, reduce the selection or shorten notes
-before sending. The draft remains editable.
+before adding them. The draft remains editable.
 
 Use Left and Right on the viewer to move between Story steps. Before you move
 the camera each step uses its authored view. Once you rotate, pan or zoom,
-steps with the same reference structure and coordinate transform share that
-view until you close the Story. Other structures keep independent views.
+steps with the same reference model and coordinate transform share that
+view until you reset the camera or close the Story. Other models keep independent views.
 The destination step still controls its own labels, contacts and colors.
 Animated tracks retain their authored camera motion.
 

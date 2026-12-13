@@ -229,10 +229,12 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
     return task;
   };
   state.setSnapshot = wrapped;
-  return () => {
+  const dispose = () => {
     stopCallouts?.();
     flags?.unsubscribe();
     views.dispose();
     if (state.setSnapshot === wrapped) state.setSnapshot = original;
   };
+  dispose.resetView = views.reset;
+  return dispose;
 }

@@ -204,10 +204,11 @@ test('manual camera follows a shared reference across ligands and returns, while
   const dispose = installAutomaticStoryPresentation(x.plugin, x.presentation);
   const entries = x.plugin.managers.snapshot.state.entries;
   entries.length = 0;
-  const create = (url, ligand, x) => {
+  const create = (url, ligand, x, modelIndex = 0) => {
     const transforms = [
       { ref: 'src', transformer: 'ms-plugin.download', params: { url }, version: url },
-      { ref: 'structure', parent: 'src', transformer: 'ms-plugin.structure-from-model', version: 'model' },
+      { ref: 'model', parent: 'src', transformer: 'ms-plugin.model-from-trajectory', params: { modelIndex }, version: String(modelIndex) },
+      { ref: 'structure', parent: 'model', transformer: 'ms-plugin.structure-from-model', version: 'model' },
       { ref: 'lig', transformer: 'ms-plugin.download', params: { url: ligand }, version: ligand },
     ];
     const snapshot = { id: String(x), camera: { current: { target: [x, 0, 0] } }, data: { tree: { transforms } } };
@@ -235,6 +236,12 @@ test('manual camera follows a shared reference across ligands and returns, while
   drag.dispatchEvent(new Event('move'));
   assert.equal(await show(b), undefined);
   assert.deepEqual((await show(c)).current, camera);
+  const e = create('a/model.cif', 'lig2', 4, 1);
+  assert.deepEqual(await show(e), { resolved: e.camera });
+  assert.deepEqual((await show(c)).current, camera);
+  dispose.resetView();
+  assert.deepEqual(await show(a), { resolved: a.camera });
+  drag.dispatchEvent(new Event('move'));
   entries.shift();
   assert.deepEqual(await show(b), { resolved: b.camera });
   dispose();

@@ -1595,6 +1595,7 @@
       return window.BuretteAgent.run({ command: 'contacts', args: action.args || action });
     }
     if (type === 'reset_camera') {
+      activeViewer?.__buretteAutomaticStory?.resetView?.();
       return window.BuretteAgent.run({ command: 'resetCamera', args: action.args || {} });
     }
     if (type === 'observe_scene') return { ok: true, command: type, result: describeViewportScene() };
@@ -12684,8 +12685,10 @@ SOFTWARE.
   function runViewportMenuAction(action, control) {
     const plugin = viewportPlugin();
     if (!plugin) return false;
-    if (action === 'camera-reset') plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
-    else if (action === 'camera-orient') plugin.managers.camera.orientAxes(undefined, 250);
+    if (action === 'camera-reset') {
+      activeViewer?.__buretteAutomaticStory?.resetView?.();
+      plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
+    } else if (action === 'camera-orient') plugin.managers.camera.orientAxes(undefined, 250);
     else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
     else if (action === 'camera-projection') plugin.canvas3d?.setProps({ camera: { mode: control.dataset.viewportValue } });
     else if (action === 'camera-view-axis') {
@@ -12724,6 +12727,7 @@ SOFTWARE.
     const plugin = viewportPlugin();
     if (!plugin) return;
     if (action === 'camera') {
+      activeViewer?.__buretteAutomaticStory?.resetView?.();
       plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
       setStatus('[web] Camera reset.');
       openViewportMenu(control, 'Camera', viewportCameraMenu);
@@ -28961,6 +28965,7 @@ SOFTWARE.
   }
 
   async function resetMolstarCameraForContext() {
+    activeViewer?.__buretteAutomaticStory?.resetView?.();
     try {
       const result = await window.BuretteAgent?.run?.({
         command: 'resetCamera',
