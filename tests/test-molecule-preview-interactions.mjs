@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
+import { runInNewContext } from 'node:vm';
 
 const window = new Window();
 const document = window.document;
@@ -350,3 +351,73 @@ console.log('Delayed depictions and shared SVGs retain current document/structur
   frameWindow.happyDOM.abort();
 }
 console.log('Host context-menu dismissal retains a pressed 2D preview and its working lasso');
+
+{
+  const scene = new Window();
+  const host = scene.document.createElement('div');
+  host.className = 'msp-layout-main';
+  const canvas = host.appendChild(scene.document.createElement('canvas'));
+  scene.document.body.appendChild(host);
+  Object.defineProperty(scene.navigator, 'platform', { value: 'MacIntel' });
+  canvas.getBoundingClientRect = host.getBoundingClientRect = () => ({
+    left: 50, top: 20, width: 400, height: 240, right: 450, bottom: 260
+  });
+  runInNewContext(source, {
+    window: scene, document: scene.document, Element: scene.Element, HTMLCanvasElement: scene.HTMLCanvasElement
+  });
+  let hover, draw, reads = 0;
+  const target = { texture: {}, getWidth: () => 800, getHeight: () => 480 };
+  const graphics = {
+    async readTextureAsync(_, left, top, width, height) {
+      reads++;
+      const rgba = new Uint8Array(width * height * 4).fill(255);
+      for (let j = 0; j < height; j++) {
+        for (let i = 0; i < width; i++) {
+          const x = i + left, y = j + top;
+          if (x < 80 || x >= 600 || y < 100 || y >= 200) continue;
+          const gap = x >= 200 && x < 300 && y >= 140 && y < 180;
+          const hidden = x >= 360 && x < 400 && y >= 120;
+          const selected = x >= 480 && x < 510;
+          if (!gap) rgba.set([0, hidden ? 255 : 0, selected ? 0 : 255, 255], (j * width + i) * 4);
+        }
+      }
+      return rgba;
+    }
+  };
+  const camera = { projectionView: [1, 0, 0, 1] };
+  const dispose = scene.BuretteMoleculePreviewInteractions.installPointerTargets({ plugin: {
+    canvas3dContext: { canvas, graphics, passes: { draw: { marking: { maskTarget: target } } } },
+    canvas3d: { camera, props: { marking: { enabled: true, ghostEdgeStrength: 0.3 } },
+      didDraw: { subscribe(fn) { draw = fn; } } },
+    behaviors: { interaction: { hover: { subscribe(fn) { hover = fn; } } } }
+  } });
+  const token = () => Array.from(host.classList).find(t => t.startsWith('buret-pt-'));
+  const pick = (x, y) => {
+    canvas.dispatchEvent(new scene.PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
+    hover({ current: { loci: { kind: 'element-loci' } } });
+    draw();
+    return new Promise(resolve => setImmediate(resolve));
+  };
+  await pick(110, 90);
+  const rings = token().replace(/^buret-pt-v3-\w+?-/u, '').split('_').map(r => r.split('-').map(Number));
+  assert.equal(rings.length, 2);
+  assert.equal(Math.max(...rings[0].filter((_, i) => i % 2 === 0)), 6000);
+  assert.equal(Math.min(...rings[1].filter((_, i) => i % 2 === 0)), 2500);
+  assert.ok(rings[0].includes(4500));
+  assert.equal(reads, 2);
+  draw();
+  assert.equal(reads, 2);
+  camera.projectionView[1] = 0.1;
+  draw();
+  assert.equal(token(), undefined);
+  await pick(238, 100);
+  assert.equal(token(), undefined);
+  await pick(298, 100);
+  assert.equal(token(), undefined);
+  const delayed = pick(110, 90);
+  canvas.dispatchEvent(new scene.PointerEvent('pointerdown', { bubbles: true }));
+  await delayed;
+  assert.equal(token(), undefined);
+  dispose();
+  await scene.happyDOM.abort();
+}
