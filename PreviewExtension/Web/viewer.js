@@ -9813,8 +9813,11 @@ SOFTWARE.
   function restoreStoryStructures(viewer) {
     const state = viewer?.plugin?.state?.data;
     if (!storyIsolation || storyIsolation.state !== state) return;
-    const { hidden } = storyIsolation;
+    const { hidden, revealed } = storyIsolation;
     storyIsolation = null;
+    for (const [ref, cell] of revealed) {
+      if (state.cells.get(ref) === cell) state.updateCellState(ref, { isHidden: true });
+    }
     for (const [ref, cell] of hidden) {
       if (state.cells.get(ref) === cell && sceneTreeCellHidden(state, ref)) state.updateCellState(ref, { isHidden: false });
     }
@@ -9832,7 +9835,21 @@ SOFTWARE.
       row?.select(null);
       return;
     }
-    const hidden = storyIsolation?.state === state ? storyIsolation.hidden : new Map();
+    const previous = storyIsolation?.state === state ? storyIsolation : null;
+    const hidden = previous?.hidden ?? new Map();
+    const revealed = previous?.revealed ?? new Map();
+    for (const [target, cell] of revealed) {
+      if (sources.get(ref).has(target)) continue;
+      if (state.cells.get(target) === cell) state.updateCellState(target, { isHidden: true });
+      revealed.delete(target);
+    }
+    if (row?.manualHidden.has(ref)) {
+      for (const target of row.manualHidden.get(ref)) {
+        if (!sceneTreeCellHidden(state, target) || row.suppressed(target)) continue;
+        revealed.set(target, state.cells.get(target));
+        state.updateCellState(target, { isHidden: false });
+      }
+    }
     const next = new Set();
     for (const [source, refs] of sources) {
       if (source !== ref) for (const target of refs) next.add(target);
@@ -9847,7 +9864,7 @@ SOFTWARE.
       hidden.set(target, state.cells.get(target));
       state.updateCellState(target, { isHidden: true });
     }
-    storyIsolation = { ref, state, hidden, step: viewer.plugin.managers.snapshot.state.current };
+    storyIsolation = { ref, state, hidden, revealed, step: viewer.plugin.managers.snapshot.state.current };
     row?.select(ref);
     scheduleSceneTreeRender();
   }
@@ -9890,6 +9907,30 @@ SOFTWARE.
     };
     const row = panel.storyComparison({ ...models, choose, icon: name => sceneTreeIconElement(APP_ICON_DATA[name]) });
     row.sources = sources;
+    row.manualHidden = new Map();
+    row.suppressed = target => saved.suppressed?.includes(target);
+    row.toggleVisibility = ref => {
+      if (!row.current() || !sources.get(ref)?.has(ref)) return false;
+      const show = sceneTreeCellHidden(state, ref);
+      if (show && storyIsolation) {
+        choose(keys.indexOf(ref));
+        return true;
+      }
+      restoreStoryStructures(viewer);
+      row.select(null);
+      if (show) {
+        for (const target of row.manualHidden.get(ref) ?? sources.get(ref)) {
+          if (!row.suppressed(target)) state.updateCellState(target, { isHidden: false });
+        }
+        row.manualHidden.delete(ref);
+      } else {
+        const visible = [...sources.get(ref)].filter(target => !sceneTreeCellHidden(state, target));
+        row.manualHidden.set(ref, visible);
+        for (const target of visible) state.updateCellState(target, { isHidden: true });
+      }
+      scheduleSceneTreeRender();
+      return true;
+    };
     row.current = () => {
       if (!row.isConnected || viewer !== activeViewer || step !== manager.state.current || snapshot !== manager.getEntry(step)?.snapshot) return false;
       const current = liveSuperpositionRootStructures(viewer);
@@ -11481,6 +11522,7 @@ SOFTWARE.
   }
 
   async function runSceneTreeAction(action, ref, control) {
+    if (action === 'visibility' && document.querySelector('.buret-story-comparison')?.toggleVisibility(ref)) return;
     if (['visibility', 'remove', 'isolate', 'show-all'].includes(action)) {
       const wasHidden = storyIsolation?.hidden.has(ref);
       restoreStoryStructures(activeMolstarViewer());
