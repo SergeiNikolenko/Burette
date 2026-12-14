@@ -102,6 +102,24 @@ try {
   click.next(hit);
   click.next({ button: 1, current: { loci: { kind: 'empty-loci' } } });
   assert.equal(card(), null);
+  const tree = document.createElement('aside');
+  tree.id = 'buret-scene-tree';
+  tree.innerHTML = '<div class="buret-tree-row" data-ref="tag"><button class="buret-tree-trigger">P3-05</button></div>';
+  document.body.append(tree);
+  const button = tree.querySelector('button');
+  plugin.state.data.cells = new Map([['tag', { obj: { data: { node } } }]]);
+  node.params = { tooltip: 'P3-05 | Short explanation | Extra details' };
+  button.focus();
+  assert.equal(card().textContent, 'P3-05Short explanation');
+  assert.equal(button.getAttribute('aria-describedby'), card().id);
+  button.blur();
+  assert.equal(button.hasAttribute('aria-describedby'), false);
+  assert.equal(card(), null);
+  node.params.tooltip = null;
+  button.focus();
+  assert.equal(card(), null, 'no stock description when there is no authored tooltip');
+  button.blur();
+  tree.remove();
   click.next(hit);
 } finally {
   dispose();

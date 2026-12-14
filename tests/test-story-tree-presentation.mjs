@@ -302,3 +302,214 @@ test('Scene isolates independent Story sources, keeping linked labels and restor
     await dom.happyDOM.close();
   }
 });
+
+test('Story comparison switches only alternatives, retains context and discards stale pose controls', async () => {
+  const { Window } = await import('happy-dom');
+  const dom = new Window();
+  try {
+    const { document } = dom;
+    const source = await readFile(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
+    const panel = await readFile(new URL('../PreviewExtension/Web/superposition-panel.js', import.meta.url), 'utf8');
+    new Function('window', 'document', panel)(dom, document);
+    const fn = name => source.match(new RegExp('  (?:async )?function ' + name + '\\([\\s\\S]*?\\n  \\}'))[0];
+    const cells = new Map();
+    const add = (ref, parent = 'root', polymerResidueCount = 0, chain = 'A') => {
+      const cell = { transform: { ref, parent }, obj: { data: { polymerResidueCount, chain } }, state: { isHidden: false } };
+      cells.set(ref, cell);
+      return { cell };
+    };
+    const nodes = [];
+    const structures = ['Target receptor', 'First', 'Second', 'Third'].map((name, i) => {
+      add(name);
+      const structure = add('model ' + name, name, i === 0 ? 180 : 12);
+      const component = add('component ' + name, structure.cell.transform.ref, structure.cell.obj.data.polymerResidueCount);
+      structure.components = [component];
+      nodes.push({ ref: name, label: name, group: 'structures' });
+      add('label ' + name);
+      nodes.push({ ref: 'label ' + name, label: name, group: 'annotations', linkedRef: component.cell.transform.ref });
+      return structure;
+    });
+    const changes = [];
+    const state = { cells, updateCellState(ref, flags) { changes.push(ref); Object.assign(cells.get(ref).state, flags); } };
+    const entry = { snapshot: {} };
+    const snapshot = { state: { current: 'one' }, getEntry: () => entry };
+    const viewer = { plugin: { state: { data: state }, managers: { snapshot, structure: { hierarchy: { current: { structures } } } } } };
+    const deps = {
+      window: dom, document, activeViewer: viewer, activeMolstarViewer: () => viewer, sceneTreeNodes: () => nodes,
+      molstarStoryState: () => ({ available: true }), storyTrajectoryModel: () => false, molstarStoryStepInFlight: false,
+      sceneTreeIconElement: () => document.createElement('span'), APP_ICON_DATA: {}, scheduleSceneTreeRender() {},
+      molstarStructureChainIds: data => [data.chain], storyComparisons: new WeakMap(), activeStructureAlignmentControl: null,
+      createStructureSuperpositionController: () => ({ destroy() {} }),
+    };
+    const funcs = ['sceneTreeChildRefs', 'sceneTreeSubtreeRefs', 'sceneTreeCellHidden', 'liveSuperpositionRootStructures',
+      'storyStructureSources', 'toggleStoryStructure', 'restoreStoryStructures', 'syncStoryComparison'];
+    const sync = new Function(...Object.keys(deps), 'let storyIsolation;\n' + funcs.map(fn).join('\n')
+      + '\nreturn syncStoryComparison;')(...Object.values(deps));
+    const root = document.createElement('div');
+    document.body.append(root);
+    const render = () => sync(root, { current: { id: snapshot.state.current } });
+    const hidden = () => nodes.filter(node => cells.get(node.ref).state.isHidden).map(node => node.ref);
+    render();
+    assert.deepEqual(hidden(), ['Second', 'label Second', 'Third', 'label Third']);
+    const select = root.querySelector('select');
+    assert.equal(select.options.length, 4);
+    assert.equal(root.querySelector('.buret-docking-pose-align'), null);
+    changes.length = 0;
+    root.querySelector('.buret-docking-pose-next').click();
+    assert.deepEqual(hidden(), ['First', 'label First', 'Third', 'label Third']);
+    assert.equal(changes.some(name => name.includes('Third')), false, 'unchanged poses never flash back');
+    select.value = '2';
+    select.dispatchEvent(new dom.Event('change'));
+    assert.deepEqual(hidden(), ['First', 'label First', 'Second', 'label Second']);
+    root.querySelector('.buret-docking-pose-all').click();
+    assert.deepEqual(hidden(), []);
+    let row = root.querySelector('.buret-story-comparison');
+    assert.ok(row.toggleVisibility('Second'));
+    assert.deepEqual(hidden(), ['Second', 'label Second']);
+    select.value = '1';
+    select.dispatchEvent(new dom.Event('change'));
+    assert.deepEqual(hidden(), ['First', 'label First', 'Third', 'label Third']);
+    row.toggleVisibility('Second');
+    assert.deepEqual(hidden(), ['Second', 'label Second']);
+    row.toggleVisibility('Second');
+    assert.deepEqual(hidden(), []);
+    row.toggleVisibility('Second');
+    select.value = '1';
+    select.dispatchEvent(new dom.Event('change'));
+    root.querySelector('.buret-docking-pose-all').click();
+    assert.deepEqual(hidden(), ['Second', 'label Second']);
+    row.dispose();
+    nodes.find(node => node.ref === 'Second').hidden = true;
+    render();
+    row = root.querySelector('.buret-story-comparison');
+    assert.equal(row.querySelector('select').options.length, 4);
+    assert.deepEqual(hidden(), ['Second', 'label Second']);
+    nodes.find(node => node.ref === 'Second').hidden = false;
+    row.dispose();
+    for (const cell of cells.values()) cell.state.isHidden = false;
+    render();
+    row = root.querySelector('.buret-story-comparison');
+    assert.deepEqual(hidden(), ['Second', 'label Second']);
+    row.toggleVisibility('Second');
+    root.querySelector('.buret-docking-pose-next').click();
+    row.toggleVisibility('Second');
+    assert.equal(row.querySelector('select').value, '1');
+    assert.deepEqual(hidden(), ['First', 'label First', 'Third', 'label Third']);
+    root.querySelector('.buret-docking-pose-all').click();
+    assert.deepEqual(hidden(), []);
+    snapshot.state.current = 'two';
+    select.value = '0';
+    select.dispatchEvent(new dom.Event('change'));
+    assert.deepEqual(hidden(), []);
+    entry.snapshot = {};
+    nodes.splice(4);
+    structures.splice(2);
+    structures[1].cell.obj.data.polymerResidueCount = 120;
+    structures[1].components[0].cell.obj.data.polymerResidueCount = 120;
+    nodes[0].label = 'Protein A';
+    render();
+    assert.equal(root.querySelectorAll('.buret-docking-pose-align-options').length, 1);
+    assert.equal(root.querySelector('select').value, '-1');
+    structures[1].components[0].cell.obj.data = { chain: 'B', polymerResidueCount: 10 };
+    structures[0].components.push(add('bound', 'model Target receptor', 12, 'B'));
+    entry.snapshot = {};
+    render();
+    root.querySelector('.buret-docking-pose-previous').click();
+    assert.equal(cells.get('bound').state.isHidden, true);
+    assert.equal(cells.get('component Target receptor').state.isHidden, false);
+    assert.equal(root.querySelector('.buret-docking-pose-align'), null);
+  } finally {
+    await dom.happyDOM.close();
+  }
+});
+
+test('Story comparison keeps manual hiding and aligned label suppression in sync across resets, revisits, and show-all', async () => {
+  const { Window } = await import('happy-dom');
+  const dom = new Window();
+  try {
+    const { document } = dom;
+    const source = await readFile(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
+    const panel = await readFile(new URL('../PreviewExtension/Web/superposition-panel.js', import.meta.url), 'utf8');
+    new Function('window', 'document', panel)(dom, document);
+    const fn = name => source.match(new RegExp('  (?:async )?function ' + name + '\\([\\s\\S]*?\\n  \\}'))[0];
+    const cells = new Map();
+    const add = (ref, parent = 'root', polymerResidueCount = 0) => {
+      const cell = { transform: { ref, parent, tags: [] }, obj: { data: { polymerResidueCount, chain: 'A' } }, state: { isHidden: false } };
+      cells.set(ref, cell);
+      return { cell };
+    };
+    const nodes = [];
+    const structures = ['Protein A', 'Protein B'].map(name => {
+      add(name);
+      const structure = add('model ' + name, name, 120);
+      const component = add('component ' + name, structure.cell.transform.ref, 120);
+      structure.components = [component];
+      nodes.push({ ref: name, label: name, group: 'structures' });
+      add('label ' + name);
+      nodes.push({ ref: 'label ' + name, label: name, group: 'annotations', linkedRef: component.cell.transform.ref });
+      return structure;
+    });
+    const state = { cells, updateCellState(ref, flags) { Object.assign(cells.get(ref).state, flags); } };
+    const entry = { snapshot: {} };
+    const snapshot = { state: { current: 'align-step' }, getEntry: () => entry };
+    const viewer = { plugin: { state: { data: state }, managers: { snapshot, structure: { hierarchy: { current: { structures } } } } } };
+    let restoredMetadata = null;
+    const deps = {
+      window: dom, document, activeViewer: viewer, activeMolstarViewer: () => viewer, sceneTreeNodes: () => nodes,
+      molstarStoryState: () => ({ available: true }), storyTrajectoryModel: () => false, molstarStoryStepInFlight: false,
+      sceneTreeIconElement: () => document.createElement('span'), APP_ICON_DATA: {}, scheduleSceneTreeRender() {},
+      molstarStructureChainIds: data => [data.chain], storyComparisons: new WeakMap(), activeStructureAlignmentControl: null,
+      superpositionTransformTag: ref => 'burette-superposition:' + ref,
+      createStructureSuperpositionController: () => ({ destroy() {}, restoreMetadata(plan) { restoredMetadata = plan; }, isAligned: () => false }),
+      showAllSceneTreeNodes() { for (const cell of cells.values()) cell.state.isHidden = false; },
+    };
+    const funcs = ['sceneTreeChildRefs', 'sceneTreeSubtreeRefs', 'sceneTreeCellHidden', 'liveSuperpositionRootStructures',
+      'storyStructureSources', 'toggleStoryStructure', 'restoreStoryStructures', 'syncStoryComparison', 'runSceneTreeAction'];
+    const api = new Function(...Object.keys(deps), 'let storyIsolation;\n' + funcs.map(fn).join('\n')
+      + '\nreturn { syncStoryComparison, runSceneTreeAction };')(...Object.values(deps));
+    const root = document.createElement('div');
+    document.body.append(root);
+    const render = () => api.syncStoryComparison(root, { current: { id: snapshot.state.current } });
+    const hidden = () => nodes.filter(node => cells.get(node.ref).state.isHidden).map(node => node.ref);
+    const plan = { pairs: [{ poseIndex: 1 }] };
+    render();
+    let row = root.querySelector('.buret-story-comparison');
+
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B']);
+    row.aligned(plan);
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['label Protein B'], 'showing aligned structure keeps stale linked label suppressed');
+    row.aligned(null);
+    assert.deepEqual(hidden(), [], 'resetting alignment restores previously suppressed linked label');
+
+    row.aligned(plan);
+    assert.deepEqual(hidden(), ['label Protein B']);
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B']);
+    row.aligned(null);
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B'], 'resetting alignment does not orphan label of manually hidden structure');
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), [], 're-showing structure after alignment reset restores its linked label');
+
+    row.aligned(plan);
+    assert.deepEqual(hidden(), ['label Protein B']);
+    row.dispose();
+    for (const cell of cells.values()) cell.state.isHidden = false;
+    render();
+    row = root.querySelector('.buret-story-comparison');
+    assert.equal(restoredMetadata, null);
+    row.toggleVisibility('Protein B');
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), [], 'revisiting without transform tags clears stale suppressed labels');
+
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B']);
+    await api.runSceneTreeAction('show-all', 'Protein A');
+    assert.deepEqual(hidden(), []);
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B'], 'hide still works after Scene show-all');
+  } finally {
+    await dom.happyDOM.close();
+  }
+});

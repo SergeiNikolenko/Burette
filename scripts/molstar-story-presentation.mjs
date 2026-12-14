@@ -216,7 +216,10 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
         scene = { appearance, data: state.data.getSnapshot() };
       }
       cache.set(snapshot, { scene, camera });
-      if (!reuse || !saved) await presentation.camera(saved || camera);
+      const target = saved || (camera && snapshot.camera?.transitionStyle && camera !== snapshot.camera
+        ? { ...camera, transitionStyle: snapshot.camera.transitionStyle, transitionDurationInMs: snapshot.camera.transitionDurationInMs }
+        : camera);
+      if (!reuse || !saved) await presentation.camera(target);
       if (saved && !reuse) {
         canvas?.commit?.(true);
         canvas?.camera?.transition?.complete();

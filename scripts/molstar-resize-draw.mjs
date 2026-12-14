@@ -6,6 +6,12 @@ import { patchMolstarHoverPickCanvas } from './molstar-hover-pick.mjs';
 // that frame. Expose its existing draw primitive without ticking animations,
 // committing models, or resuming/scheduling another animation loop.
 export function patchMolstarResizeDraw(source) {
+  const resume = '      pause,\n      resume,\n      holdFrames,';
+  if (source.split(resume).length !== 2) {
+    throw new Error('Mol* Canvas3D changed; review animation loop ownership before vendoring.');
+  }
+  // Mol* also calls the internal resume on XR session changes, where rebinding the frame callback is required.
+  source = source.replace(resume, '      pause,\n      resume() { drawPaused = false; },\n      holdFrames,');
   const before = '      requestDraw,\n      prepare,';
   if (source.split(before).length !== 2) {
     throw new Error('Mol* Canvas3D changed; review atomic resize drawing before vendoring.');

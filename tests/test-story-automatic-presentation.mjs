@@ -255,3 +255,18 @@ test('manual camera follows a shared reference across ligands and returns, while
   assert.deepEqual(await show(b), { resolved: b.camera });
   dispose();
 });
+
+test('manual navigation cuts directly to a cached view and autoplay restores its transition', async () => {
+  const { plugin, snapshot, calls } = setup();
+  snapshot.camera.transitionStyle = 'animate';
+  snapshot.camera.transitionDurationInMs = 180;
+  await plugin.state.setSnapshot(snapshot);
+  snapshot.camera.transitionStyle = 'instant';
+  snapshot.camera.transitionDurationInMs = 0;
+  await plugin.state.setSnapshot(snapshot);
+  snapshot.camera.transitionStyle = 'animate';
+  snapshot.camera.transitionDurationInMs = 180;
+  await plugin.state.setSnapshot(snapshot);
+  assert.deepEqual(calls.filter(([name]) => name === 'camera').map(([, value]) =>
+    [value.transitionStyle, value.transitionDurationInMs]), [['animate', 180], ['instant', 0], ['animate', 180]]);
+});

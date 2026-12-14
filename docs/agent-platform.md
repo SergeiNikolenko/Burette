@@ -374,9 +374,12 @@ To include motion in a step, bundle one multi-frame XYZ or multi-model PDB
 resource in the archive, parse it in that snapshot and set the structure's
 zero-based `model_index` to the starting frame. Keep a consistent atom order.
 When exactly one multi-frame model is available, **Loop** and a
-one-based slider control it independently of **Play Story**. Choose 0.1 to 60 fps.
-**Smooth** switches between the original and smoothed trajectories. The viewer waits for the current frame to finish before
-starting another. It retains speed when revisiting a step. Story views keep their rendering resolution
+one-based slider control it independently of **Play Story**. Press Space
+with the viewer focused to start or pause the trajectory. Playback starts
+at 30 fps by default and accepts 0.1 to 60 fps. **Smooth** starts enabled
+on compatible in-memory Story trajectories up to 32 MiB of coordinates.
+Toggle it without pausing. Use original frames for measurements. In Auto,
+returning restores the frame, smoothing and speed with playback paused. Story views keep their rendering resolution
 during rotation and zoom. Auto uses slimmer default MVS ball-and-stick
 geometry and respects non-default size factors.
 
@@ -430,10 +433,14 @@ After opening, `observe_story` reports the current snapshot and ordered bounded
 metadata from Mol*'s snapshot manager. `control_story` supports next, previous,
 goto by index/key/id, play, and pause. The Story dock follows the current
 step. The viewer toolbar owns step navigation, playback and hover previews.
-For static comparisons, Scene lets readers show a single structure together
-with its linked annotations and then restore the previous visibility.
-Trajectory steps use frame controls. Use a separate structure view for
-alignment to keep authored Story coordinates intact. Completion requires schema/resource
+Use one label per primitives group and put its explanation in
+`primitives.params.tooltip`. Hover previews it in the lower right and
+clicking pins the details. For static comparisons, select an individual
+pose against its receptor or use **All** to inspect the overlay. Scene
+can isolate a structure with its annotations and restore prior visibility.
+Alignment is available for compatible structure comparisons. Check
+measurements in the original authored frame. Trajectory steps use frame
+controls. Completion requires schema/resource
 validation, ready workspace state, typed next/previous checks, and Browser
 verification of two nonblank steps. When the explanation names colors, compare
 the visible models against the legend on the initial step, after navigation,
