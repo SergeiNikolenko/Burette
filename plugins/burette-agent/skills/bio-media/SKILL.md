@@ -199,7 +199,12 @@ cleanshot-studio bio-video \
 
 ## Completion Gate
 
-Complete only after visually inspecting every output still and video `--sheet`
+For native cards verify the mounted viewer and step changes with
+`observe_inline_viewer`. For browser workspaces use `observe_story`.
+For Story captures, compare the image with the displayed step. Preserve
+authored colors and callouts. Check that labels and endpoints are visible.
+
+For standalone media only, inspect every output still and video `--sheet`
 contact sheet to confirm:
 
 - crisp Burette `Illustrative` outlines and round atom spheres at every ligand
