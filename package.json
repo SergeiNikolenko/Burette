@@ -465,7 +465,7 @@
     "check:rust:deps": "cargo machete apps/desktop/src-tauri crates"
   },
   "dependencies": {
-    "@codemirror/commands": "6.11.1",
+    "@codemirror/commands": "6.11.2",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "6.12.4",
