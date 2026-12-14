@@ -14,6 +14,10 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
 
 ## Visual Quality Contract
 
+Preserve authored colors and callouts in Story captures. Use the standalone
+palette and typography only for standalone media. Use `--preserve-mvs` with
+`burette-webkit-host` for captures of authored MVS scenes.
+
 1. **Real Burette WebGL2 `Illustrative` rendering — never flat or plastic fallbacks:**
    - Keep Burette's native `ignoreLight: true` flat ambient shading with crisp
      ~1px black ambient-occlusion outlines (`scale ~0.88-1.0`, `threshold: 0.33`,
@@ -47,15 +51,14 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
      when it lies beyond a 4.0 A ligand cutoff (such as a water-bridged partner)
      or when `--pocket-residues key` / a custom subset is selected, and frame
      the pocket camera to keep all bridging waters and partner sticks in view.
-   - **Strict ligand vs. protein/pocket carbon contrast:** A bound ligand MUST
+   - **Standalone ligand and pocket contrast.** A bound ligand MUST
      NEVER share the protein or pocket carbon color (never render a green-carbon
      ligand inside a green pocket). Pair emerald/green proteins (`#2E9B74` /
      `#349E79`) and muted sage pocket side chains (`#6E998B`) with vivid warm
      ligand carbons (coral `#E05A47` or amber `#E8922D`) and steel-blue
-     cofactors (`#567EB8`). Launch `burette-webkit-host` with `--preserve-mvs`
-     for authored MVS stills and videos so Burette's `Automatic` preset never
-     overwrites MVS colors, and recolor ligand carbons even in `--pocket-mode native`.
-   - **Clean editorial 3D typography (no boxy pills, no stick clipping, no collisions):**
+     cofactors (`#567EB8`). Apply this standalone palette even in
+     `--pocket-mode native` when creating a new standalone scene.
+   - **Standalone 3D typography.**
      When `--labels` or `--contacts` / `--water-bridges` / `--measurements`
      are active, render 3D labels without opaque rectangular background boxes or
      giant tether triangles (`background: false`, `tether: false`). Use a crisp
@@ -132,12 +135,14 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
    - Write titles, 3D labels, and captions in the conversation language.
      Lead with what to inspect. Explain only intentional color differences,
      never standard element colors. Keep only essential labels visible.
-     Put detail in the label tooltip and use one concise caption per step.
+     Give each label a plain-language explanation in the parent
+     `primitives.params.tooltip` and use one concise caption per step.
      Avoid duplicate headings and long legends. For large ligands, distinguish
      verified modules such as the chelator, linker and binder by carbon color
      while preserving element colors. Preserve required atoms and meaningful
      source data.
-   - Use a common frame only for compatible models. Check the comparison
+   - Overlay only compatible models on a verified common reference.
+     Keep comparisons independently selectable. Check the comparison
      controls and restore visibility after isolation. Use the viewer toolbar
      for navigation and the Story panel for the caption. Inspect every distinct
      layout, including narrow views. In Auto, verify that returning restores
@@ -153,8 +158,7 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
 2. **Self-contained Burette plugin capture (works everywhere without external skills):**
    Follow [index](../index/SKILL.md)
    preflight, configure the scene with [molstar-scene](../molstar-scene/SKILL.md)
-   or [mvs-story](../mvs-story/SKILL.md) (explicitly coloring ligand carbons in
-   warm coral `#E05A47` / amber `#E8922D` against green/sage protein pockets),
+   or [mvs-story](../mvs-story/SKILL.md), preserve the authored Story styling,
    and capture via `burette.capture_view` or CLI:
 
 ```bash

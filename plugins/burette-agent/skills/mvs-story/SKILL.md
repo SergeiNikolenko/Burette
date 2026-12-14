@@ -278,16 +278,17 @@ The tool normalizes this into:
 
 ## Story Controls
 
-Use `burette.observe_story` for typed state. Use
-`burette.control_story` with:
+For native cards verify the mounted viewer and step changes with
+`observe_inline_viewer`. Use `control_inline_viewer` with `type: "story_control"`.
+For browser workspaces use `burette.observe_story` and `burette.control_story` with:
 
 - `next` or `previous`;
 - `goto` plus `index`, `key`, or snapshot `id`;
 - `play` with optional `restart`;
 - `pause`.
 
-Use the viewer toolbar for navigation and the Story panel for the caption.
-For automation, prefer the typed tools when available.
+Preserve authored colors and callouts in Story captures. Use the standalone
+palette and typography only for standalone media.
 
 ## Completion Gate
 
@@ -296,6 +297,7 @@ Complete only when:
 - validation returns `ok: true` and all presentation `warnings` (`STATIC_PRIMITIVES_ON_TRAJECTORY_STEP`, `TUBE_CROSSES_CENTERED_LABEL`, `LOW_CONTRAST_PRIMITIVE_LABEL`, `MONOCHROME_BALL_AND_STICK`, `FAT_BALL_AND_STICK`, `EXCESSIVE_GEOMETRIC_PRIMITIVES`, `CHECK_STORY_COLORS`, `DUPLICATE_DISTANCE_UNIT`) are resolved;
 - every relative resource is present in MVSX;
 - the workspace and viewer report ready;
-- `observe_story.available` is true and `stepCount` matches the storyboard;
+- the native card reports a mounted viewer via `observe_inline_viewer` or the
+  browser workspace reports `observe_story.available`, with the expected steps;
 - next/previous returns the expected step metadata;
 - Browser or `capture_scene` confirms readable high-contrast labels, zero detached or text-crossing leader lines, and on MD trajectory steps intact atom tracking across Frame 1 and a mid-trajectory frame (including **Smooth**) in light and dark themes.

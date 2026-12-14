@@ -12,11 +12,15 @@ direct Burette invocation as intent to use this plugin.
 
 For a substantial review, comparison, or trajectory walkthrough, use
 [mvs-story](../mvs-story/SKILL.md). Open one self-contained `.mvsx` with an
-overview, focused evidence and takeaway. Reserve tabs for independent files:
-overlay same-target candidates, poses, or paralogs in one shared coordinate
-frame rather than splitting them into separate viewer cards. Write titles, 3D
-labels, and self-contained step captions in the user's conversation language
-(color legend, key structural observation, and method/validation boundary),
+overview, focused evidence and takeaway. Reserve tabs for independent files.
+Overlay only compatible models on a verified common reference. Keep
+comparisons independently selectable. Write titles, 3D labels and concise
+step captions in the user's conversation language. Lead with what to inspect
+and state the limits of the evidence. Explain only intentional color differences.
+Preserve authored colors and callouts in Story captures. Use the standalone
+palette and typography only for standalone media. For native cards verify
+the mounted viewer and step changes with `observe_inline_viewer`. For browser
+workspaces use `observe_story`. When highlighting a ligand,
 color ligand carbons only (`element-symbol` + `type_symbol: "C"`), anchor MD
 callouts dynamically to moving atoms, and verify zero presentation warnings plus
 actual rendered frames before claiming success.
