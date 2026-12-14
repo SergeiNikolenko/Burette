@@ -1,1 +1,0 @@
-import{a as e}from"./document-page-C6S1bepo.js";export{e as PdfResourceContent};
