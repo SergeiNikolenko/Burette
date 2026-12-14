@@ -134,7 +134,8 @@ for (const mode of ['orthographic', 'perspective']) {
   const root = document.body.appendChild(document.createElement('div'));
   root.innerHTML = '<div class="buret-docking-pose-main"></div>';
   const cells = new Map();
-  const manager = { state: { current: 'motion', isPlaying: false } };
+  const entries = { motion: { snapshot: {} }, still: { snapshot: {} } };
+  const manager = { state: { current: 'motion', isPlaying: false }, getEntry: id => entries[id] };
   let stateUpdates = 0;
   let failCommit = false;
   const plugin = {
@@ -285,12 +286,27 @@ for (const mode of ['orthographic', 'perspective']) {
   assert.deepEqual(sm1._dynamicPropertyData.__TrajectoryInfo__, { index: 1, size: 6 });
   assert.equal(slider.max, '6');
   assert.equal(stateUpdates, 1);
+  manager.state.current = 'still';
+  cells.delete('frames');
+  sync(root, { current: { id: 'still' } });
+  const reloadedTrajectory = { ...origTrajectory };
+  cells.set('frames', { obj: { data: reloadedTrajectory } });
+  manager.state.current = 'motion';
+  sync(root, story);
+  await done();
+  smooth = root.querySelector('.buret-trajectory-smooth-button');
+  slider = root.querySelector('input[type=range]');
+  loop = root.querySelector('[data-buret-story-trajectory-loop]');
+  assert.equal(smooth.getAttribute('aria-pressed'), 'true');
+  assert.equal(slider.max, '6');
+  assert.equal(loop.textContent, 'Loop');
+  assert.notEqual(cells.get('frames').obj.data, smoothedTraj);
   smooth.click();
   await done();
   assert.equal(smooth.getAttribute('aria-pressed'), 'false');
-  assert.equal(cells.get('frames').obj.data, origTrajectory);
+  assert.equal(cells.get('frames').obj.data, reloadedTrajectory);
   assert.equal(slider.max, '4');
-  assert.equal(stateUpdates, 2);
+  assert.equal(stateUpdates, 3);
   const trajObjBeforeError = cells.get('frames').obj;
   failCommit = true;
   smooth.click();
@@ -395,7 +411,7 @@ for (const mode of ['orthographic', 'perspective']) {
     canvas.tabIndex = 0;
     document.body.append(canvas);
     const entries = [
-      { id: 'step-1', index: 0, name: 'Intro', current: true },
+      { id: 'step-1', index: 0, name: '1 · Intro', current: true },
       { id: 'step-2', index: 1, name: 'Pocket', current: false },
     ];
     const scope = {
@@ -417,7 +433,7 @@ for (const mode of ['orthographic', 'perspective']) {
         span.textContent = text;
         return span;
       },
-      storyStepListLabel: name => name,
+      storyStepListLabel: new Function(source.slice(source.indexOf('  function storyStepListLabel('), source.indexOf('  function updateMolstarStoryControls(')) + '; return storyStepListLabel;')(),
       scheduleMolstarStoryDetails() {},
       scheduleMolstarStoryDetailsHide() {},
       viewportPlugin: () => ({ canvas3dContext: { canvas } }),
@@ -436,6 +452,9 @@ for (const mode of ['orthographic', 'perspective']) {
     const root = document.querySelector('.buret-molstar-story');
     const trigger = root.querySelector('.buret-docking-pose-current');
     const firstOption = root.querySelector('.buret-docking-pose-file');
+    assert.equal(trigger.querySelector('.buret-docking-pose-current-text').textContent, 'Intro');
+    assert.equal(scope.storyStepListLabel('1.5 Å', 0), '1.5 Å');
+    assert.equal(scope.storyStepListLabel('2 · Intro', 0), '2 · Intro');
     const press = (target, key, options = {}) => {
       const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
       target.dispatchEvent(event);

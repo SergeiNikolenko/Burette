@@ -98,7 +98,7 @@ body:is(.buret-theme-light,.buret-theme-dark) .buret-docking-poses.buret-molstar
 body :is(.buret-tree-menu-item,.buret-docking-pose-file) { border-radius:10px; }
 body .buret-molstar-story .buret-docking-pose-main { gap:2px; }
 body .buret-molstar-story :is(.buret-docking-pose-main, .buret-story-trajectory) > button { border-radius:14px; }
-body .buret-molstar-story .buret-docking-pose-current { width:min(220px,30vw); }
+body .buret-molstar-story:not(.buret-docking-poses-compact) .buret-docking-pose-current { width:min(220px,30vw); }
 body .buret-molstar-story :is(.buret-docking-pose-previous,.buret-docking-pose-next,.buret-molstar-story-open) {
   width:28px; padding:6px; display:inline-flex; align-items:center; justify-content:center;
 }
@@ -3493,7 +3493,17 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   grid-row: 1;
 }
 .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-main {
-  grid-template-columns: 28px auto minmax(70px, 1fr) auto auto auto auto;
+  grid-template-columns: 28px auto minmax(0, 1fr) auto 0 auto auto;
+}
+.buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-current {
+  width: 100%;
+  max-width: 100%;
+  padding-inline: 4px;
+  gap: 4px;
+}
+.buret-docking-poses-compact.buret-molstar-story .buret-story-trajectory {
+  flex-wrap: wrap;
+  box-sizing: border-box;
 }
 .buret-docking-poses-compact.buret-molstar-story [data-buret-story-play] {
   grid-column: 6;
@@ -3519,6 +3529,17 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
 .buret-docking-poses-compact:not(.buret-docking-poses-frames) .buret-docking-pose-slider {
   flex: 1 1 0;
   width: 0;
+}
+@media (max-width: 345px) {
+  .buret-docking-poses-compact.buret-molstar-story:not(.buret-docking-poses-collapsed) .buret-docking-pose-main {
+    grid-template-columns: 28px 1fr auto 1fr 28px;
+    grid-template-areas: "collapse title title title info" ". previous play next .";
+  }
+  .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-current { grid-area: title; }
+  .buret-docking-poses-compact.buret-molstar-story .buret-molstar-story-open { grid-area: info; }
+  .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-previous { grid-area: previous; justify-self: end; }
+  .buret-docking-poses-compact.buret-molstar-story [data-buret-story-play] { grid-area: play; }
+  .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-next { grid-area: next; }
 }
 @media (max-width: 360px) {
   .buret-docking-poses {
@@ -4285,8 +4306,13 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
    actions lit once the pointer has left. */
 .buret-tree-row:hover .buret-tree-action,
 .buret-tree-row:has(:focus-visible) .buret-tree-action,
+.buret-tree-action-isolate-structure,
 .buret-tree-item[data-hidden="true"] > .buret-tree-row .buret-tree-action-visibility {
   opacity: 1;
+}
+.buret-tree-action-isolate-structure[aria-pressed="true"] {
+  color: var(--buret-molstar-accent);
+  background: var(--buret-molstar-hover-background);
 }
 .buret-tree-action:hover {
   color: var(--buret-molstar-text);
