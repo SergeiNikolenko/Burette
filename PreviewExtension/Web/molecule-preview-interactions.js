@@ -507,8 +507,8 @@
   function traceVisibleHighlight(pixels, width, height, x, y, scale) {
     const visible = i => pixels[i * 4] < 128 && pixels[i * 4 + 1] < 128
       && pixels[i * 4 + 2] >= 128 && pixels[i * 4 + 3] > 0;
-    let seed = -1, best = (2 * scale) ** 2;
-    const reach = Math.ceil(2 * scale);
+    let seed = -1, best = (3.5 * scale) ** 2;
+    const reach = Math.ceil(3.5 * scale);
     for (let j = Math.max(0, y - reach); j <= Math.min(height - 1, y + reach); j++) {
       for (let i = Math.max(0, x - reach); i <= Math.min(width - 1, x + reach); i++) {
         const distance = (i - x) ** 2 + (j - y) ** 2;
@@ -538,10 +538,10 @@
       visit(col + 1 < width ? i + 1 : -1, v + 1, v + 1 + stride);
       visit(row + 1 < height ? i + width : -1, v + 1 + stride, v + stride);
       visit(col ? i - 1 : -1, v + stride, v);
-      if (edges.size > 12000) return [];
+      if (edges.size > 20000) return null;
     }
     const rings = [];
-    let remaining = 384;
+    let remaining = 512;
     while (edges.size) {
       const first = edges.keys().next().value;
       let v = first;
@@ -549,7 +549,7 @@
       do {
         points.push({ x: v % stride, y: Math.floor(v / stride) });
         const next = edges.get(v);
-        if (!next) return [];
+        if (!next) return null;
         const end = next.pop();
         if (!next.length) edges.delete(v);
         v = end;
@@ -557,7 +557,7 @@
       points.push(points[0]);
       const ring = simplifyBoundary(points, Math.max(0.72, 0.55 * scale));
       if (ring.length < 3) continue;
-      if (ring.length > remaining || rings.length >= 24) return [];
+      if (ring.length > remaining || rings.length >= 24) return null;
       remaining -= ring.length;
       rings.push(ring);
     }
@@ -578,6 +578,7 @@
     if (!(sx > 0 && sy > 0 && width > 0 && height > 0)) return '';
     const data = await context.graphics.readTextureAsync(target.texture, left, top, width, height);
     const rings = traceVisibleHighlight(data, width, height, x - left, y - top, scale);
+    if (rings === null) return null;
     if (!rings.length) return '';
     if (radiusCss === 64 && rings.some(ring => ring.some(p =>
       (p.x === 0 && left > 0) || (p.y === 0 && top > 0)
@@ -622,6 +623,7 @@
     let lastClientY = NaN;
     let revision = 0;
     let pendingMask = false;
+    let pendingRaf = 0;
     let lastView = '';
     const mac = /Mac/.test(window.navigator?.platform || '');
     const viewSignature = () => {
@@ -641,6 +643,10 @@
     const clear = () => {
       revision++;
       pendingMask = false;
+      if (pendingRaf && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(pendingRaf);
+      }
+      pendingRaf = 0;
       activePick = null;
       setToken('');
     };
@@ -733,6 +739,26 @@
       setToken(POINTER_TOKEN_PREFIX + contour.pieceId + '-c-' + u0 + '-' + v0 + '-' + u1 + '-' + v1);
     };
 
+    const flushPendingMask = () => {
+      if (disposed || pointerDown || !activePick) return;
+      if (viewSignature() !== lastView) { clear(); return; }
+      if (!pendingMask) return;
+      pendingMask = false;
+      if (pendingRaf && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(pendingRaf);
+      }
+      pendingRaf = 0;
+      const current = revision;
+      visiblePointerToken(plugin.canvas3dContext, canvas.getBoundingClientRect(), host.getBoundingClientRect(),
+        lastClientX, lastClientY).then(token => {
+        if (current !== revision) return;
+        if (token === null) publishPick(activePick);
+        else setToken(token);
+      }).catch(() => {
+        if (current === revision) publishPick(activePick);
+      });
+    };
+
     const onHover = (event) => {
       if (disposed || pointerDown || Number(event?.buttons || 0) !== 0) {
         clear();
@@ -743,7 +769,10 @@
         clear();
         return;
       }
-      if (!Number.isFinite(lastClientX) || !Number.isFinite(lastClientY)) return;
+      if (!Number.isFinite(lastClientX) || !Number.isFinite(lastClientY)) {
+        publishPick(pick);
+        return;
+      }
       const context = plugin.canvas3dContext;
       const marking = plugin.canvas3d?.props?.marking;
       activePick = pick;
@@ -751,8 +780,24 @@
       revision++;
       pendingMask = !!(mac && marking?.enabled && marking.ghostEdgeStrength < 1
         && context?.passes?.draw?.marking?.maskTarget?.texture && context.graphics?.readTextureAsync);
-      if (!pendingMask) publishPick(pick);
-      else if (activeToken.startsWith(POINTER_TOKEN_PREFIX)) setToken('');
+      if (pendingRaf && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(pendingRaf);
+        pendingRaf = 0;
+      }
+      if (!pendingMask) {
+        publishPick(pick);
+      } else {
+        if (activeToken.startsWith(POINTER_TOKEN_PREFIX)) setToken('');
+        if (typeof window.requestAnimationFrame === 'function') {
+          const scheduledRevision = revision;
+          pendingRaf = window.requestAnimationFrame(() => {
+            pendingRaf = window.requestAnimationFrame(() => {
+              pendingRaf = 0;
+              if (scheduledRevision === revision && pendingMask) flushPendingMask();
+            });
+          });
+        }
+      }
     };
 
     const onPointerMove = (event) => {
@@ -773,19 +818,7 @@
     const onLeave = () => { lastClientX = NaN; lastClientY = NaN; clear(); };
 
     const hoverSub = plugin.behaviors?.interaction?.hover?.subscribe?.(onHover);
-    const drawSub = plugin.canvas3d?.didDraw?.subscribe?.(() => {
-      if (disposed || pointerDown || !activePick) return;
-      if (viewSignature() !== lastView) { clear(); return; }
-      if (!pendingMask) return;
-      pendingMask = false;
-      const current = revision;
-      visiblePointerToken(plugin.canvas3dContext, canvas.getBoundingClientRect(), host.getBoundingClientRect(),
-        lastClientX, lastClientY).then(token => {
-        if (current === revision) setToken(token);
-      }).catch(() => {
-        if (current === revision) publishPick(activePick);
-      });
-    });
+    const drawSub = plugin.canvas3d?.didDraw?.subscribe?.(flushPendingMask);
 
     document.addEventListener('pointermove', onPointerMove, true);
     document.addEventListener('pointerdown', onPointerDown, true);
