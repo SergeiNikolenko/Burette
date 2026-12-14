@@ -135,7 +135,7 @@
     if (!loci || loci.kind === 'empty-loci') return true;
     const LociApi = window.molstar?.lib?.loci?.Loci;
     if (typeof LociApi?.isEmpty === 'function') {
-      try { if (LociApi.isEmpty(loci)) return true; } catch (_) {}
+      try { if (LociApi.isEmpty(loci)) return true; } catch {}
     }
     if (Array.isArray(loci.elements) && loci.elements.length === 0) return true;
     if (Array.isArray(loci.bonds) && loci.bonds.length === 0) return true;
@@ -224,7 +224,7 @@
       try {
         const raw = Number(sizeFn(location));
         if (Number.isFinite(raw) && raw > 0) measured = raw * factor;
-      } catch (_) {}
+      } catch {}
     }
     if (isCartoon) {
       if (Number.isFinite(measured)) {
@@ -335,7 +335,7 @@
             let secFlags = 0;
             try {
               secFlags = Number(StructureProperties?.residue?.secondary_structure_type?.(location)) || 0;
-            } catch (_) {}
+            } catch {}
             const isHelixOrSheet = (secFlags & (2 | 4)) !== 0;
             const ribbonRadiusA = resolveRepresentationRadiusA(location, repr, {
               isCartoon: true, isSpacefill: false, isWater: false, isHelixOrSheet
@@ -402,7 +402,7 @@
           firstKey = 'sp:' + loci.kind + ':' + Math.round(sphere.center[0] * 10) + ':' + Math.round(sphere.center[1] * 10) + ':' + Math.round(sphere.center[2] * 10);
           addDisc(sphere.center[0], sphere.center[1], sphere.center[2], Math.max(0.5, sphere.radius), 5.0);
         }
-      } catch (_) {}
+      } catch {}
     }
 
     if (discs.length === 0) return null;
@@ -483,6 +483,128 @@
     };
   }
 
+  function simplifyBoundary(points, epsilon) {
+    const keep = new Uint8Array(points.length);
+    const pending = [[0, points.length - 1]];
+    while (pending.length) {
+      const [start, end] = pending.pop();
+      keep[start] = keep[end] = 1;
+      const a = points[start], b = points[end];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const length2 = dx * dx + dy * dy;
+      let farthest = -1, best = epsilon * epsilon;
+      for (let i = start + 1; i < end; i++) {
+        const x = points[i].x - a.x, y = points[i].y - a.y;
+        const t = length2 ? Math.min(1, Math.max(0, (dx * x + dy * y) / length2)) : 0;
+        const distance2 = (x - t * dx) ** 2 + (y - t * dy) ** 2;
+        if (distance2 > best) { best = distance2; farthest = i; }
+      }
+      if (farthest !== -1) pending.push([start, farthest], [farthest, end]);
+    }
+    return points.filter((_, i) => keep[i] && i < points.length - 1);
+  }
+
+  function traceVisibleHighlight(pixels, width, height, x, y, scale) {
+    const visible = i => pixels[i * 4] < 128 && pixels[i * 4 + 1] < 128
+      && pixels[i * 4 + 2] >= 128 && pixels[i * 4 + 3] > 0;
+    let seed = -1, best = (2 * scale) ** 2;
+    const reach = Math.ceil(2 * scale);
+    for (let j = Math.max(0, y - reach); j <= Math.min(height - 1, y + reach); j++) {
+      for (let i = Math.max(0, x - reach); i <= Math.min(width - 1, x + reach); i++) {
+        const distance = (i - x) ** 2 + (j - y) ** 2;
+        if (distance <= best && visible(j * width + i)) { seed = j * width + i; best = distance; }
+      }
+    }
+    if (seed < 0) return [];
+    const stride = width + 1;
+    const edges = new Map();
+    const queue = new Int32Array(width * height);
+    queue[0] = seed;
+    let tail = 1;
+    const seen = new Uint8Array(width * height);
+    seen[seed] = 1;
+    const visit = (i, from, to) => {
+      if (i >= 0 && visible(i)) {
+        if (!seen[i]) { seen[i] = 1; queue[tail++] = i; }
+      } else {
+        if (!edges.has(from)) edges.set(from, []);
+        edges.get(from).push(to);
+      }
+    };
+    for (let head = 0; head < tail; head++) {
+      const i = queue[head], col = i % width, row = Math.floor(i / width);
+      const v = row * stride + col;
+      visit(row ? i - width : -1, v, v + 1);
+      visit(col + 1 < width ? i + 1 : -1, v + 1, v + 1 + stride);
+      visit(row + 1 < height ? i + width : -1, v + 1 + stride, v + stride);
+      visit(col ? i - 1 : -1, v + stride, v);
+      if (edges.size > 12000) return [];
+    }
+    const rings = [];
+    let remaining = 384;
+    while (edges.size) {
+      const first = edges.keys().next().value;
+      let v = first;
+      const points = [];
+      do {
+        points.push({ x: v % stride, y: Math.floor(v / stride) });
+        const next = edges.get(v);
+        if (!next) return [];
+        const end = next.pop();
+        if (!next.length) edges.delete(v);
+        v = end;
+      } while (v !== first);
+      points.push(points[0]);
+      const ring = simplifyBoundary(points, Math.max(0.72, 0.55 * scale));
+      if (ring.length < 3) continue;
+      if (ring.length > remaining || rings.length >= 24) return [];
+      remaining -= ring.length;
+      rings.push(ring);
+    }
+    return rings;
+  }
+
+  async function visiblePointerToken(context, rect, host, clientX, clientY, radiusCss = 64) {
+    const target = context.passes.draw.marking.maskTarget;
+    if (!(rect.width > 0 && rect.height > 0 && host.width > 0 && host.height > 0)) return '';
+    const sx = target.getWidth() / rect.width, sy = target.getHeight() / rect.height;
+    const x = Math.floor((clientX - rect.left) * sx), y = Math.floor((clientY - rect.top) * sy);
+    const scale = Math.min(sx, sy);
+    const radiusX = Math.min(800, Math.ceil(radiusCss * sx));
+    const radiusY = Math.min(800, Math.ceil(radiusCss * sy));
+    const left = Math.max(0, x - radiusX), top = Math.max(0, y - radiusY);
+    const width = Math.min(target.getWidth(), x + radiusX) - left;
+    const height = Math.min(target.getHeight(), y + radiusY) - top;
+    if (!(sx > 0 && sy > 0 && width > 0 && height > 0)) return '';
+    const data = await context.graphics.readTextureAsync(target.texture, left, top, width, height);
+    const rings = traceVisibleHighlight(data, width, height, x - left, y - top, scale);
+    if (!rings.length) return '';
+    if (radiusCss === 64 && rings.some(ring => ring.some(p =>
+      (p.x === 0 && left > 0) || (p.y === 0 && top > 0)
+      || (p.x === width && left + width < target.getWidth())
+      || (p.y === height && top + height < target.getHeight())))) {
+      return visiblePointerToken(context, rect, host, clientX, clientY, 360);
+    }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const ring of rings) {
+      for (const p of ring) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      }
+    }
+    if (radiusCss === 360 && ((maxX - minX) / sx > 400 || (maxY - minY) / sy > 400)) {
+      return visiblePointerToken(context, rect, host, clientX, clientY, 120);
+    }
+    const unit = value => Math.max(0, Math.min(10000, Math.round(value * 10000)));
+    const coords = rings.map(ring => ring.flatMap(p => [
+      unit((rect.left + (left + p.x) / sx - host.left) / host.width),
+      unit((rect.top + (top + p.y) / sy - host.top) / host.height)
+    ]).join('-')).join('_');
+    return 'buret-pt-v3-' + hashPieceId(coords) + '-' + coords;
+  }
+
   function installPointerTargets(viewer) {
     const plugin = viewer?.plugin;
     const canvas = plugin?.canvas3dContext?.canvas || document.querySelector('.msp-plugin canvas');
@@ -498,17 +620,27 @@
     let pointerDown = false;
     let lastClientX = NaN;
     let lastClientY = NaN;
-    let lastCamSig = '';
+    let revision = 0;
+    let pendingMask = false;
+    let lastView = '';
+    const mac = /Mac/.test(window.navigator?.platform || '');
+    const viewSignature = () => {
+      const rect = canvas.getBoundingClientRect();
+      return [rect.width, rect.height, ...(plugin.canvas3d?.camera?.projectionView || [])].join(',');
+    };
     let disposed = false;
 
     const setToken = (next) => {
       if (next === activeToken) return;
-      if (activeToken) host.classList.remove(activeToken);
+      if (activeToken && next) host.classList.replace(activeToken, next);
+      else if (activeToken) host.classList.remove(activeToken);
+      else if (next) host.classList.add(next);
       activeToken = next || '';
-      if (activeToken) host.classList.add(activeToken);
     };
 
     const clear = () => {
+      revision++;
+      pendingMask = false;
       activePick = null;
       setToken('');
     };
@@ -579,8 +711,6 @@
       }
 
       const clampUnit = (v) => Math.max(0, Math.min(10000, Math.round(v * 10000)));
-      const m = camera.projectionView;
-      lastCamSig = m ? (Math.round(m[0] * 1000) + ',' + Math.round(m[5] * 1000) + ',' + Math.round(m[12] * 100) + ',' + Math.round(m[13] * 100)) : '';
 
       if (contour.kind === 'p' && Array.isArray(contour.hull) && contour.hull.length >= 3) {
         const coords = [];
@@ -613,8 +743,16 @@
         clear();
         return;
       }
+      if (!Number.isFinite(lastClientX) || !Number.isFinite(lastClientY)) return;
+      const context = plugin.canvas3dContext;
+      const marking = plugin.canvas3d?.props?.marking;
       activePick = pick;
-      publishPick(pick);
+      lastView = viewSignature();
+      revision++;
+      pendingMask = !!(mac && marking?.enabled && marking.ghostEdgeStrength < 1
+        && context?.passes?.draw?.marking?.maskTarget?.texture && context.graphics?.readTextureAsync);
+      if (!pendingMask) publishPick(pick);
+      else if (activeToken.startsWith(POINTER_TOKEN_PREFIX)) setToken('');
     };
 
     const onPointerMove = (event) => {
@@ -626,7 +764,7 @@
         return;
       }
       if (event.target instanceof Element && event.target.closest(UI_OVERLAY_SELECTOR)) {
-        clear();
+        onLeave();
       }
     };
     const onPointerDown = () => { pointerDown = true; clear(); };
@@ -637,10 +775,16 @@
     const hoverSub = plugin.behaviors?.interaction?.hover?.subscribe?.(onHover);
     const drawSub = plugin.canvas3d?.didDraw?.subscribe?.(() => {
       if (disposed || pointerDown || !activePick) return;
-      const m = plugin.canvas3d?.camera?.projectionView;
-      if (!m) return;
-      const sig = Math.round(m[0] * 1000) + ',' + Math.round(m[5] * 1000) + ',' + Math.round(m[12] * 100) + ',' + Math.round(m[13] * 100);
-      if (sig !== lastCamSig) publishPick(activePick);
+      if (viewSignature() !== lastView) { clear(); return; }
+      if (!pendingMask) return;
+      pendingMask = false;
+      const current = revision;
+      visiblePointerToken(plugin.canvas3dContext, canvas.getBoundingClientRect(), host.getBoundingClientRect(),
+        lastClientX, lastClientY).then(token => {
+        if (current === revision) setToken(token);
+      }).catch(() => {
+        if (current === revision) publishPick(activePick);
+      });
     });
 
     document.addEventListener('pointermove', onPointerMove, true);
@@ -654,8 +798,8 @@
     return () => {
       disposed = true;
       clear();
-      try { hoverSub?.unsubscribe?.(); } catch (_) {}
-      try { drawSub?.unsubscribe?.(); } catch (_) {}
+      try { hoverSub?.unsubscribe?.(); } catch {}
+      try { drawSub?.unsubscribe?.(); } catch {}
       document.removeEventListener('pointermove', onPointerMove, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('pointerup', onPointerUp, true);
