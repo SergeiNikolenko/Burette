@@ -9787,7 +9787,7 @@ SOFTWARE.
 
   let storyIsolation = null;
 
-  function storyStructureSources(viewer, nodes) {
+  function storyStructureSources(viewer, nodes, manualHidden) {
     const sources = new Map();
     if (!molstarStoryState().available || storyTrajectoryModel(viewer.plugin)) return sources;
     const roots = new Set(liveSuperpositionRootStructures(viewer).map(entry => entry.cell.transform.ref));
@@ -9795,7 +9795,8 @@ SOFTWARE.
     const state = viewer.plugin.state.data;
     const { children } = sceneTreeChildRefs(state);
     for (const node of nodes) {
-      if (node.group !== 'structures' || (node.hidden && !storyIsolation?.hidden.has(node.ref))) continue;
+      if (node.group !== 'structures') continue;
+      if (node.hidden && !storyIsolation?.hidden.has(node.ref) && !manualHidden?.has(node.ref)) continue;
       const refs = sceneTreeSubtreeRefs(state, node.ref, children);
       if (refs.some(ref => roots.has(ref))) sources.set(node.ref, new Set(refs));
     }
@@ -9889,15 +9890,15 @@ SOFTWARE.
     if (document.getElementById('buret-scene-tree')?.classList.contains('hidden')) {
       nodes = window.molstar?.BuretteStory?.describeScene?.(state, nodes) ?? nodes;
     }
-    const sources = storyStructureSources(viewer, nodes);
+    const previous = storyComparisons.get(snapshot);
+    const sources = storyStructureSources(viewer, nodes, previous?.manualHidden);
     const { children } = sceneTreeChildRefs(state);
     const subtree = ref => sceneTreeSubtreeRefs(state, ref, children);
-    const models = panel.storyModels({ sources, nodes, live, chains: molstarStructureChainIds, subtree });
+    const models = panel.storyModels({ sources, nodes, live, chains: molstarStructureChainIds, subtree, manualHidden: previous?.manualHidden });
     if (!models) return;
     const keys = [...sources.keys()];
-    const previous = storyComparisons.get(snapshot);
     const saved = previous?.keys.length === keys.length && keys.every((key, i) => previous.keys[i] === key)
-      ? previous : { keys, index: models.docking && keys.length > 2 ? 0 : -1 };
+      ? previous : { keys, index: models.docking && keys.length > 2 ? 0 : -1, manualHidden: new Map() };
     storyComparisons.set(snapshot, saved);
     const choose = index => {
       if (!row.current() || molstarStoryStepInFlight) return;
@@ -9907,7 +9908,12 @@ SOFTWARE.
     };
     const row = panel.storyComparison({ ...models, choose, icon: name => sceneTreeIconElement(APP_ICON_DATA[name]) });
     row.sources = sources;
-    row.manualHidden = new Map();
+    row.manualHidden = saved.manualHidden;
+    for (const [ref, targets] of row.manualHidden) {
+      for (const target of targets) {
+        if (sources.get(ref)?.has(target) && !sceneTreeCellHidden(state, target)) state.updateCellState(target, { isHidden: true });
+      }
+    }
     row.suppressed = target => saved.suppressed?.includes(target);
     row.toggleVisibility = ref => {
       if (!row.current() || !sources.get(ref)?.has(ref)) return false;
@@ -9923,7 +9929,7 @@ SOFTWARE.
           if (!row.suppressed(target)) state.updateCellState(target, { isHidden: false });
         }
         row.manualHidden.delete(ref);
-      } else {
+      } else if (!row.manualHidden.has(ref)) {
         const visible = [...sources.get(ref)].filter(target => !sceneTreeCellHidden(state, target));
         row.manualHidden.set(ref, visible);
         for (const target of visible) state.updateCellState(target, { isHidden: true });

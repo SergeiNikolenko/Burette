@@ -266,12 +266,12 @@
     };
   }
 
-  function storyModels({ sources, nodes, live, chains, subtree }) {
+  function storyModels({ sources, nodes, live, chains, subtree, manualHidden }) {
     const groups = [];
     for (const [ref, refs] of sources) {
       const entries = live.filter(entry => refs.has(entry.cell.transform.ref));
       const components = entries.flatMap(entry => entry.components || []).map(item => item.cell)
-        .filter(cell => cell?.obj?.data && !cell.state?.isHidden);
+        .filter(cell => cell?.obj?.data && (!cell.state?.isHidden || manualHidden?.get(ref)?.includes(cell.transform.ref)));
       const label = nodes.find(node => node.ref === ref)?.label;
       const polymer = components.some(cell => cell.obj.data.polymerResidueCount >= 40);
       groups.push({ ref, entries, components, label, polymer });
