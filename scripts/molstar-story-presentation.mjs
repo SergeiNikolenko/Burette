@@ -187,8 +187,10 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
       return result;
     }
     const canvas = plugin.canvas3d;
+    const holdView = saved && canvas?.props?.camera?.manualReset === false;
     canvas?.pause(true);
     try {
+      if (holdView) canvas.setProps({ camera: { manualReset: true } }, true);
       const { appearance } = settings;
       const cached = cache.get(snapshot);
       const shared = previous?.scene.appearance === appearance && sameScene(previous.snapshot, snapshot, appearance);
@@ -215,9 +217,14 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
       }
       cache.set(snapshot, { scene, camera });
       if (!reuse || !saved) await presentation.camera(saved || camera);
+      if (saved && !reuse) {
+        canvas?.commit?.(true);
+        canvas?.camera?.transition?.complete();
+      }
       active = { snapshot, scene, tree: state.data.tree };
       stopCallouts = followStoryCallouts(plugin);
     } finally {
+      if (holdView) canvas.setProps({ camera: { manualReset: false } }, true);
       canvas?.resume();
       canvas?.requestDraw();
     }

@@ -196,7 +196,14 @@ test('manual camera follows a shared reference across ligands and returns, while
   x.dispose();
   const drag = new EventTarget();
   const camera = { position: [0, 9, 10], target: [2, 4, 3], radius: 22 };
-  x.plugin.canvas3d.camera = { getSnapshot: () => structuredClone(camera) };
+  const canvas = x.plugin.canvas3d;
+  canvas.camera = {
+    getSnapshot: () => structuredClone(camera),
+    transition: { complete: () => x.calls.push(['settle']) },
+  };
+  canvas.props = { camera: { manualReset: false } };
+  canvas.setProps = props => { canvas.props = props; };
+  canvas.commit = () => x.calls.push(['commit', canvas.props.camera.manualReset]);
   x.plugin.canvas3d.input = { drag: { subscribe(fn) {
     drag.addEventListener('move', fn);
     return { unsubscribe: () => drag.removeEventListener('move', fn) };
@@ -229,6 +236,8 @@ test('manual camera follows a shared reference across ligands and returns, while
   assert.ok(!x.calls.some(c => c[0] === 'snapshot'));
   drag.dispatchEvent(new Event('move'));
   assert.deepEqual((await show(c)).current, camera);
+  assert.deepEqual(x.calls.slice(-4), [['commit', true], ['settle'], ['resume'], ['draw']]);
+  assert.equal(canvas.props.camera.manualReset, false);
   assert.ok(x.calls.some(c => c[0] === 'snapshot'));
   assert.deepEqual(await show(d), { resolved: d.camera });
   assert.deepEqual((await show(a)).current, camera);
