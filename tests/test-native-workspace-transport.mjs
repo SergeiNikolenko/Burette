@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { createWorkspaceDownloads } from '../plugins/burette-agent/ui/native-workspace-downloads.mjs';
 
 const code = (await readFile(new URL('../plugins/burette-agent/ui/native-workspace-transport.mjs', import.meta.url), 'utf8')).replace(/^import .*;\n/mu, '').replace('export function', 'function');
-function transport(options) {
-  const context = vm.createContext({ createWorkspaceDownloads, window: { fetch }, location: { origin: 'https://fixture.invalid' }, crypto, URL, Response, Request, Uint8Array, TextDecoder, TextEncoder, atob, setTimeout });
+function transport(options, frames = []) {
+  const context = vm.createContext({ createWorkspaceDownloads, document: { querySelectorAll: () => frames }, window: { fetch }, location: { origin: 'https://fixture.invalid' }, crypto, URL, Response, Request, Uint8Array, TextDecoder, TextEncoder, atob, setTimeout });
   vm.runInContext(code, context);
   return context.createWorkspaceTransport({ assets: {}, isClosed: () => false, observe() {}, ...options });
 }
@@ -218,4 +218,31 @@ test('reportError marks workspace non-ready and surfaces viewer iframe errors in
   assert.equal(failed.error, 'Invalid packaged asset size.');
   assert.deepEqual([...failed.errors], ['Invalid packaged asset size.']);
   assert.equal(observed.at(-1).error, 'Invalid packaged asset size.');
+});
+
+test('a replacement uses the receiving viewer realm and the verified document bytes', async () => {
+  const FrameBytes = vm.runInNewContext('Uint8Array');
+  const doc = { ...document, format: 'mvsx' };
+  let delivered;
+  const frame = {
+    Uint8Array: FrameBytes,
+    BuretteConfig: { path, documentId: 'active' },
+    BuretteViewerActions: { run(action) { delivered = action; return { ok: action.bytes instanceof FrameBytes }; } },
+  };
+  let resolve;
+  const receipt = new Promise(done => { resolve = done; });
+  const bridge = transport({ descriptor: { ...descriptor, documents: [doc] }, exchange: async input => {
+    if (input.completed) { resolve(input.completed); return {}; }
+    if (input.source) return { dataBase64: Buffer.from(bytes).toString('base64') };
+    return { actions: [{ actionId: 'update', action: { type: 'replace_file', documentId: doc.id } }] };
+  } }, [{ contentWindow: frame }]);
+  await bridge.fetch('/__burette/agent-session/observe.json', { method: 'PUT', body: JSON.stringify({ activeDocument: { path, ready: true } }) });
+  await bridge.fetch('/__burette/agent-session/actions.json');
+  const completed = await receipt;
+  assert.equal(completed.error, undefined);
+  assert.equal(delivered.type, 'replace_document');
+  assert.equal(delivered.config.documentId, 'active');
+  assert.ok(delivered.bytes instanceof FrameBytes);
+  assert.deepEqual([...delivered.bytes], [...bytes]);
+  bridge.dispose();
 });

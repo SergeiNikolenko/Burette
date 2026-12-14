@@ -228,7 +228,7 @@ export function createWorkspaceTransport({ descriptor, assets, exchange, isClose
             docking: null,
             stagedEntries: [],
           };
-          const result = await frameWin.BuretteViewerActions.run({ type: 'replace_document', config: nextCfg, bytes });
+          const result = await frameWin.BuretteViewerActions.run({ type: 'replace_document', config: nextCfg, bytes: new frameWin.Uint8Array(bytes) });
           if (!result?.ok) throw new Error(result?.error?.message || 'In-place document replacement failed.');
           return { status: 'completed', result: { ok: true, command: 'replace_file', documentId: doc.id, label: doc.label, path: doc.path, sha256: doc.sha256 } };
         });
