@@ -1,9 +1,9 @@
 {
-  "pluginVersion": "0.2.113-molecular-frame.20261214",
-  "applicationSource": "814b8ac2a40a503da63d972a2c973627087cc634",
-  "transportSource": "69ab86bbb72bb91ff62d312832b8a208aa16b91d",
-  "molecularFrameVersion": "ef1f5f81cf91",
-  "nativeManifestSha256": "ee1d307b56b7df66f12cc4a09998469502b6eb717df0098286b0617449da4635",
+  "pluginVersion": "0.2.114-molecular-frame.20261214",
+  "applicationSource": "c187b625cde13add3f7315bdc4f503db961dcd38",
+  "transportSource": "718455bf729d1a4a6f10c49d6ff21f4b99f92334",
+  "molecularFrameVersion": "dc7dd69687d7",
+  "nativeManifestSha256": "ca2a94e20ddef9f8702bb7c07c6baae41c11880fc6fa3df334023979a255fe52",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
@@ -17,7 +17,7 @@
     "measurement-coordinate.js": "99927d5f61a2b11575ab56dccb5501ffa898672b5208bd1e66fd63dcb776ce9a",
     "mesoscale.css": "0347ae8e528f125ae69d7fad0b00f2b7235789cc0fe21f21f124825452c08ff1",
     "mesoscale.js": "fb72643db497e92512bd08d7806ffd8fcb94c265303f311fc7164be8d6e1d39f",
-    "molecule-preview-interactions.js": "3f791a3ecb26a25f0661d736b0a39c02f1fb0c503137fbbf7d67c516e3c80363",
+    "molecule-preview-interactions.js": "87cb8b1cfd78daefdd1d56dd67d3874693c19f0de1a5be4bb3ce97bd3801594a",
     "molecule-preview-ocl.js": "68b0afe10bdadd984c595ec0376a4c5e6d5e18c3339accc9c1f77078fe9b0ef0",
     "molstar-preset-preview-controller.js": "5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e",
     "molstar.css": "bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f",
