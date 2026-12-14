@@ -383,6 +383,7 @@ try {
   const renderContext = {
     window: treeWindow,
     document, activeMolstarViewer: () => ({}), sceneTreeNodes: () => nodes,
+    storyStructureSources: () => new Map(),
     reconcileSceneTreeExpansion() {}, updateSelectionBar: () => selectionUpdates++,
     updateSceneTreeExpandButton() {}, updateViewportCornerLayout() {},
     updateSceneTreeStoryCaption() {}, moveSceneTreeHighlight() {}, closeSceneTreeMenu() {},
