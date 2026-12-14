@@ -1,7 +1,7 @@
 {
-  "pluginVersion": "0.2.111-molecular-frame.20261214",
+  "pluginVersion": "0.2.112-molecular-frame.20261214",
   "applicationSource": "19dbd69f2174081303ac323a83aac2024d0c9257",
-  "transportSource": "25cdd8754f78ff62c60cf42572855777b260331d",
+  "transportSource": "cf54af74af4da07bf99381a6319616215f25f591",
   "molecularFrameVersion": "2272b88f4ec0",
   "nativeManifestSha256": "9f524f2ddfaedf74a538e1dbf05314af0982874cea3c76c70b2f33feb6c3e1fe",
   "previewManifestVersion": 1,
