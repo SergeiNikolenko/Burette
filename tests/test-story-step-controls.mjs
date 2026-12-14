@@ -395,7 +395,7 @@ for (const mode of ['orthographic', 'perspective']) {
     canvas.tabIndex = 0;
     document.body.append(canvas);
     const entries = [
-      { id: 'step-1', index: 0, name: 'Intro', current: true },
+      { id: 'step-1', index: 0, name: '1 · Intro', current: true },
       { id: 'step-2', index: 1, name: 'Pocket', current: false },
     ];
     const scope = {
@@ -417,7 +417,7 @@ for (const mode of ['orthographic', 'perspective']) {
         span.textContent = text;
         return span;
       },
-      storyStepListLabel: name => name,
+      storyStepListLabel: new Function(source.slice(source.indexOf('  function storyStepListLabel('), source.indexOf('  function updateMolstarStoryControls(')) + '; return storyStepListLabel;')(),
       scheduleMolstarStoryDetails() {},
       scheduleMolstarStoryDetailsHide() {},
       viewportPlugin: () => ({ canvas3dContext: { canvas } }),
@@ -436,6 +436,9 @@ for (const mode of ['orthographic', 'perspective']) {
     const root = document.querySelector('.buret-molstar-story');
     const trigger = root.querySelector('.buret-docking-pose-current');
     const firstOption = root.querySelector('.buret-docking-pose-file');
+    assert.equal(trigger.querySelector('.buret-docking-pose-current-text').textContent, 'Intro');
+    assert.equal(scope.storyStepListLabel('1.5 Å', 0), '1.5 Å');
+    assert.equal(scope.storyStepListLabel('2 · Intro', 0), '2 · Intro');
     const press = (target, key, options = {}) => {
       const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
       target.dispatchEvent(event);

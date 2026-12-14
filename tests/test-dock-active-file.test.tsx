@@ -35,6 +35,24 @@ function render(patch: Partial<ShellViewState> = {}) {
   return shell;
 }
 
+test("the Story dock retains the caption and comparison without a second player", () => {
+  const shell = render({
+    rightDockTabs: [{ id: "story", kind: "story" }], rightDockActiveTab: "story",
+    structureStory: {
+      documentId: a.id, source: "mvs", stepIndex: 1, stepCount: 3, stage: "Pocket view",
+      fileName: "story.mvsx", summary: "**Binding site**\n\n| A | B |\n|---|---|\n| 1 | 2 |",
+      descriptionFormat: "markdown", comparison: { rmsd: 1.2, chain: "A", residueCount: 24 },
+    },
+  });
+  const caption = shell.querySelector(".structure-story-dock");
+  expect(caption?.textContent).toContain("Step 2 of 3");
+  expect(caption?.textContent).toContain("Pocket view");
+  expect(caption?.querySelector(".structure-story-markdown strong")?.textContent).toBe("Binding site");
+  expect(caption?.querySelector(".story-table table")).toBeTruthy();
+  expect(caption?.textContent).toContain("1.20 Å");
+  expect(caption?.querySelector("button")).toBeNull();
+});
+
 test("closed following docks do no file reads; opening Text loads the current file", async () => {
   const host = document.createElement("div");
   document.body.append(host);

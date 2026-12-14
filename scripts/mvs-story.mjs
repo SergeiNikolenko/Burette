@@ -472,7 +472,7 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
     'Multi-frame trajectory steps contain static [x, y, z] tube or measurement endpoints that detach during playback or Smooth. Place primitives under the structure node and anchor moving ends with MVS atom expressions (label_asym_id, label_seq_id, label_atom_id).',
     { steps: staticOnTrajectory }));
   if (tubeCrossesLabel.length) warnings.push(storyIssue('TUBE_CROSSES_CENTERED_LABEL',
-    'A leader tube terminates at the center of a middle-center label and slices through the text. Put tube and label in separate primitives nodes with matching edge label_attachment (middle-left, middle-right, bottom-center, top-center) and label_offset.',
+    'A leader tube terminates at the center of a middle-center label and slices through the text. Group one tube and one label in the same primitives node. Match one endpoint to the label position and use an edge label_attachment (middle-left, middle-right, bottom-center, top-center) and label_offset.',
     { steps: tubeCrossesLabel }));
   if (lowContrastBadge.length) warnings.push(storyIssue('LOW_CONTRAST_PRIMITIVE_LABEL',
     'Use label_opacity: 1, white text and a fully opaque colored background. Set custom.molstar_label_params: { backgroundOpacity: 1, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" } on the primitives node.',

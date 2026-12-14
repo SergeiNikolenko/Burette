@@ -23630,7 +23630,7 @@ SOFTWARE.
 
   function storyStepListLabel(name, index) {
     const text = String(name || '');
-    const stripped = text.replace(new RegExp(`^\\s*0?${index + 1}[.)]\\s+`), '');
+    const stripped = text.replace(new RegExp(`^\\s*0?${index + 1}(?:[.)]|\\s+·)\\s+`), '');
     return stripped || text;
   }
 
@@ -23642,7 +23642,7 @@ SOFTWARE.
     const currentName = root.querySelector('.buret-docking-pose-current-text');
     const currentIndex = root.querySelector('.buret-docking-pose-current-index');
     const currentButton = root.querySelector('.buret-docking-pose-current');
-    updateHoverNameMarqueeText(currentButton, currentName?.parentElement, currentName, currentEntry?.name || 'Story');
+    updateHoverNameMarqueeText(currentButton, currentName?.parentElement, currentName, currentEntry ? storyStepListLabel(currentEntry.name, currentEntry.index) : 'Story');
     if (currentIndex) currentIndex.textContent = `${(currentEntry?.index ?? 0) + 1}/${entries.length}`;
     const play = root.querySelector('[data-buret-story-play]');
     if (play) {
@@ -24041,7 +24041,7 @@ SOFTWARE.
     currentName.className = 'buret-docking-pose-current-name';
     const currentNameText = document.createElement('span');
     currentNameText.className = 'buret-docking-pose-current-text';
-    currentNameText.textContent = currentEntry?.name || 'Story';
+    currentNameText.textContent = currentEntry ? storyStepListLabel(currentEntry.name, currentEntry.index) : 'Story';
     currentName.append(currentNameText);
     const currentIndex = document.createElement('span');
     currentIndex.className = 'buret-docking-pose-current-index';

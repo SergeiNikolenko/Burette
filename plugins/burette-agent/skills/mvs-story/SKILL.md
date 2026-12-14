@@ -132,14 +132,16 @@ show a representative sample and retain the original separately.
   `1.6–2.1` at ~`40 Å` close-up) and place labels outside the molecular
   silhouette shifted toward the camera (`label_offset: 0.9–1.5`) so helices
   never slice through text.
-  Check both light and dark themes and inspect a moving frame when present.
+  Check both themes, the narrow pane and a moving frame when present. Keep
+  the whole badge within the camera clipping planes so no line ends in empty space.
 - **Legible sticks, CPK heteroatoms & offset callouts:** Keep `ball_and_stick`
   slim (`size_factor: 0.42–0.55`) and apply thematic colors to carbons only by
   layering `{ "kind": "color", "params": { "color": "white" }, "custom": { "molstar_color_theme_name": "element-symbol" } }`
   with `{ "kind": "color", "params": { "color": "#...", "selector": { "type_symbol": "C" } } }`
   so N/O/S/P/halogens/metals preserve native CPK colors. Use offset callouts
-  whenever labels would crowd the pocket: put each leader `tube` and `label` in
-  separate `primitives` nodes with matching edge `label_attachment`
+  whenever labels would crowd the pocket: group one leader `tube` and one `label`
+  in the same `primitives` node per callout. Match one tube endpoint exactly to
+  the label position and use an edge `label_attachment`
   (`middle-left`, `middle-right`, `bottom-center`, `top-center`) so lines
   terminate at the badge border instead of crossing through text. On
   multi-frame MD/trajectory steps, never freeze callout tubes at Frame-0

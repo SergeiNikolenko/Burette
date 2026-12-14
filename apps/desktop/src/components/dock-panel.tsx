@@ -481,7 +481,7 @@ export function DockPanelContent({
   }
   if (activeTabKind === "story") {
     return state.structureStory
-      ? <StructureStoryPanel visible={area === "right" ? state.rightDockOpen : state.bottomDockOpen} story={state.structureStory} document={state.activeDocument} actions={actions} />
+      ? <StructureStoryPanel visible={area === "right" ? state.rightDockOpen : state.bottomDockOpen} story={state.structureStory} documentId={state.activeDocument?.id} />
       : (
           <DockEmptyState
             title="No story selected"
@@ -1550,8 +1550,7 @@ function dockFilesDragPayload(
   return null;
 }
 
-function StructureStoryPanel({ story, document, actions, visible }: { story: StructureStory; document: ViewerDocument | null; actions: ShellActions; visible: boolean }) {
-  const documentId = document?.id;
+function StructureStoryPanel({ story, documentId, visible }: { story: StructureStory; documentId: string | undefined; visible: boolean }) {
   useLayoutEffect(() => {
     if (!visible || !documentId || story.source !== "mvs") return;
     const frames = window.document.querySelectorAll<HTMLIFrameElement>(`.viewer-iframe[data-document-id="${CSS.escape(documentId)}"]`);
@@ -1569,9 +1568,9 @@ function StructureStoryPanel({ story, document, actions, visible }: { story: Str
     });
   }, [documentId, visible, story.source]);
   return (
-    <div className="dock-content structure-story-dock">
+    <div className="dock-content structure-story-dock" key={`${documentId}:${story.stepIndex}`}>
       <section className="structure-brief-card structure-story-card">
-        <div className="structure-story-caption" key={`${documentId}:${story.stepIndex}`}>
+        <div className="structure-story-caption">
           <div className="structure-brief-card-header">
             <div>
               <small>Step {story.stepIndex + 1} of {story.stepCount}</small>
@@ -1585,13 +1584,6 @@ function StructureStoryPanel({ story, document, actions, visible }: { story: Str
             <p className="structure-story-summary">{story.summary}</p>
           )}
         </div>
-        {story.source === "mvs" && document ? (
-          <div className="structure-story-controls" aria-label="MolViewSpec Story controls">
-            <Button size="sm" variant="outline" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", interactive: true, operation: "previous", label: "Previous Story step", notify: false })}>Previous</Button>
-            <Button size="sm" variant="secondary" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", interactive: true, operation: story.isPlaying ? "pause" : "play", label: story.isPlaying ? "Pause Story" : "Play Story", notify: false })}>{story.isPlaying ? "Pause" : "Play"}</Button>
-            <Button size="sm" variant="outline" onClick={() => actions.runStructureViewerAction(document, { type: "story_control", interactive: true, operation: "next", label: "Next Story step", notify: false })}>Next</Button>
-          </div>
-        ) : null}
       </section>
       {story.comparison ? (
         <>

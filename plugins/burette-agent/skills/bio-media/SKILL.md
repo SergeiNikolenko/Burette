@@ -122,7 +122,8 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
      `label_background_color` on the parent `primitives` node with
      fully opaque backgrounds (`label_opacity: 1`), white text without an outline, and
      `custom.molstar_label_params: { backgroundOpacity: 1, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`,
-     put leader `tube` and `label` in separate `primitives` nodes with edge
+     group one leader `tube` and one `label` per `primitives` node, match one
+     endpoint exactly to the label position, use edge
      `label_attachment` (`middle-left`, `middle-right`, `bottom-center`,
      `top-center`) and `label_offset: 0.9–1.5`, and on multi-frame MD steps
      place `primitives` under `structure` with MVS atom expressions so callouts
