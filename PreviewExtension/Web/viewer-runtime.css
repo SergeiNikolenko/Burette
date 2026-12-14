@@ -627,6 +627,17 @@ body:has(.buret-molstar-story) .msp-plugin .msp-highlight-info {
   background: var(--buret-molstar-panel-background);
 }
 .buret-story-readout button { flex: none; }
+.buret-story-readout[role="tooltip"] {
+  pointer-events: none;
+  overflow: hidden;
+  max-width: min(340px, calc(100vw - 24px));
+}
+.buret-story-readout[role="tooltip"] p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
 .buret-story-readout p { margin: 0 12px 8px; }
 .buret-story-readout p:last-child { margin-bottom: 12px; }
 html.buret-annotating .buret-story-readout,
@@ -2824,7 +2835,7 @@ body .buret-docking-poses .buret-docking-pose-chevron svg {
 .buret-docking-pose-align {
   min-width: 58px;
 }
-.buret-docking-poses-structure-scene:has(.buret-docking-pose-align-options) {
+.buret-docking-poses-structure-scene:not(.buret-molstar-story):has(.buret-docking-pose-align-options) {
   min-width: min(316px, calc(100vw - 72px));
 }
 .buret-docking-poses-structure-scene {
@@ -3363,19 +3374,40 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   font-size: 12px;
 }
 /* Steppers are icon buttons, as in the Story controls. */
-.buret-docking-pose-main :is(.buret-docking-pose-previous, .buret-docking-pose-next) {
+.buret-story-comparison {
+  border-top: 1px solid var(--color-border, var(--buret-toolbar-border));
+  padding-top: 2px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.buret-story-comparison > button {
+  flex: 0 0 auto;
+}
+.buret-story-comparison select {
+  flex: 1 1 76px;
+  width: 0;
+  min-width: 0;
+  height: 28px;
+  font: inherit;
+  text-overflow: ellipsis;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+:is(.buret-docking-pose-main, .buret-story-comparison) :is(.buret-docking-pose-previous, .buret-docking-pose-next) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   padding: 0 !important;
 }
-.buret-docking-pose-main :is(.buret-docking-pose-previous, .buret-docking-pose-next) svg {
+:is(.buret-docking-pose-main, .buret-story-comparison) :is(.buret-docking-pose-previous, .buret-docking-pose-next) svg {
   display: block;
   width: 16px;
   height: 16px;
 }
-.buret-docking-pose-main .buret-docking-pose-previous svg { transform: rotate(180deg); }
+:is(.buret-docking-pose-main, .buret-story-comparison) .buret-docking-pose-previous svg { transform: rotate(180deg); }
 .buret-docking-poses span {
   min-width: 76px;
   text-align: center;

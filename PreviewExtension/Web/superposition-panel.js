@@ -74,7 +74,8 @@
     const movingLegend = element('legend', '', 'Moving structures');
     moving.append(movingLegend);
     let selectedMethod = 'auto';
-    const methodField = createSelect('Method', METHODS.map(([value, label]) => ({ value, label })), selectedMethod);
+    const methods = options.story ? METHODS.filter(([value]) => value !== 'binding-site') : METHODS;
+    const methodField = createSelect('Method', methods.map(([value, label]) => ({ value, label })), selectedMethod);
     const methodSection = element('section', 'buret-superposition-methods');
     methodSection.append(methodField.row);
     const help = element('p', 'buret-superposition-help', methodDescription(selectedMethod));
@@ -209,7 +210,7 @@
     }
 
     function setMethod(method) {
-      if (!METHODS.some(([value]) => value === method)) return;
+      if (!methods.some(([value]) => value === method)) return;
       selectedMethod = method;
       methodField.select.value = selectedMethod;
       help.textContent = methodDescription(selectedMethod);
@@ -265,5 +266,99 @@
     };
   }
 
-  window.BuretteSuperpositionPanel = Object.freeze({ create });
+  function storyModels({ sources, nodes, live, chains, subtree }) {
+    const groups = [];
+    for (const [ref, refs] of sources) {
+      const entries = live.filter(entry => refs.has(entry.cell.transform.ref));
+      const components = entries.flatMap(entry => entry.components || []).map(item => item.cell)
+        .filter(cell => cell?.obj?.data && !cell.state?.isHidden);
+      const label = nodes.find(node => node.ref === ref)?.label;
+      const polymer = components.some(cell => cell.obj.data.polymerResidueCount >= 40);
+      groups.push({ ref, entries, components, label, polymer });
+    }
+    if (groups.length < 2 || groups.every(group => group.entries.every(entry =>
+      entry.cell.obj.data.atomicResidueCount === 1 && entry.cell.obj.data.elementCount < 20))) return null;
+    const named = groups.filter(group => /\breceptor\b/i.test(group.label));
+    const large = groups.filter(group => group.polymer);
+    const context = named.length === 1 ? named[0] : large.length === 1 ? large[0] : null;
+    let docking = false;
+    if (context && context.components.length) {
+      const others = groups.filter(group => group !== context);
+      const chain = cell => chains(cell.obj.data).join(',');
+      const alternatives = new Set(others.flatMap(group => group.components.map(chain)));
+      const shared = context.components.filter(cell => cell.obj.data.polymerResidueCount >= 40);
+      const parts = context.components.filter(cell => !shared.includes(cell) && alternatives.has(chain(cell)));
+      if (shared.length && alternatives.size === 1 && !alternatives.has('') && parts.length &&
+          !shared.some(cell => alternatives.has(chain(cell)))) {
+        const refs = new Set(parts.flatMap(cell => subtree(cell.transform.ref)));
+        for (const node of nodes) {
+          if (node.group === 'annotations' && refs.has(node.linkedRef)) {
+            for (const ref of subtree(node.ref)) refs.add(ref);
+          }
+        }
+        sources.set(context.ref, refs);
+        docking = true;
+      } else if (others.length >= 2 && (named.length === 1 ||
+          others.every(group => group.entries.every(entry => entry.cell.obj.data.polymerResidueCount < 40)))) {
+        sources.delete(context.ref);
+        docking = true;
+      } else if (others.every(group => group.entries.every(entry => !entry.cell.obj.data.polymerResidueCount))) return null;
+    }
+    const labels = [];
+    for (const [ref, refs] of sources) {
+      const linked = nodes.filter(node => node.group === 'annotations' && refs.has(node.linkedRef));
+      const label = linked.length === 1 ? linked[0].label : groups.find(group => group.ref === ref).label;
+      labels.push(label || 'Structure ' + (labels.length + 1));
+    }
+    const canAlign = !docking && live.length === groups.length && groups.every(group =>
+      group.entries.length === 1 && group.entries[0].cell.obj.data.polymerResidueCount >= 3);
+    return { labels, docking, canAlign };
+  }
+
+  function storyComparison({ labels, docking, canAlign, choose, icon }) {
+    const row = element('div', 'buret-docking-pose-toggles buret-story-comparison');
+    const item = docking ? 'pose' : 'structure';
+    const button = (action, label, glyph) => {
+      const control = element('button', 'buret-docking-pose-' + action, glyph ? null : label);
+      control.type = 'button';
+      control.setAttribute('aria-label', label);
+      if (glyph) control.append(icon(glyph));
+      row.append(control);
+      return control;
+    };
+    const previous = button('previous', 'Previous ' + item, 'ChevronRight');
+    const select = element('select');
+    select.setAttribute('aria-label', 'Choose ' + item);
+    select.setAttribute('data-native-selectcontrol', '');
+    ['All ' + labels.length + ' ' + item + 's', ...labels].forEach((label, i) => {
+      const option = element('option', '', i ? i + ' · ' + label : label);
+      option.value = String(i - 1);
+      select.append(option);
+    });
+    row.append(select);
+    const next = button('next', 'Next ' + item, 'ChevronRight');
+    const all = button('all', 'All');
+    if (canAlign) {
+      row.alignButton = button('align', 'Align');
+      row.options = button('align-options', 'Alignment options', 'SettingsSlider');
+      row.options.dataset.buretAction = 'align-options';
+      row.options.setAttribute('aria-haspopup', 'dialog');
+    }
+    let last = 0;
+    row.refresh = index => {
+      if (index >= 0) last = index;
+      select.value = String(index);
+      select.title = select.selectedOptions[0]?.textContent ?? '';
+      all.classList.toggle('active', index < 0);
+      all.setAttribute('aria-pressed', String(index < 0));
+      all.title = index < 0 ? 'Show only ' + labels[last] : 'Show all ' + item + 's';
+    };
+    select.addEventListener('change', () => choose(Number(select.value)));
+    previous.addEventListener('click', () => choose((Math.max(0, Number(select.value)) + labels.length - 1) % labels.length));
+    next.addEventListener('click', () => choose((Number(select.value) + 1) % labels.length));
+    all.addEventListener('click', () => choose(select.value === '-1' ? last : -1));
+    return row;
+  }
+
+  window.BuretteSuperpositionPanel = Object.freeze({ create, storyModels, storyComparison });
 })();

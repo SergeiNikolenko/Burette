@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { parsePDB } from '@molstar/io/reader/pdb/parser';
+import { trajectoryFromPDB } from '@molstar/model/formats/structure/pdb';
 
 const source = readFileSync(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
 const controls = source.slice(source.indexOf('  function controlMolstarStory('), source.indexOf('  // Mol* keeps the author'));
@@ -180,9 +182,11 @@ for (const mode of ['orthographic', 'perspective']) {
   }
   const sharedSymmetry = { spacegroup: 'P1' };
   const sharedBonds = { count: 1 };
+  const sharedHierarchy = {};
   const makeFrame = (i) => ({
     id: `orig-${i}`,
     modelNum: i + 1,
+    atomicHierarchy: sharedHierarchy,
     atomicConformation: { id: `conf-${i}`, x: new Float32Array([i, i + 1]), y: new Float32Array([0, 1]), z: new Float32Array([0, 0]) },
     customProperties: new MockCustomProperties(),
     _dynamicPropertyData: Object.assign(Object.create(null), {
@@ -195,6 +199,7 @@ for (const mode of ['orthographic', 'perspective']) {
   });
   const origFrames = [0, 1, 2, 3].map(makeFrame);
   const origTrajectory = {
+    frames: origFrames,
     frameCount: origFrames.length,
     duration: origFrames.length,
     representative: origFrames[0],
@@ -215,13 +220,19 @@ for (const mode of ['orthographic', 'perspective']) {
     },
   };
   const frames = [];
+  let onFrame;
   const scrub = source.slice(source.indexOf('  function installScrubNumberField('), source.indexOf('  function formatTrajectoryTimeNs('));
   const setup = source.slice(source.indexOf('  function storyTrajectoryModel('), source.indexOf('  function renderMolstarStoryControls('));
   const count = source.slice(source.indexOf('  function nativeTrajectoryFrameCount('), source.indexOf('  function nativeTrajectoryModelTransform('));
+  const fps = source.match(/  const DEFAULT_TRAJECTORY_LOOP_FPS = \d+;/)[0];
   const { sync, done } = new Function('document', 'window', 'activeViewer', 'setNativeTrajectoryPoseDirect',
-    `let molstarStoryStepQueue = Promise.resolve(); ${count} ${scrub} ${setup}
+    `let molstarStoryStepQueue = Promise.resolve(); ${fps} ${count} ${scrub} ${setup}
      return { sync: syncStoryTrajectory, done: () => molstarStoryStepQueue };`)(
-    document, window, { plugin }, async index => { frames.push(index); model.transform.params.modelIndex = index; },
+    document, window, { plugin }, async index => {
+      frames.push(index);
+      onFrame?.();
+      model.transform.params.modelIndex = index;
+    },
   );
   const story = { current: { id: 'motion' }, isPlaying: false };
   sync(root, story);
@@ -231,8 +242,15 @@ for (const mode of ['orthographic', 'perspective']) {
   assert.equal(loop.textContent, 'Loop');
   let smooth = root.querySelector('.buret-trajectory-smooth-button');
   assert.equal(smooth.textContent, 'Smooth');
-  assert.equal(smooth.getAttribute('aria-pressed'), 'false');
   const speed = root.querySelector('input[type=number]');
+  assert.equal(speed.value, '30');
+  await done();
+  assert.equal(smooth.getAttribute('aria-pressed'), 'true');
+  assert.equal(slider.value, '4');
+  smooth.click();
+  await done();
+  assert.equal(smooth.getAttribute('aria-pressed'), 'false');
+  assert.equal(slider.value, '3');
   for (const [input, expected] of [['0', '0.1'], ['65', '60'], ['', '60'], ['7.5', '7.5']]) {
     speed.value = input;
     speed.dispatchEvent(new window.Event('change'));
@@ -242,10 +260,12 @@ for (const mode of ['orthographic', 'perspective']) {
   speed.dispatchEvent(new window.Event('change'));
   sync(root, { current: { id: 'still' } });
   sync(root, story);
+  await done();
   assert.equal(root.querySelector('input[type=number]').value, '5');
   slider = root.querySelector('input[type=range]');
   loop = root.querySelector('[data-buret-story-trajectory-loop]');
   smooth = root.querySelector('.buret-trajectory-smooth-button');
+  assert.equal(smooth.getAttribute('aria-pressed'), 'false');
   loop.click();
   assert.equal(loop.textContent, 'Stop');
   await done();
@@ -261,7 +281,7 @@ for (const mode of ['orthographic', 'perspective']) {
   smooth.click();
   assert.equal(smooth.disabled, true);
   assert.equal(slider.disabled, true);
-  assert.equal(loop.disabled, true);
+  assert.equal(loop.disabled, false);
   await done();
   assert.equal(smooth.disabled, false);
   assert.equal(slider.disabled, false);
@@ -285,7 +305,7 @@ for (const mode of ['orthographic', 'perspective']) {
   assert.equal(sm0._dynamicPropertyData.index_pair_bonds, sharedBonds);
   assert.deepEqual(sm1._dynamicPropertyData.__TrajectoryInfo__, { index: 1, size: 6 });
   assert.equal(slider.max, '6');
-  assert.equal(stateUpdates, 1);
+  assert.equal(stateUpdates, 3);
   manager.state.current = 'still';
   cells.delete('frames');
   sync(root, { current: { id: 'still' } });
@@ -306,7 +326,7 @@ for (const mode of ['orthographic', 'perspective']) {
   assert.equal(smooth.getAttribute('aria-pressed'), 'false');
   assert.equal(cells.get('frames').obj.data, reloadedTrajectory);
   assert.equal(slider.max, '4');
-  assert.equal(stateUpdates, 3);
+  assert.equal(stateUpdates, 5);
   const trajObjBeforeError = cells.get('frames').obj;
   failCommit = true;
   smooth.click();
@@ -320,12 +340,65 @@ for (const mode of ['orthographic', 'perspective']) {
   assert.equal(slider.disabled, false);
   assert.equal(loop.disabled, false);
   loop.click();
+  await done();
+  assert.equal(slider.value, '2');
+  smooth.click();
+  await done();
+  await done();
+  assert.deepEqual([smooth.getAttribute('aria-pressed'), loop.textContent, slider.value], ['true', 'Stop', '4']);
+  smooth.click();
+  await done();
+  await done();
+  assert.deepEqual([smooth.getAttribute('aria-pressed'), loop.textContent, slider.value], ['false', 'Stop', '4']);
+  smooth.click();
+  loop.click();
+  await done();
+  assert.equal(loop.textContent, 'Loop');
+  loop.click();
   manager.state.current = 'still';
   cells.clear();
   sync(root, { current: { id: 'still' } });
   await done();
   assert.equal(root.querySelector('input[type=range]'), null);
-  assert.deepEqual(frames, [3, 0]);
+  assert.deepEqual(frames, [3, 0, 1, 3, 3]);
+  const atoms = readFileSync(new URL('../samples/mini.pdb', import.meta.url), 'utf8')
+    .split('\n').filter(line => line.startsWith('ATOM')).join('\n');
+  new Function('window', readFileSync(new URL('../PreviewExtension/Web/trajectory-smoothing.js', import.meta.url), 'utf8'))(window);
+  manager.state.current = 'motion';
+  cells.set('model', model);
+  for (const compatible of [false, true]) {
+    const next = compatible ? atoms.replace('-1.204', '-1.100') : atoms.replace(' CB ', ' CG ');
+    const parsed = await parsePDB(`MODEL        1\n${atoms}\nENDMDL\nMODEL        2\n${next}\nENDMDL\nEND\n`).run();
+    const trajectory = await trajectoryFromPDB(parsed.result).run();
+    assert.deepEqual(trajectory.frames.map(frame => frame.atomicConformation.x.length), [9, 9]);
+    entries.motion.snapshot = {};
+    cells.set('frames', { obj: { data: trajectory } });
+    sync(root, story);
+    await done();
+    smooth = root.querySelector('.buret-trajectory-smooth-button');
+    assert.equal(smooth.disabled, !compatible);
+    assert.equal(smooth.getAttribute('aria-pressed'), String(compatible));
+    assert.equal(cells.get('frames').obj.data === trajectory, !compatible);
+    slider = root.querySelector('input[type=range]');
+    loop = root.querySelector('[data-buret-story-trajectory-loop]');
+    const nextIndex = Number(slider.value) % Number(slider.max);
+    onFrame = () => loop.click();
+    loop.click();
+    await done();
+    onFrame = undefined;
+    assert.equal(loop.textContent, 'Loop');
+    assert.equal(model.transform.params.modelIndex, nextIndex);
+    assert.equal(slider.value, String(nextIndex + 1));
+    assert.equal(root.querySelector('.buret-story-trajectory-count').textContent, `${nextIndex + 1}/${slider.max}`);
+  }
+  let reads = 0;
+  entries.motion.snapshot = {};
+  cells.set('frames', { obj: { data: {
+    frameCount: 50000, representative: origFrames[0], getFrameAtIndex() { reads++; },
+  } } });
+  sync(root, story);
+  await done();
+  assert.equal(reads, 0, 'Opening a streamed trajectory cannot decode the entire file');
   await window.happyDOM.close();
 }
 
@@ -471,9 +544,24 @@ for (const mode of ['orthographic', 'perspective']) {
     document.documentElement.classList.remove('buret-annotating');
     const row = document.createElement('div');
     row.className = 'buret-story-trajectory';
-    row.innerHTML = '<input type="range"><input type="number"><button>Loop</button>';
+    row.innerHTML = '<input type="range"><input type="number"><button data-buret-story-trajectory-loop>Loop</button>';
+    let toggles = 0;
+    row.lastElementChild.onclick = () => { toggles++; };
+    assert.equal(press(canvas, ' '), false);
     root.append(row);
-    for (const field of row.children) assert.equal(press(field, 'ArrowLeft'), false);
+    for (const field of row.children) {
+      assert.equal(press(field, 'ArrowLeft'), false);
+      assert.equal(press(field, ' '), false);
+    }
+    assert.equal(press(canvas, ' '), true);
+    assert.equal(press(canvas, ' ', { repeat: true }), true);
+    assert.equal(press(document.body, ' ', { ctrlKey: true }), false);
+    assert.equal(press(document.body, ' '), true);
+    assert.equal(press(trigger, ' '), false);
+    document.documentElement.classList.add('buret-annotating');
+    assert.equal(press(canvas, ' '), false);
+    document.documentElement.classList.remove('buret-annotating');
+    assert.equal(toggles, 2);
     row.remove();
     const poses = document.createElement('div');
     poses.className = 'buret-docking-poses';

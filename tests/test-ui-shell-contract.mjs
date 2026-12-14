@@ -6682,7 +6682,6 @@ assert.doesNotMatch(previewViewer, /NATIVE_TRAJECTORY_LOOP_MAX_FPS/);
 assert.match(previewViewer, /return prepared\?\.nativeTrajectoryControls \? 0 : minimumTrajectoryLoopTimerDelay\(prepared\)/);
 assert.match(previewViewer, /function minimumTrajectoryLoopTimerDelay\(prepared\)/);
 assert.match(previewViewer, /return prepared\?\.nativeTrajectoryControls \? 0 : 60/);
-assert.match(previewViewer, /const DEFAULT_TRAJECTORY_LOOP_FPS = 20/);
 assert.match(previewViewer, /\.fps\.v1`/);
 assert.doesNotMatch(previewViewer, /function maximumTrajectoryLoopFps\(prepared\)/);
 assert.match(previewViewer, /function trajectoryFpsToDelay\(value, prepared\)/);
