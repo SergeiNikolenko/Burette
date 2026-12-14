@@ -1,9 +1,9 @@
 {
-  "pluginVersion": "0.2.112-molecular-frame.20261214",
-  "applicationSource": "19dbd69f2174081303ac323a83aac2024d0c9257",
-  "transportSource": "cf54af74af4da07bf99381a6319616215f25f591",
-  "molecularFrameVersion": "2272b88f4ec0",
-  "nativeManifestSha256": "9f524f2ddfaedf74a538e1dbf05314af0982874cea3c76c70b2f33feb6c3e1fe",
+  "pluginVersion": "0.2.113-molecular-frame.20261214",
+  "applicationSource": "814b8ac2a40a503da63d972a2c973627087cc634",
+  "transportSource": "69ab86bbb72bb91ff62d312832b8a208aa16b91d",
+  "molecularFrameVersion": "ef1f5f81cf91",
+  "nativeManifestSha256": "ee1d307b56b7df66f12cc4a09998469502b6eb717df0098286b0617449da4635",
   "previewManifestVersion": 1,
   "previewAssets": {
     "atom-drag.js": "c325a37286c08424e2aff6e14d9fb2b686f927b6dd725241ebbb2d3be9b3cb8f",
@@ -48,7 +48,7 @@
     "viewer-bootstrap.js": "e93c2c98104f10ac7a69930e1a48781f95da802fdb96f248c09947af01128c56",
     "viewer-runtime.css": "d4b123463da003ed6d4635821e0caf7f5c3849d1354664b9c663eded0682f435",
     "viewer-shell.js": "44572d3f3264f9999579747dedb7cd2973d1cca1297f1da98b0e9a20686abc38",
-    "viewer.js": "d3dd118fa57adfbffd73457a38237d6b2382003a4f92e7c524c77464ed887a21",
+    "viewer.js": "27be96cc63d2255a74b38219a7172c14f99c2006f41c86ccda65d2e77447ae21",
     "xyzrender-3d-editor.js": "03496b674a0bfb540ccf7020a591eb076cc2b96ec7c3023799117cf52f886d68"
   }
 }
