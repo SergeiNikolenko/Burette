@@ -9929,7 +9929,7 @@ SOFTWARE.
           if (!row.suppressed(target)) state.updateCellState(target, { isHidden: false });
         }
         row.manualHidden.delete(ref);
-      } else if (!row.manualHidden.has(ref)) {
+      } else if (!sceneTreeCellHidden(state, ref)) {
         const visible = [...sources.get(ref)].filter(target => !sceneTreeCellHidden(state, target));
         row.manualHidden.set(ref, visible);
         for (const target of visible) state.updateCellState(target, { isHidden: true });
@@ -9955,19 +9955,30 @@ SOFTWARE.
         if (!row.current()) return;
         restoreStoryStructures(viewer);
         for (const ref of saved.suppressed || []) {
-          if (state.cells.has(ref)) state.updateCellState(ref, { isHidden: false });
+          if (!state.cells.has(ref)) continue;
+          const owner = [...sources.entries()].find(([, group]) => group.has(ref))?.[0];
+          if (owner && row.manualHidden.has(owner)) {
+            const hiddenTargets = row.manualHidden.get(owner);
+            if (!hiddenTargets.includes(ref)) hiddenTargets.push(ref);
+          } else {
+            state.updateCellState(ref, { isHidden: false });
+          }
         }
         saved.suppressed = [];
         saved.plan = plan;
         for (const pair of plan?.pairs || []) {
           const moving = live[pair.poseIndex].cell.transform.ref;
-          const refs = [...sources.values()].find(group => group.has(moving));
+          const entry = [...sources.entries()].find(([, group]) => group.has(moving));
+          if (!entry) continue;
+          const [sourceRef, refs] = entry;
+          const manual = row.manualHidden.get(sourceRef);
           for (const node of nodes) {
-            if (node.group !== 'annotations' || !refs?.has(node.ref)) continue;
+            if (node.group !== 'annotations' || !refs.has(node.ref)) continue;
             for (const ref of subtree(node.ref)) {
-              if (sceneTreeCellHidden(state, ref)) continue;
+              const hidden = sceneTreeCellHidden(state, ref);
+              if (hidden && !manual?.includes(ref)) continue;
               saved.suppressed.push(ref);
-              state.updateCellState(ref, { isHidden: true });
+              if (!hidden) state.updateCellState(ref, { isHidden: true });
             }
           }
         }
@@ -9979,6 +9990,10 @@ SOFTWARE.
         const tag = superpositionTransformTag(live[pair.poseIndex]?.cell.transform.ref);
         return [...state.cells.values()].some(cell => cell.transform.tags?.includes(tag));
       })) controller.restoreMetadata(saved.plan);
+      else {
+        saved.plan = null;
+        saved.suppressed = [];
+      }
       row.options.addEventListener('click', () => controller.open().catch(error => setStatus(error.message, 'error')));
       row.alignButton.addEventListener('click', () => {
         const task = controller.isAligned() ? controller.reset() : controller.apply();
@@ -11528,11 +11543,14 @@ SOFTWARE.
   }
 
   async function runSceneTreeAction(action, ref, control) {
-    if (action === 'visibility' && document.querySelector('.buret-story-comparison')?.toggleVisibility(ref)) return;
+    const comparison = document.querySelector('.buret-story-comparison');
+    if (action === 'visibility' && comparison?.toggleVisibility(ref)) return;
     if (['visibility', 'remove', 'isolate', 'show-all'].includes(action)) {
       const wasHidden = storyIsolation?.hidden.has(ref);
       restoreStoryStructures(activeMolstarViewer());
-      document.querySelector('.buret-story-comparison')?.select(null);
+      comparison?.select(null);
+      if (action === 'show-all') comparison?.manualHidden?.clear();
+      else if (action === 'remove') comparison?.manualHidden?.delete(ref);
       if (action === 'visibility' && wasHidden) return;
     }
     if (action === 'expand') toggleSceneTreeNode(ref);

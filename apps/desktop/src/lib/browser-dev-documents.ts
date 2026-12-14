@@ -1443,11 +1443,11 @@ function viewerHtml(
   const viewerAsset = (name: string) => hostedMcpBootstrap
     ? `${WEB_ASSETS_BASE.replace(/\/$/u, "")}/${name}`
     : name;
+  const runtimeAssetVersion = `${VIEWER_ASSET_VERSION}-${RUNTIME_ASSET_SESSION}`;
   const rendererAssets =
     renderer === "xyzrender-external"
-      ? `<link rel="stylesheet" href="${viewerAsset("molstar.css")}" />`
-      : `<link rel="stylesheet" href="${viewerAsset("molstar.css")}" /><script src="${viewerAsset("molstar.js")}"></script>`;
-  const runtimeAssetVersion = `${VIEWER_ASSET_VERSION}-${RUNTIME_ASSET_SESSION}`;
+      ? `<link rel="stylesheet" href="${viewerAsset("molstar.css")}?v=${runtimeAssetVersion}" />`
+      : `<link rel="stylesheet" href="${viewerAsset("molstar.css")}?v=${runtimeAssetVersion}" /><script src="${viewerAsset("molstar.js")}?v=${runtimeAssetVersion}"></script>`;
   const embeddedBytes = renderer === "xyzrender-external" ? new Uint8Array([10]) : bytes;
   const runtimeBootstrap = hostedMcpBootstrap
     ? `<script id="burette-runtime-config" type="application/json">${serializeInlineJson(config)}</script>

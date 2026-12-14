@@ -422,3 +422,94 @@ test('Story comparison switches only alternatives, retains context and discards 
     await dom.happyDOM.close();
   }
 });
+
+test('Story comparison keeps manual hiding and aligned label suppression in sync across resets, revisits, and show-all', async () => {
+  const { Window } = await import('happy-dom');
+  const dom = new Window();
+  try {
+    const { document } = dom;
+    const source = await readFile(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
+    const panel = await readFile(new URL('../PreviewExtension/Web/superposition-panel.js', import.meta.url), 'utf8');
+    new Function('window', 'document', panel)(dom, document);
+    const fn = name => source.match(new RegExp('  (?:async )?function ' + name + '\\([\\s\\S]*?\\n  \\}'))[0];
+    const cells = new Map();
+    const add = (ref, parent = 'root', polymerResidueCount = 0) => {
+      const cell = { transform: { ref, parent, tags: [] }, obj: { data: { polymerResidueCount, chain: 'A' } }, state: { isHidden: false } };
+      cells.set(ref, cell);
+      return { cell };
+    };
+    const nodes = [];
+    const structures = ['Protein A', 'Protein B'].map(name => {
+      add(name);
+      const structure = add('model ' + name, name, 120);
+      const component = add('component ' + name, structure.cell.transform.ref, 120);
+      structure.components = [component];
+      nodes.push({ ref: name, label: name, group: 'structures' });
+      add('label ' + name);
+      nodes.push({ ref: 'label ' + name, label: name, group: 'annotations', linkedRef: component.cell.transform.ref });
+      return structure;
+    });
+    const state = { cells, updateCellState(ref, flags) { Object.assign(cells.get(ref).state, flags); } };
+    const entry = { snapshot: {} };
+    const snapshot = { state: { current: 'align-step' }, getEntry: () => entry };
+    const viewer = { plugin: { state: { data: state }, managers: { snapshot, structure: { hierarchy: { current: { structures } } } } } };
+    let restoredMetadata = null;
+    const deps = {
+      window: dom, document, activeViewer: viewer, activeMolstarViewer: () => viewer, sceneTreeNodes: () => nodes,
+      molstarStoryState: () => ({ available: true }), storyTrajectoryModel: () => false, molstarStoryStepInFlight: false,
+      sceneTreeIconElement: () => document.createElement('span'), APP_ICON_DATA: {}, scheduleSceneTreeRender() {},
+      molstarStructureChainIds: data => [data.chain], storyComparisons: new WeakMap(), activeStructureAlignmentControl: null,
+      superpositionTransformTag: ref => 'burette-superposition:' + ref,
+      createStructureSuperpositionController: () => ({ destroy() {}, restoreMetadata(plan) { restoredMetadata = plan; }, isAligned: () => false }),
+      showAllSceneTreeNodes() { for (const cell of cells.values()) cell.state.isHidden = false; },
+    };
+    const funcs = ['sceneTreeChildRefs', 'sceneTreeSubtreeRefs', 'sceneTreeCellHidden', 'liveSuperpositionRootStructures',
+      'storyStructureSources', 'toggleStoryStructure', 'restoreStoryStructures', 'syncStoryComparison', 'runSceneTreeAction'];
+    const api = new Function(...Object.keys(deps), 'let storyIsolation;\n' + funcs.map(fn).join('\n')
+      + '\nreturn { syncStoryComparison, runSceneTreeAction };')(...Object.values(deps));
+    const root = document.createElement('div');
+    document.body.append(root);
+    const render = () => api.syncStoryComparison(root, { current: { id: snapshot.state.current } });
+    const hidden = () => nodes.filter(node => cells.get(node.ref).state.isHidden).map(node => node.ref);
+    const plan = { pairs: [{ poseIndex: 1 }] };
+    render();
+    let row = root.querySelector('.buret-story-comparison');
+
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B']);
+    row.aligned(plan);
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['label Protein B'], 'showing aligned structure keeps stale linked label suppressed');
+    row.aligned(null);
+    assert.deepEqual(hidden(), [], 'resetting alignment restores previously suppressed linked label');
+
+    row.aligned(plan);
+    assert.deepEqual(hidden(), ['label Protein B']);
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B']);
+    row.aligned(null);
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B'], 'resetting alignment does not orphan label of manually hidden structure');
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), [], 're-showing structure after alignment reset restores its linked label');
+
+    row.aligned(plan);
+    assert.deepEqual(hidden(), ['label Protein B']);
+    row.dispose();
+    for (const cell of cells.values()) cell.state.isHidden = false;
+    render();
+    row = root.querySelector('.buret-story-comparison');
+    assert.equal(restoredMetadata, null);
+    row.toggleVisibility('Protein B');
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), [], 'revisiting without transform tags clears stale suppressed labels');
+
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B']);
+    await api.runSceneTreeAction('show-all', 'Protein A');
+    assert.deepEqual(hidden(), []);
+    row.toggleVisibility('Protein B');
+    assert.deepEqual(hidden(), ['Protein B', 'label Protein B'], 'hide still works after Scene show-all');
+  } finally {
+    await dom.happyDOM.close();
+  }
+});

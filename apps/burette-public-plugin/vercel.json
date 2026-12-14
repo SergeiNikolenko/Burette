@@ -5,5 +5,5 @@
       "excludeFiles": "{.next/**,public/**,submission/**,tests/**}"
     }
   },
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../../PreviewExtension/Web"
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../../PreviewExtension/Web ../../apps/desktop"
 }
