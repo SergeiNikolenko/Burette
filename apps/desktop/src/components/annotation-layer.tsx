@@ -11,13 +11,13 @@ import "./annotation-layer.css";
 
 const CLICK_BOX = 16;
 const MAX_ANNOTATIONS = 20;
-const NOTE_LIMIT = `This view has ${MAX_ANNOTATIONS} annotations. Send them or remove one before adding another.`;
+const NOTE_LIMIT = `This view has ${MAX_ANNOTATIONS} annotations. Add them to chat or remove one before adding another.`;
 const MAX_VIEWS = 64;
 const MAX_IMAGES = 8;
 const COMPOSER_WIDTH = 320;
 
 type Draft = { key: number; projection?: string; rect: RegionRect; pin: { x: number; y: number }; comment: string; element: boolean; id?: number; target?: RegionTarget | null; pending?: Promise<RegionTarget | null> };
-type Phase = { kind: "idle" } | { kind: "done"; message: string } | { kind: "error"; message: string; canSendText?: boolean };
+type Phase = { kind: "idle" } | { kind: "done"; message: string } | { kind: "error"; message: string; canAddText?: boolean };
 
 export function shouldCompactAnnotateToggle({
   viewportWidth,
@@ -60,7 +60,7 @@ type LayerProps = {
 };
 type Notes = {
   annotations: Annotation[]; draft: Draft | null; snapshot: AnnotationImage | null;
-  page?: string; documentId?: string; sending?: boolean; capturing?: boolean; pending?: Promise<AnnotationImage | null>;
+  page?: string; documentId?: string; attaching?: boolean; capturing?: boolean; pending?: Promise<AnnotationImage | null>;
 };
 
 const emptyNotes: Notes = { annotations: [], draft: null, snapshot: null };
@@ -97,14 +97,14 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   const [original, setOriginal] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const scene = JSON.stringify([page, documentId, storyStep, picksResidues ? frame : ""]);
-  const { annotations, draft, snapshot, capturing, sending } = notes.get(scene) ?? emptyNotes;
+  const { annotations, draft, snapshot, capturing, attaching } = notes.get(scene) ?? emptyNotes;
   function updateScene(update: (previous: Notes) => Notes) {
     setNotes(previous => {
       const before = previous.get(scene) ?? emptyNotes;
       const after = update(before);
       if (before === after) return previous;
       const next = new Map(previous);
-      if (!after.annotations.length && !after.draft && !after.snapshot && !after.capturing) next.delete(scene);
+      if (!after.annotations.length && !after.draft && !after.snapshot && !after.capturing && !after.attaching) next.delete(scene);
       else next.set(scene, { ...after, page, documentId });
       return next;
     });
@@ -244,7 +244,9 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   if (!active) return null;
   const bounds = layerRef.current?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
   const local = (rect: RegionRect) => ({ left: rect.left - bounds.left, top: rect.top - bounds.top, width: rect.width, height: rect.height });
-  const busy = capturing || sending || phase.kind === "done";
+  const workspace = window.BuretteMcpWorkspace;
+  const draftCount = workspace?.annotationDraftCount ?? 0;
+  const busy = capturing || attaching || phase.kind === "done";
 
   async function commitDraft(current: Draft) {
     const comment = current.comment.trim().slice(0, 2000);
@@ -276,7 +278,7 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
 
   function roomForNotes() {
     if (notes.has(scene) || notes.size < MAX_VIEWS) return true;
-    setPhase({ kind: "error", message: "Send or discard notes in another view before marking a new one." });
+    setPhase({ kind: "error", message: "Attach or discard notes in another view before marking a new one." });
     return false;
   }
 
@@ -342,23 +344,37 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
     });
   }
 
-  async function send(mode: "with-image" | "text" = "with-image") {
+  async function addToChat(mode: "with-image" | "text" = "with-image") {
     const revision = generation.current;
-    updateScene(batch => ({ ...batch, sending: true }));
+    updateScene(batch => ({ ...batch, attaching: true }));
     try {
       const title = [documentTitle, storyStep != null && `Step ${storyStep + 1}`, frame && `Frame ${Number(frame) + 1}`].filter(Boolean).join(" · ");
       const delivery = await deliverAnnotations(title, annotations, snapshot, documentId, mode);
       updateScene(batch => batch.annotations === annotations ? emptyNotes : batch);
       if (revision !== generation.current) return;
       setPreviewVisible(false);
-      setPhase({ kind: "done", message: delivery === "sent" ? "Sent to the chat" : "Copied. Paste into your agent chat" });
+      setPhase({ kind: "done", message: delivery === "attached" ? "Added to chat draft" : "Copied. Paste into your agent chat" });
       closeTimer.current = window.setTimeout(() => setActive(false), 1200);
     } catch (error) {
-      updateScene(batch => batch.annotations === annotations ? { ...batch, sending: false } : batch);
+      updateScene(batch => batch.annotations === annotations ? { ...batch, attaching: false } : batch);
       if (revision === generation.current) setPhase({
         kind: "error", message: error instanceof Error ? error.message : String(error),
-        canSendText: mode === "with-image" && error instanceof Error && error.name === "AnnotationImageUploadError",
+        canAddText: mode === "with-image" && error instanceof Error && error.name === "AnnotationImageUploadError",
       });
+    }
+  }
+
+  async function clearChatDraft() {
+    if (!workspace?.clearAnnotationDraft) return;
+    const revision = generation.current;
+    updateScene(batch => ({ ...batch, attaching: true }));
+    try {
+      await workspace.clearAnnotationDraft();
+      if (revision === generation.current) setPhase({ kind: "idle" });
+    } catch (error) {
+      if (revision === generation.current) setPhase({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      updateScene(batch => ({ ...batch, attaching: false }));
     }
   }
 
@@ -374,7 +390,7 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
   async function takeScreenshot() {
     if (!roomForNotes()) return;
     if (!snapshot && [...notes.values()].filter(batch => batch.snapshot || batch.pending).length >= MAX_IMAGES) {
-      setPhase({ kind: "error", message: "Send or discard an attached screenshot before capturing another." });
+      setPhase({ kind: "error", message: "Attach or discard an attached screenshot before capturing another." });
       return;
     }
     const revision = generation.current;
@@ -460,8 +476,8 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
       <div className="annotation-accessories">
         {phase.kind === "error" ? <div className="annotation-error" role="alert">
           {phase.message}
-          {phase.canSendText && (
-            <button type="button" disabled={busy || Boolean(draft) || !count} onClick={() => void send("text")}>Send text only</button>
+          {phase.canAddText && (
+            <button type="button" disabled={busy || Boolean(draft) || !count} onClick={() => void addToChat("text")}>Add text only</button>
           )}
         </div> : null}
         {markersVisible && detached.length > 0 && !draft && <div className="annotation-detached">
@@ -474,6 +490,10 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
             </ShortcutTooltip>;
           })}
         </div>}
+        {draftCount > 0 && phase.kind !== "done" && <button type="button" className="annotation-in-draft" disabled={busy}
+          aria-label={`Remove ${draftCount} annotations from chat draft`} onClick={() => void clearChatDraft()}>
+          {draftCount} in draft <X size={14} aria-hidden />
+        </button>}
         {picksResidues ? <div className="annotation-selection-options" role="radiogroup" aria-label="Select in the structure">
           {(["atom", "residue"] as const).map(value => <button key={value} type="button" role="radio" aria-checked={granularity === value}
             disabled={busy} onClick={() => setGranularity(value)}>{value === "atom" ? "Atoms" : "Residues"}</button>)}
@@ -495,22 +515,23 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
               } else return;
               event.preventDefault();
             }} />
-          <span className="annotation-bar-label" data-error={phase.kind === "error" || undefined}>
-            {spaceHeld ? "Paused" : sending ? "Sending…" : capturing ? "Capturing…" : `Annotating · ${count}`}
+          <span className="annotation-bar-label" aria-live="polite" data-error={phase.kind === "error" || undefined}>
+            {spaceHeld ? "Paused" : attaching ? "Adding…" : capturing ? "Capturing…" : `Annotating · ${count}`}
           </span>
+          <span className="annotation-divider" aria-hidden />
           <ShortcutTooltip label="Take a screenshot" side="top">
             <button type="button" className="annotation-tool" aria-label="Take a screenshot" disabled={busy} onClick={() => void takeScreenshot()}>
-              <Camera size={20} aria-hidden />
+              <Camera size={16} aria-hidden />
             </button>
           </ShortcutTooltip>
           <ShortcutTooltip label={markersVisible ? "Hide markers" : "Show markers"} side="top">
             <button type="button" className="annotation-tool" aria-label={markersVisible ? "Hide markers" : "Show markers"} aria-pressed={!markersVisible} disabled={busy} onClick={() => setMarkersVisible(!markersVisible)}>
-              {markersVisible ? <Eye size={20} aria-hidden /> : <EyeOff size={20} aria-hidden />}
+              {markersVisible ? <Eye size={16} aria-hidden /> : <EyeOff size={16} aria-hidden />}
             </button>
           </ShortcutTooltip>
           <ShortcutTooltip label="Toggle screenshot preview" side="top">
             <button type="button" className="annotation-tool" aria-label="Toggle screenshot preview" aria-pressed={previewVisible} disabled={!snapshot || busy} onClick={() => setPreviewVisible(!previewVisible)}>
-              <FileImage size={20} aria-hidden />
+              <FileImage size={16} aria-hidden />
             </button>
           </ShortcutTooltip>
           <ShortcutTooltip label="Hold to view original" side="top">
@@ -519,20 +540,20 @@ export function AnnotationLayer({ documentTitle, documentId, storyStep, picksRes
               onLostPointerCapture={() => setOriginal(false)} onBlur={() => setOriginal(false)}
               onKeyDown={event => { if (event.key === " " || event.key === "Enter") setOriginal(true); }}
               onKeyUp={() => setOriginal(false)}>
-              <Compare size={20} aria-hidden />
+              <Compare size={16} aria-hidden />
             </button>
           </ShortcutTooltip>
           <ShortcutTooltip label="Discard annotations" side="top">
             <button type="button" className="annotation-tool" aria-label="Discard annotations" disabled={busy || (!count && !draft && !snapshot)} onClick={() => count || draft?.comment || snapshot ? setConfirmDiscard(true) : discard()}>
-              <Delete size={20} aria-hidden />
+              <Delete size={16} aria-hidden />
             </button>
           </ShortcutTooltip>
-          <button type="button" className="annotation-send" disabled={busy || Boolean(draft) || !count} onClick={() => void send()}>
-            Send
+          <button type="button" className="annotation-send" disabled={busy || Boolean(draft) || !count} onClick={() => void addToChat()}>
+            {workspace?.addAnnotationsToChat ? "Add to chat" : "Copy"}
           </button>
           <ShortcutTooltip label="Close annotations" side="top">
-            <button type="button" className="annotation-tool annotation-close" aria-label="Close annotations" disabled={sending} onClick={() => setActive(false)}>
-              <X size={18} aria-hidden />
+            <button type="button" className="annotation-tool annotation-close" aria-label="Close annotations" disabled={attaching} onClick={() => setActive(false)}>
+              <X size={16} aria-hidden />
             </button>
           </ShortcutTooltip>
         </>}

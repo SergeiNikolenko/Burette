@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { NativeWorkspaceHome } from "../../lib/native-mcp-workspace";
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../../lib/tauri";
 import { isViewerFrameVisible } from "../../lib/viewer-frame-visibility";
@@ -6,6 +7,7 @@ import { isViewerFrameVisible } from "../../lib/viewer-frame-visibility";
 // Last on-screen image of each tab, shown by the tab hover preview. Hidden
 // tabs cannot be drawn, so the active page is captured while it is visible.
 const thumbnails = new Map<string, string>();
+const recent = new WeakMap<NativeWorkspaceHome, Map<string, string>>();
 const listeners = new Set<() => void>();
 let capturing = false;
 
@@ -22,6 +24,18 @@ export function useTabThumbnail(tabId: string | null) {
   return useSyncExternalStore(subscribe, () => (tabId ? thumbnails.get(tabId) ?? null : null));
 }
 
+export function useRecentThumbnail(home: NativeWorkspaceHome, path: string) {
+  return useSyncExternalStore(subscribe, () => recent.get(home)?.get(path));
+}
+
+function rememberFile(home: NativeWorkspaceHome, path: string, image: string) {
+  const files = recent.get(home) ?? new Map<string, string>();
+  files.delete(path);
+  files.set(path, image);
+  if (files.size > 8) files.delete(files.keys().next().value!);
+  recent.set(home, files);
+}
+
 export function pruneTabThumbnails(openTabIds: ReadonlySet<string>) {
   let changed = false;
   for (const tabId of thumbnails.keys()) {
@@ -32,9 +46,11 @@ export function pruneTabThumbnails(openTabIds: ReadonlySet<string>) {
   if (changed) notify();
 }
 
-export async function captureTabThumbnail(tabId: string) {
+export async function captureTabThumbnail(tabId: string, path?: string) {
   if (capturing || document.visibilityState !== "visible") return;
   const page = document.querySelector<HTMLElement>(".page-surface[data-active]");
+  if (page?.dataset.viewId && page.dataset.viewId !== tabId) return;
+  const home = window.BuretteMcpWorkspace?.home;
   const rect = page?.getBoundingClientRect();
   if (!page || !rect || rect.width < 1 || rect.height < 1) return;
   capturing = true;
@@ -46,6 +62,7 @@ export async function captureTabThumbnail(tabId: string) {
       : await composeFrameThumbnail(page, rect);
     if (!image) return;
     thumbnails.set(tabId, image);
+    if (home && path) rememberFile(home, path, image);
     notify();
   } catch {
     // A missed capture keeps the previous image.

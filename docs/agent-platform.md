@@ -17,12 +17,19 @@ the structure, and holding Space temporarily returns the canvas to camera
 controls. Use the information button to open or close Story. Notes and captured
 images stay with the current Story step and trajectory frame. Closing Annotate
 keeps pending notes on the open page. The trash button discards the current
-view's notes after confirmation. Send includes the current view only.
+view's notes after confirmation. Add to chat adds this view to the draft.
 When the camera or viewport changes, the old region disappears from the
 canvas. Its note remains available under Other views. A saved screenshot
 keeps the original framing. Each view holds up to 20 notes. If text and
 structured selections exceed 256 KiB, reduce the selection or shorten notes
-before sending. The draft remains editable.
+before adding them. The draft remains editable.
+
+Use Left and Right on the viewer to move between Story steps. Before you move
+the camera each step uses its authored view. Once you rotate, pan or zoom,
+steps with the same reference model and coordinate transform share that
+view until you reset the camera or close the Story. Other models keep independent views.
+The destination step still controls its own labels, contacts and colors.
+Animated tracks retain their authored camera motion.
 
 In Story, click an atom, bond, ribbon residue or linked label to inspect it
 without moving the camera. The details panel includes any explanations supplied
@@ -333,15 +340,14 @@ annotation carries a comment and a bounded description of its target:
   in the page or inside a same-origin viewer frame, the layer lets the pointer
   through, so only the scene and plain content take annotations.
 
-In the native Codex widget Send posts the batch as one chat message through
-`BuretteMcpWorkspace.sendAnnotations`: the numbered comments as text, one JPEG
-frame of the Mol* view with every mark drawn and numbered (the
-`annotation_snapshot` agent action, within the 1 MiB image budget), and a
-`Burette · N annotations` composer card carrying the structured targets. Hosts
-that take no images in widget messages get the frame in the card instead.
-Plugin hosts without a chat bridge copy the numbered summary to the clipboard.
-Send and Cancel both clear the selection the layer added. The bottom
-dock and its toggle are hidden on plugin surfaces.
+Enter saves a numbered comment on the structure. **Add to chat** attaches the
+current set of comments to the composer through `updateModelContext`. Users
+can add more sets from other views and remove the combined draft from the
+annotation toolbar. Only the chat composer submits a turn. The card retains the
+document, numbered comments and structured targets for each view. Hosts with
+image support also receive a marked frame (up to 1 MiB per capture). Explicit
+captures that cannot be attached offer a text-only retry. Hosts without draft
+support offer **Copy** for the numbered summary.
 
 ## MolViewSpec Story Contract
 
@@ -356,6 +362,13 @@ The Story panel owns the visible caption for the matching document. It moves
 below the scene in tall or narrow workspaces if the lower group is free.
 Closing the panel restores previews in the step list. The preview uses the
 space below the list when that offers more room than its right edge.
+
+Use the left and right arrow keys to navigate when the viewer has focus.
+Story uses the authored view until the reader moves the camera. During that
+session, steps that share the same reference resource, model, assembly and
+placement follow the last manual view, including when a ligand changes.
+Use the same reference resource across steps to preserve that continuity.
+Reset the camera to return to authored views for that reference.
 
 To include motion in a step, bundle one multi-frame XYZ or multi-model PDB
 resource in the archive, parse it in that snapshot and set the structure's
@@ -374,8 +387,8 @@ per step within 512 KiB total. The viewer only reads archive images, omits raw
 HTML and falls back to alt text for unavailable images. Only the displayed step
 sends image data to its panel. Tool observations remain text-only.
 
-Pause the Story to inspect frames. Leaving the step ends frame playback. Returning loads the
-authored starting frame. For a fixed reference, include a single-frame
+Pause the Story to inspect frames. Leaving the step stops playback. In Auto, returning
+to that step restores the last selected frame. For a fixed reference, include a single-frame
 resource. Use a bounded sample from long runs and give the original frame
 indices and sampling interval in its caption.
 

@@ -238,11 +238,9 @@ export function annotationContext(documentTitle: string, annotations: Annotation
   };
 }
 
-// The Codex native widget posts the batch into the chat as one message; every
-// other surface (desktop, browser shell) has no chat, so Send copies it.
-export async function deliverAnnotations(documentTitle: string, annotations: Annotation[], snapshot?: AnnotationImage | null, documentId?: string, mode: "with-image" | "text" = "with-image"): Promise<"sent" | "copied"> {
+export async function deliverAnnotations(documentTitle: string, annotations: Annotation[], snapshot?: AnnotationImage | null, documentId?: string, mode: "with-image" | "text" = "with-image"): Promise<"attached" | "copied"> {
   const workspace = window.BuretteMcpWorkspace;
-  if (!workspace?.sendAnnotations) {
+  if (!workspace?.addAnnotationsToChat) {
     await writeClipboardText(annotationText(documentTitle, annotations));
     return "copied";
   }
@@ -250,9 +248,9 @@ export async function deliverAnnotations(documentTitle: string, annotations: Ann
   const context = annotationContext(documentTitle, annotations, view?.projection);
   const message = { text: context.content[0].text, context };
   if (new TextEncoder().encode(JSON.stringify(message)).byteLength > MAX_ANNOTATION_MESSAGE_BYTES) {
-    throw new Error("This batch is too large to send. Your notes are saved. Shorten the comments or remove a large selection and try again.");
+    throw new Error("This batch is too large to attach. Your notes are saved. Shorten the comments or remove a large selection and try again.");
   }
-  const image = mode === "text" ? null : snapshot ?? await captureView(annotations, view).catch(() => null);
-  await workspace.sendAnnotations({ ...message, image });
-  return "sent";
+  const image = mode === "text" ? null : snapshot ?? (workspace.canAttachAnnotationImage === false ? null : await captureView(annotations, view).catch(() => null));
+  await workspace.addAnnotationsToChat({ ...message, image });
+  return "attached";
 }

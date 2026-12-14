@@ -1,6 +1,8 @@
 import "./native-workspace-home.css";
 import { useEffect, useRef, useState } from "react";
 
+import { useRecentThumbnail } from "../editor-area/tab-thumbnails";
+import { exampleArtwork, recentArtwork } from "./structure-artwork";
 import { Button } from "@/components/ui/button";
 import { PanelEmptyState } from "@/components/ui/panel-empty-state";
 import { FileBlank, Search, X } from "@/components/ui/app-icons";
@@ -135,8 +137,6 @@ export function NativeWorkspaceHome({ actions, home, active = true }: { actions:
   const activeQuery = searchEnabled ? query.trim() : "";
   const showRecentEmptyState = !loading && !recent.length && !notice && featured.length === 0;
 
-  // Laid out like a Codex list page (Archive): a large title with its action,
-  // then plain pill rows.
   return (
     <div className="native-workspace-home w-full overflow-y-auto overscroll-contain px-5 py-8 sm:px-8">
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5">
@@ -194,6 +194,12 @@ export function NativeWorkspaceHome({ actions, home, active = true }: { actions:
           </section>
         ) : (
           <>
+            {featured.length > 0 ? (
+              <section aria-label="Examples" className="flex flex-col gap-1.5">
+                <h2 className="native-home-section-label">Examples</h2>
+                <StructureRowList gallery items={featured} pending={pending} onOpen={openStructure} />
+              </section>
+            ) : null}
             {(loading || recent.length > 0 || showRecentEmptyState) ? (
               <section aria-label="Recent files" aria-busy={loading} className="flex flex-col gap-1.5">
                 {searchEnabled && recent.length > 0 ? <h2 className="native-home-section-label">Recent</h2> : null}
@@ -201,9 +207,9 @@ export function NativeWorkspaceHome({ actions, home, active = true }: { actions:
                 {showRecentEmptyState ? <PanelEmptyState title="No recent files" icon={<FileBlank />} /> : null}
                 {recent.length > 0 ? <ul className="native-home-list">
                   {recent.map(file => <li key={file.path}>
-                    <button type="button" className="native-home-row" disabled={pending !== null} aria-label={`Open ${file.label}`} aria-busy={pending === file.path}
+                    <button type="button" className="native-home-row native-home-recent" disabled={pending !== null} aria-label={`Open ${file.label}`} aria-busy={pending === file.path}
                       onClick={() => void open(file)} title={file.path}>
-                      <span className="native-home-row-icon" aria-hidden><FileKindIcon kind={fileKindForPath(file.path)} /></span>
+                      <RecentThumbnail home={home} path={file.path} />
                       <span className="native-home-row-name">{file.label}</span>
                       {folderOf(file.path) ? <span className="native-home-row-folder">{folderOf(file.path)}</span> : null}
                       <span className="native-home-row-time">
@@ -212,12 +218,6 @@ export function NativeWorkspaceHome({ actions, home, active = true }: { actions:
                     </button>
                   </li>)}
                 </ul> : null}
-              </section>
-            ) : null}
-            {featured.length > 0 ? (
-              <section aria-label="Examples" className="flex flex-col gap-1.5">
-                <h2 className="native-home-section-label">Examples</h2>
-                <StructureRowList items={featured} pending={pending} onOpen={openStructure} />
               </section>
             ) : null}
           </>
@@ -231,6 +231,15 @@ export function NativeWorkspaceHome({ actions, home, active = true }: { actions:
   );
 }
 
+function RecentThumbnail({ home, path }: { home: HomeBridge; path: string }) {
+  const src = useRecentThumbnail(home, path) ?? recentArtwork(path);
+  return (
+    <span className="native-home-thumbnail" aria-hidden>
+      {src ? <img src={src} alt="" /> : <FileKindIcon kind={fileKindForPath(path)} />}
+    </span>
+  );
+}
+
 function structureSubtitle(item: NativeWorkspaceStructureLink) {
   const prefix = `${item.name} · `;
   if (item.title?.startsWith(prefix)) return item.title.slice(prefix.length);
@@ -239,31 +248,37 @@ function structureSubtitle(item: NativeWorkspaceStructureLink) {
 }
 
 function StructureRowList({
+  gallery = false,
   items,
   pending,
   onOpen,
 }: {
+  gallery?: boolean;
   items: readonly NativeWorkspaceStructureLink[];
   pending: string | null;
   onOpen: (item: NativeWorkspaceStructureLink) => void | Promise<void>;
 }) {
   return (
-    <ul className="native-home-list">
+    <ul className={gallery ? "native-home-gallery" : "native-home-list"}>
       {items.map(item => {
         const subtitle = structureSubtitle(item);
+        const artwork = gallery && exampleArtwork(item.uri);
         const badge = item.badge ?? "PDB";
         const extension = badge.toLowerCase().replace(/[^a-z0-9]/gu, "") || "pdb";
         return (
           <li key={item.uri}>
             <button
               type="button"
-              className="native-home-row"
+              className={gallery ? "native-home-example" : "native-home-row"}
+              title={item.title ?? item.name}
               disabled={pending !== null}
               aria-label={`Open ${item.title ?? item.name}`}
               aria-busy={pending === item.uri}
               onClick={() => void onOpen(item)}
             >
-              <span className="native-home-row-icon" aria-hidden><FileKindIcon kind={fileKindForPath(`${item.name}.${extension}`)} /></span>
+              <span className="native-home-row-icon" aria-hidden>
+                {artwork ? <img src={artwork} alt="" /> : <FileKindIcon kind={fileKindForPath(`${item.name}.${extension}`)} />}
+              </span>
               <span className="native-home-row-name">{item.name}</span>
               {subtitle ? <span className="native-home-row-folder">{subtitle}</span> : null}
               <span className="native-home-row-time">

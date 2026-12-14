@@ -51,7 +51,7 @@ try {
   frames[0].hidden = true;
   assert.deepEqual(await captureAnnotatedView([]), expected);
   const sent: unknown[] = [];
-  Object.assign(window, { BuretteMcpWorkspace: { sendAnnotations: async (value: unknown) => sent.push(value) } });
+  Object.assign(window, { BuretteMcpWorkspace: { addAnnotationsToChat: async (value: unknown) => sent.push(value) } });
   await deliverAnnotations("Visible document", [{ id: 2, rect, pin: { x: 10, y: 10 }, comment: "Page 2", target }], null, "1");
   assert.deepEqual(sent.map(message => (message as { image: unknown }).image), [expected]);
   assert.deepEqual(actions[0], ["describe_region", "clear_selection"]);

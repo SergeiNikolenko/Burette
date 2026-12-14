@@ -154,6 +154,10 @@ test("hosted workspace home shows PDB search and featured examples while opening
     expect(mount.querySelector("h1")?.textContent).toBe("Burette");
     expect(mount.querySelector('input[type="search"]')).not.toBeNull();
     expect(mount.textContent).toContain("XYZ");
+    const illustrations = mount.querySelectorAll('[aria-label="Examples"] img');
+    expect(illustrations).toHaveLength(2);
+    expect(illustrations[0].getAttribute("src")).not.toBe(illustrations[1].getAttribute("src"));
+    expect(illustrations[0].getAttribute("alt")).toBe("");
     const example = mount.querySelector<HTMLButtonElement>('[aria-label="Open 1CRN · Crambin"]')!;
     await act(async () => example.click());
     expect(opened).toEqual(["https://www.rcsb.org/structure/1CRN"]);
@@ -199,4 +203,16 @@ test("fullscreen native sidebar omits duplicate toggle when top chrome owns it, 
     await act(async () => root.unmount());
     container.remove();
   }
+});
+
+test("starter artwork follows canonical links and never guesses by local filename", async () => {
+  const { exampleArtwork, recentArtwork } = await import("../apps/desktop/src/components/welcome/structure-artwork");
+  const images = ["/example/1htb", "/example/caffeine", "/pdb/1CRN", "/pdb/1STP", "https://www.rcsb.org/structure/6LU7"].map(exampleArtwork);
+  expect(images.every(Boolean)).toBe(true);
+  expect(new Set(images).size).toBe(5);
+  expect(exampleArtwork("/pdb/1HTB")).toBe(images[0]);
+  expect(recentArtwork("/private/1HTB.pdb")).toBeFalsy();
+  expect(recentArtwork("/user/assets/examples/caffeine.xyz")).toBe(images[1]);
+  expect(recentArtwork("1crn.pdb")).toBe(images[2]);
+  expect(exampleArtwork("/pdb/UNKNOWN")).toBeFalsy();
 });

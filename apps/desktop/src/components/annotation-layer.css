@@ -2,8 +2,9 @@
    annotate tool it mirrors; only the header toggle follows the app theme. */
 .annotation-layer {
   --annotation-accent: #3b82f6;
+  --annotation-bottom: 20px;
   position: absolute; inset: 0; z-index: 60;
-  font: 400 14px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font: 400 13px/18px var(--font-sans, system-ui, sans-serif);
 }
 .annotation-surface {position: absolute; inset: var(--chrome-height, 0px) 0 0; cursor: crosshair; touch-action: none}
 .app-shell:has(.workspace-file-header) .annotation-surface {top: 48px}
@@ -42,37 +43,42 @@ span.annotation-pin {pointer-events: none}
 .annotation-selection-options, .annotation-screenshot-preview {pointer-events:auto}
 .annotation-layer[data-passthrough] .annotation-surface {pointer-events:none}
 .annotation-bar {
-  position:absolute; left:50%; bottom:20px; height:40px; max-width:calc(100% - 16px); box-sizing:border-box;
-  display:flex; align-items:center; gap:6px; padding:6px 10px; white-space:nowrap;
+  position:absolute; left:50%; bottom:var(--annotation-bottom); width:max-content; height:40px; max-width:calc(100% - 16px); box-sizing:border-box;
+  display:flex; align-items:center; gap:4px; padding:6px 8px; white-space:nowrap;
   border:0; border-radius:13px; background:#242424; color:#f5f5f5;
   box-shadow:0 6px 24px #0003; z-index:3;
 }
 .annotation-grip {
-  flex:none; width:8px; height:16px; margin-right:8px; cursor:grab; touch-action:none; color:#a0a0a0;
+  flex:none; width:8px; height:16px; margin:0 2px; cursor:grab; touch-action:none; color:#a0a0a0;
   background:radial-gradient(circle,currentColor 1px,transparent 1.2px) 0 0 / 4px 5px;
 }
 .annotation-grip:active {cursor:grabbing}
-.annotation-bar-label {font-size:14px; line-height:20px; margin-right:6px}
+.annotation-bar-label {padding:0 8px; user-select:none; font-variant-numeric:tabular-nums}
+.annotation-divider {width:1px; height:20px; margin-right:2px; background:rgb(255 255 255 / 12%)}
+.annotation-in-draft {
+  display:flex; align-items:center; gap:5px; padding:4px 7px 4px 10px; pointer-events:auto;
+  font:inherit; font-size:12px; border:0; border-radius:12px; background:#242424; color:#ddd; cursor:pointer;
+}
+.annotation-in-draft:hover {background:#363636}
 .annotation-tool {
   position:relative; display:grid; place-items:center; flex:none; width:28px; height:28px; padding:0;
-  border:0; border-radius:10px; background:transparent; color:#999; cursor:pointer;
+  border:0; border-radius:10px; background:transparent; color:#b4b4b4; cursor:pointer;
 }
-.annotation-tool:first-of-type {color:#f5f5f5}
 .annotation-tool:hover, .annotation-tool[aria-pressed=true] {background:#363636; color:#f5f5f5}
-.annotation-tool:disabled {color:#555; cursor:default; background:transparent}
+.annotation-tool:disabled {color:#606060; cursor:default; background:transparent}
 .annotation-tool:focus-visible,.annotation-send:focus-visible,.annotation-selection-options button:focus-visible {outline:2px solid #59adff; outline-offset:2px}
 .annotation-send {
   flex:none; height:28px; padding:0 10px; border:0; border-radius:10px; background:#006bcb; color:#fff;
-  font:inherit; font-size:14px; font-weight:400; cursor:pointer;
+  font:inherit; font-weight:400; cursor:pointer;
 }
 .annotation-send:hover:not(:disabled) {background:#087ee2}
 .annotation-send:disabled {opacity:.45; cursor:default}
 .annotation-close {margin-left:0}
-.annotation-accessories {position:absolute; bottom:70px; inset-inline:16px; display:flex; flex-direction:column; align-items:center; gap:8px}
+.annotation-accessories {position:absolute; bottom:calc(var(--annotation-bottom) + 50px); inset-inline:16px; display:flex; flex-direction:column; align-items:center; gap:8px}
 .annotation-selection-options {display:flex; gap:2px; padding:3px; border-radius:10px; background:#242424; box-shadow:0 3px 12px #0002}
-.annotation-selection-options button {border:0; background:transparent; color:#aaa; border-radius:7px; padding:5px 9px; font:inherit; font-size:12px; cursor:pointer}
+.annotation-selection-options button {border:0; background:transparent; color:#aaa; border-radius:7px; padding:3px 9px; font:inherit; font-size:12px; cursor:pointer}
 .annotation-selection-options button[aria-checked=true] {background:#343e49; color:#67b4ff}
-.annotation-screenshot-preview {position:absolute; bottom:72px; right:16px; margin:0; width:220px; max-width:calc(100% - 32px); padding:6px; background:#242424; border:1px solid #424242; border-radius:12px; color:#eee; box-shadow:0 6px 24px #0004}
+.annotation-screenshot-preview {position:absolute; bottom:calc(var(--annotation-bottom) + 52px); right:16px; margin:0; width:220px; max-width:calc(100% - 32px); padding:6px; background:#242424; border:1px solid #424242; border-radius:12px; color:#eee; box-shadow:0 6px 24px #0004}
 .annotation-screenshot-preview img {display:block; width:100%; max-height:160px; object-fit:contain; border-radius:7px}
 .annotation-screenshot-preview figcaption {padding:6px 4px 2px; font-size:12px}
 .annotation-error button {pointer-events:auto; display:block; margin-top:6px; border:0; padding:4px 0; color:white; background:none; text-decoration:underline; cursor:pointer}
@@ -112,13 +118,29 @@ span.annotation-pin {pointer-events: none}
 .annotate-toggle.annotate-toggle:focus-visible {outline:2px solid var(--color-ring,#0285ff); outline-offset:0}
 .app-shell[data-active-page-kind="launcher"] .annotate-toggle {display:none}
 @keyframes annotation-pop {from {opacity:0; transform:scale(.96)} to {opacity:1; transform:none}}
-@media(max-width:400px) {.annotation-bar {gap:3px; padding:6px}.annotation-grip {margin-right:3px}.annotation-bar-label {font-size:12px; margin-right:1px}.annotation-tool {width:26px}.annotation-send {padding:0 8px}}
+@media(max-width:760px) {
+  body:has([data-workspace-placement-control]) .annotation-layer {--annotation-bottom:60px}
+}
+@media(max-width:460px) {
+  .annotation-bar {gap:2px; padding:6px; height:auto}
+  .annotation-divider {display:none}
+  .annotation-bar-label {font-size:12px; padding:0 3px}
+  .annotation-tool {width:26px}
+  .annotation-send {padding:0 8px; font-size:12px}
+}
+@media(max-width:389px) {
+  .annotation-bar {flex-wrap:wrap; justify-content:center}
+  .annotation-bar-label {flex-basis:100%; text-align:center}
+  .annotation-divider {display:none}
+  .annotation-grip {position:absolute; left:8px; top:6px}
+  .annotation-accessories {bottom:calc(var(--annotation-bottom) + 71px)}
+}
 @media(prefers-reduced-motion:reduce) {.annotation-composer {animation:none}}
 
 
 .annotation-layer[data-passthrough] .annotation-pin {pointer-events:none}
-.annotation-layer[data-suspended] :is(.annotation-pin,.annotation-region,.annotation-composer,.annotation-screenshot-preview,.annotation-selection-options) {visibility:hidden}
+.annotation-layer[data-suspended] :is(.annotation-pin,.annotation-region,.annotation-composer,.annotation-screenshot-preview,.annotation-selection-options,.annotation-in-draft) {visibility:hidden}
 .annotation-grip:focus-visible {outline:2px solid #59adff;outline-offset:2px}
-@media(max-width:440px) {.annotation-bar {white-space:normal;height:auto}.annotation-bar-label {min-width:0;overflow-wrap:anywhere}}
+@media(max-width:389px) {.annotation-bar-label {white-space:normal; min-width:0}}
 .annotation-detached {box-sizing:border-box;display:flex;align-items:center;gap:2px;max-width:100%;overflow:auto;white-space:nowrap;padding:3px 6px 3px 10px;border-radius:10px;background:#242424;color:#eee;font-size:12px;pointer-events:auto}
 .annotation-layer[data-suspended] .annotation-detached {visibility:hidden}

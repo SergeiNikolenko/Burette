@@ -6,8 +6,8 @@ import { deliverAnnotations } from '../apps/desktop/src/lib/annotation-region';
 
 const previousWindow = globalThis.window;
 afterEach(() => { useAnnotationStore.getInitialState().active = false; useAnnotationStore.setState({ active: false }); globalThis.window = previousWindow; });
-function workspace(sendAnnotations = async (_value: unknown) => {}) {
-  globalThis.window = { BuretteMcpWorkspace: { sendAnnotations } } as unknown as Window & typeof globalThis;
+function workspace(addAnnotationsToChat = async (_value: unknown) => {}) {
+  globalThis.window = { BuretteMcpWorkspace: { addAnnotationsToChat } } as unknown as Window & typeof globalThis;
 }
 test('annotation entry remains visibly labelled before activation', () => {
   workspace();
@@ -32,17 +32,18 @@ test('annotation toggle compacts when many tabs crowd the topbar or pane is narr
 test('reference toolbar keeps its controls in order, with an explicit zero count', () => {
   workspace(); useAnnotationStore.getInitialState().active = true; useAnnotationStore.setState({ active: true });
   const html = renderToStaticMarkup(<AnnotationLayer documentTitle="1STP" picksResidues={true} />);
-  const controls = ['Annotating · 0', 'Take a screenshot', 'Hide markers', 'Toggle screenshot preview', 'Hold to view original', 'Discard annotations', '>Send</button>', 'Close annotations'];
+  const controls = ['Annotating · 0', 'Take a screenshot', 'Hide markers', 'Toggle screenshot preview', 'Hold to view original', 'Discard annotations', '>Add to chat</button>', 'Close annotations'];
   let previous = -1;
   for (const control of controls) { const index = html.indexOf(control); expect(index).toBeGreaterThan(previous); previous = index; }
   expect(html).toContain('aria-label="Select in the structure"');
+  expect(html).not.toContain('>Send<');
   expect(html).not.toContain('>Cancel<');
 });
-test('explicit captured screenshot is sent once with molecular context', async () => {
+test('explicit captured screenshot is attached once with molecular context', async () => {
   const calls: unknown[] = [];
   workspace(async value => { calls.push(value); });
   const image = { data: 'test-image', mimeType: 'image/jpeg' };
-  expect(await deliverAnnotations('1STP', [{id: 1,rect: {left:0,top:0,width:10,height:10},pin:{x:0,y:0},comment:'Explain this atom',target:{surface:'molstar',atomCount:1,atomIdentities:[{chain:'A',sequence:300,compId:'BTN',atomName:'O1',atomIndex:9}]}}], image)).toBe('sent');
+  expect(await deliverAnnotations('1STP', [{id: 1,rect: {left:0,top:0,width:10,height:10},pin:{x:0,y:0},comment:'Explain this atom',target:{surface:'molstar',atomCount:1,atomIdentities:[{chain:'A',sequence:300,compId:'BTN',atomName:'O1',atomIndex:9}]}}], image)).toBe('attached');
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({image,text:expect.stringContaining('BTN300 O1')});
 });
@@ -213,7 +214,7 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     style.textContent = await Bun.file(new URL('../apps/desktop/src/components/annotation-layer.css', import.meta.url)).text();
     document.head.append(style);
     const retries: unknown[] = [];
-    Object.assign(browser, { BuretteMcpWorkspace: { sendAnnotations: async (message: unknown) => {
+    Object.assign(browser, { BuretteMcpWorkspace: { addAnnotationsToChat: async (message: unknown) => {
       retries.push(message);
       throw Object.assign(new Error('This chat cannot receive the screenshot.'), {
         name: retries.length === 1 ? 'AnnotationImageUploadError' : 'Error',
@@ -230,12 +231,20 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     expect(host.textContent).toContain('Annotating · 1');
     let finish = () => {};
     const sent: unknown[] = [];
-    Object.assign(browser, { BuretteMcpWorkspace: { sendAnnotations: (message: unknown) => {
+    Object.assign(browser, { BuretteMcpWorkspace: { addAnnotationsToChat: (message: unknown) => {
       sent.push(message);
       return new Promise<void>(resolve => { finish = resolve; });
     } } });
+    hold = false;
+    await pointer(canvas, 'pointerdown');
+    await pointer(canvas, 'pointerup');
+    await fill('Second comment');
+    await click('.annotation-submit');
+    expect(sent).toHaveLength(0);
+    expect(host.textContent).toContain('Annotating · 2');
     await click('.annotation-send');
     expect(sent).toHaveLength(1);
+    expect((sent[0] as {text: string}).text).toMatch(/1\. Slow pick[\s\S]*2\. Second comment/);
     expect(sent[0]).toMatchObject({ image: { data: 'scene' }, text: expect.stringContaining('3 atoms') });
     await updateControls(false, '1');
     await act(async () => { finish(); });
@@ -246,6 +255,7 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     await updateControls(false, '1');
     await render(1);
     expect(host.textContent).toContain('Annotating · 0');
+    hold = true;
     const picked = Array.from({ length: 96 }, (_, atomIndex) => ({
       atomIndex, chain: 'A', compId: 'BTN', sequence: 300, atomName: 'C1',
     }));
@@ -265,12 +275,12 @@ test('Story focus keeps notes on the visible molecule, with the wheel and viewer
     expect(host.querySelectorAll('.annotation-pin')).toHaveLength(20);
     await click('.annotation-send');
     expect(sent).toHaveLength(1);
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('too large to attach');
     expect(host.querySelectorAll('.annotation-pin')).toHaveLength(20);
     projectionView[0] = 2;
     await act(async () => redraw());
     const accessories = host.querySelector('.annotation-accessories')!;
-    expect(accessories.querySelector('[role="alert"]')?.textContent).toContain('too large to send');
+    expect(accessories.querySelector('[role="alert"]')?.textContent).toContain('too large to attach');
     expect(accessories.querySelector('[role="radiogroup"]')?.textContent).toContain('Atoms');
     expect(accessories.querySelectorAll('.annotation-detached button')).toHaveLength(20);
     projectionView[0] = 1;
