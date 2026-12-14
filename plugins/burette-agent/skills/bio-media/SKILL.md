@@ -129,11 +129,20 @@ editing, route to [molecular-editor](../molecular-editor/SKILL.md).
      place `primitives` under `structure` with MVS atom expressions so callouts
      track moving atoms across playback and **Smooth**.
      Check both light and dark themes and inspect a moving frame when present.
-   - Write titles, 3D labels, and self-contained captions in the user's
-     conversation language (legend + main observation + method/status), overlay
-     same-target candidates/paralogs in one coordinate frame, set
-     `frame_time_ms: 50` on MVS animations, strip hydrogens/duplicate receptors,
-     and update open Stories in-place with `replace_file`.
+   - Write titles, 3D labels, and captions in the conversation language.
+     Lead with what to inspect. Explain only intentional color differences,
+     never standard element colors. Keep only essential labels visible.
+     Put detail in the label tooltip and use one concise caption per step.
+     Avoid duplicate headings and long legends. For large ligands, distinguish
+     verified modules such as the chelator, linker and binder by carbon color
+     while preserving element colors. Preserve required atoms and meaningful
+     source data.
+   - Use a common frame only for compatible models. Check the comparison
+     controls and restore visibility after isolation. Use the viewer toolbar
+     for navigation and the Story panel for the caption. Inspect every distinct
+     layout, including narrow views. In Auto, verify that returning restores
+     the last frame and smoothing with playback paused. Verify measurements on
+     original frames. Update open Stories in-place with `replace_file`.
 
 ## Workflow
 

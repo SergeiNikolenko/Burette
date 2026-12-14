@@ -23,24 +23,20 @@ ligands, MVS primitives/distance measurements, and animated transition frames).
   Start with orientation, zoom to the evidence, compare in a stable camera,
   then state the takeaway and limitations. Use short titles and captions.
   Keep tables and long methods in a separate report. A single view can stay
-  a regular viewer. Use tabs only for independent files: when comparing
-  multiple candidates, poses, paralogs, or before/after designs on the same
-  target, align them into one shared coordinate frame and overlay them in one
-  Story step instead of scattering separate cards.
-- Generate each model's explicit representation color and its legend entry
-  from the same palette keyed by stable model identity across steps. Separate
-  models can reuse chain IDs. Use a distinct representation color per branch
-  even when all chains are A. Match every color name in the caption and chat
-  strictly to the `#hex` authored on that branch, and use real molecular
-  representations (`ball_and_stick`, `cartoon`, `spacefill`) rather than
-  substituting hundreds of geometric primitives for atoms and bonds.
+  a regular viewer. Use native molecular representations and a stable palette
+  across related steps.
+- Keep comparison models independently selectable. Keep the shared receptor
+  once and use separate branches for the alternatives. Match deliberate
+  comparison colors to model names, even when chain IDs repeat. Check the
+  comparison controls and restore visibility after isolation.
+- Align related views on a verified common reference and use consistent
+  framing. Use a common frame only for compatible models.
 - Anchor labels to the relevant model, chain and residue. Show only contacts
   supporting the caption. Verify both endpoints on the displayed geometry,
   keep them visible and use Å once when the viewer supplies units. Describe
   proximity as such unless the interaction type is supported. Avoid fixed
   distance annotations on moving atoms. Put frame-specific findings on a
-  clearly identified still. Label the key target, ligands, modules, metals,
-  and regions on every Story step so no comparison step is left unlabeled.
+  clearly identified still. Label the features needed to answer this step’s question.
 
 ### Format the Story panel
 
@@ -48,17 +44,19 @@ Write step titles, 3D labels, and panel captions in the user's conversation
 language (for example Russian when talking in Russian) for a domain lead who has
 not read intermediate run logs or raw filenames. Never drop opaque internal IDs
 (`A1q2-063`, `E1_trim_W2B_02`, `Stage-2B`) without naming what they represent
-(`Циклический пептид A1q2-063`). Use one short heading or let the step title
-serve as the heading, and structure every step description into three short,
-scannable blocks:
+(`Циклический пептид A1q2-063`).
 
-1. **What is on screen (color legend):** each visible component and the exact
-   color of its carbons or ribbon.
-2. **Main observation:** the specific contact, steric clearance, clash, or
-   motion to inspect and what it establishes.
-3. **Source & validation status:** structure provenance (crystal PDB, cofolding,
-   100 ns membrane MD, QM/RESP, FEP) and what remains unverified (such as rigid
-   superposition vs. equilibrated MD, or computational hit vs. wet-lab lead).
+Lead with what to inspect. Explain only intentional color differences, never
+standard element colors. Keep only essential labels visible. Put detail in
+the label tooltip and use one concise caption per step. Avoid duplicate
+headings and long legends. Give each short label a plain-language tooltip.
+Use the parent `primitives.params.tooltip` for the explanation of a single
+callout. Include method, provenance and limitations where they affect the
+interpretation. Distinguish model predictions from experimental measurements.
+
+For large ligands, distinguish verified modules such as the chelator, linker
+and binder by carbon color while preserving element colors. Preserve required
+atoms and meaningful source data.
 
 Use Markdown paragraphs, bold names, lists, quotes, code and small tables with
 right-aligned numeric columns. Avoid raw HTML and remote image URLs.
@@ -84,11 +82,12 @@ For example, use frame 0 for an overview, the moving sequence on the next
 step, and a separate single-frame resource for a fixed close-up. Keep atom
 order and topology consistent. Use one moving model per step.
 
-Pause Story playback. The unified trajectory playback bar (**Loop** / **Stop**,
-frame slider, **fps** scrub field, and **Smooth**) explores this step
-independently. Frame numbers on screen start at 1. Check two distinct frames,
-pause, advance and return. Verify the geometry changes and the starting frame
-is restored. Record actual source frame indices, sampling stride and time
+Use the viewer toolbar for navigation and the Story panel for the caption.
+Verify Space, playback at 30 fps and Smooth without pausing. The playback
+rate is independent of simulation time. In Auto, verify that returning
+restores the last frame and smoothing with playback paused. Verify
+measurements on original frames.
+Record actual source frame indices, sampling stride and time
 units when known. Name modes and conformers accurately. Camera movement or
 interpolation alone cannot establish trajectory evidence. For large runs
 show a representative sample and retain the original separately.
@@ -111,8 +110,8 @@ show a representative sample and retain the original separately.
   in one snapshot using multiple `download -> parse -> structure` branches that
   share a coordinate frame (each branch can carry its own `burette-environment`
   and `burette-focus-target`). For `animation` + `interpolate` tracks (such as
-  `transform` translations/rotations), set `frame_time_ms: 50` (20 FPS) instead
-  of the 60 FPS default to cut compiled frames ~3× and speed up loading.
+  `transform` translations/rotations), use bounded sampling. Authored animation
+  timing is independent of the trajectory toolbar.
 - **Explicit unobstructed cameras:** Prefer root-level `camera` (`position`,
   `target`, `up`) computed from 3D coordinates over default `focus` (which looks
   down `-Z` and often hides back-facing interfaces or crops asymmetric
@@ -190,12 +189,12 @@ show a representative sample and retain the original separately.
    `next`, then `previous`. Confirm the displayed step after each change.
    In a Browser workspace use `open_workspace`, `observe_story` and
    `control_story` on its own handle instead.
-10. Inspect the actual images of the first step, next step and return via
-    native `capture_scene` or Browser screenshots. Match each model to its
-    legend, check framing, labels, contact endpoints and restored colors.
-    Check the full card for a single readable caption and visible controls.
-    If an image or interaction is unavailable, distinguish validation from
-    visual confirmation. Fix failures in place and repeat the affected checks.
+10. In **Auto**, inspect every distinct layout, including narrow views.
+    Compare the rendered frame with its caption. Check framing, labels,
+    contact endpoints, colors, controls and hover explanations. For repeated
+    layouts inspect the first and last steps and the densest example. In the
+    Codex workspace inspect the mounted widget and toolbar. For ChatGPT use
+    the hosted plugin harness. A waiting session is not visual confirmation.
 
 ## Documentation boundary
 
@@ -236,7 +235,7 @@ or a compact authoring object:
     {
       "key": "overview",
       "title": "Complex overview",
-      "description": "# Overview\nProtein and ligand in context.",
+      "description": "Locate the ligand at the center of the pocket.",
       "root": {
         "kind": "root",
         "children": []
@@ -287,9 +286,8 @@ Use `burette.observe_story` for typed state. Use
 - `play` with optional `restart`;
 - `pause`.
 
-The Burette Story dock mirrors the current Mol* snapshot and exposes visible
-Previous, Play/Pause, and Next controls. Do not substitute DOM clicks when the
-typed tools are available.
+Use the viewer toolbar for navigation and the Story panel for the caption.
+For automation, prefer the typed tools when available.
 
 ## Completion Gate
 
