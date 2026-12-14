@@ -1988,7 +1988,6 @@
       destination = entries[((index + offset) % entries.length + entries.length) % entries.length].snapshot.id;
       operation = 'goto';
     }
-    document.querySelector('.buret-story-trajectory')?.stop();
     // Applying a step paints the scene as the Story authored it, and the style the
     // user picked lands a frame or two later - which reads as a flash of the wrong
     // style. Rendering is held across the swap so the first frame drawn is already
@@ -1999,6 +1998,7 @@
       if (!current()) return discarded();
     }
     if (operation === 'goto' && destination === manager.state.current) return molstarStoryResult('story_control');
+    document.querySelector('.buret-story-trajectory')?.stop();
     const config = activeConfig || window.BuretteConfig || {};
     const style = configuredMolstarStyle(config);
     const appearance = configuredMolstarAppearance(config);
@@ -2009,7 +2009,7 @@
     const restyles = isStep && molstarStoryPresentationRequiresRebuild(config);
     const canvas3d = activeViewer?.plugin?.canvas3d;
     if ((isStep || operation === 'play') && !(activeViewer.__buretteAutomaticStory && configuredMolstarPreset(config) === 'automatic')) applyMolstarStoryStyleToSnapshots(manager, style, appearance);
-    if (isStep) setMolstarStoryTransition(manager, MOLSTAR_STORY_TRANSITION_MS);
+    if (isStep || operation === 'play') setMolstarStoryTransition(manager, isStep ? 0 : MOLSTAR_STORY_TRANSITION_MS);
     const previousId = manager.state.current;
     if (isStep) molstarStoryStepInFlight = true;
     if (restyles) {
@@ -2209,7 +2209,11 @@
     molstarStoryReportedAt = now;
     renderMolstarStoryControls();
     const root = document.querySelector('.buret-molstar-story');
-    if (root) syncStoryTrajectory(root, molstarStoryState());
+    if (root) {
+      const story = molstarStoryState();
+      syncStoryTrajectory(root, story);
+      syncStoryComparison(root, story);
+    }
     syncDynamicSceneControls(activeViewer);
     repositionDockingPoseControlsForLayout();
     updateSceneTreeStoryCaption();
@@ -9606,7 +9610,8 @@ SOFTWARE.
     // Keep availability/selection current, but build rows only when visible.
     // Opening the panel below renders the latest completed state.
     if (panel.classList.contains('hidden')) return;
-    const sources = storyStructureSources(activeMolstarViewer(), nodes);
+    const comparison = document.querySelector('.buret-story-comparison');
+    const sources = comparison?.current() ? comparison.sources : storyStructureSources(activeMolstarViewer(), nodes);
     for (const node of nodes) node.isolatable = sources.has(node.ref);
     const focusedSource = body.querySelector('.buret-tree-action-isolate-structure:focus')?.closest('[data-ref]')?.dataset.ref;
     const root = document.createElement('div');
@@ -9816,26 +9821,130 @@ SOFTWARE.
     scheduleSceneTreeRender();
   }
 
-  function toggleStoryStructure(ref) {
+  function toggleStoryStructure(ref, sources) {
     const viewer = activeMolstarViewer();
     const state = viewer?.plugin?.state?.data;
     if (!state?.updateCellState) return;
-    const previous = storyIsolation?.ref;
-    restoreStoryStructures(viewer);
-    if (previous === ref) return;
-    const sources = storyStructureSources(viewer, sceneTreeNodes(viewer));
-    if (!sources.has(ref)) return;
-    const hidden = new Map();
+    const row = document.querySelector('.buret-story-comparison');
+    if (!sources) sources = row?.current() ? row.sources : storyStructureSources(viewer, sceneTreeNodes(viewer));
+    if (storyIsolation?.ref === ref || !sources.has(ref)) {
+      restoreStoryStructures(viewer);
+      row?.select(null);
+      return;
+    }
+    const hidden = storyIsolation?.state === state ? storyIsolation.hidden : new Map();
+    const next = new Set();
     for (const [source, refs] of sources) {
-      if (source === ref) continue;
-      for (const target of refs) {
-        if (sceneTreeCellHidden(state, target)) continue;
-        hidden.set(target, state.cells.get(target));
-        state.updateCellState(target, { isHidden: true });
-      }
+      if (source !== ref) for (const target of refs) next.add(target);
+    }
+    for (const [target, cell] of hidden) {
+      if (next.has(target)) continue;
+      hidden.delete(target);
+      if (state.cells.get(target) === cell) state.updateCellState(target, { isHidden: false });
+    }
+    for (const target of next) {
+      if (sceneTreeCellHidden(state, target)) continue;
+      hidden.set(target, state.cells.get(target));
+      state.updateCellState(target, { isHidden: true });
     }
     storyIsolation = { ref, state, hidden, step: viewer.plugin.managers.snapshot.state.current };
+    row?.select(ref);
     scheduleSceneTreeRender();
+  }
+
+  const storyComparisons = new WeakMap();
+  function syncStoryComparison(root, story) {
+    const viewer = activeViewer;
+    const manager = viewer?.plugin?.managers?.snapshot;
+    const step = story.current?.id;
+    const snapshot = step && manager?.getEntry?.(step)?.snapshot;
+    const enabled = snapshot && !story.isPlaying && !root.querySelector('.buret-story-trajectory');
+    const existing = root.querySelector('.buret-story-comparison');
+    if (enabled && existing?.current()) return;
+    if (existing && storyIsolation?.step === step && !existing.current()) restoreStoryStructures(viewer);
+    existing?.dispose();
+    const panel = window.BuretteSuperpositionPanel;
+    if (!enabled || !panel?.storyModels) return;
+    const live = liveSuperpositionRootStructures(viewer);
+    if (live.length < 2) return;
+    const state = viewer.plugin.state.data;
+    let nodes = sceneTreeNodes(viewer);
+    if (document.getElementById('buret-scene-tree')?.classList.contains('hidden')) {
+      nodes = window.molstar?.BuretteStory?.describeScene?.(state, nodes) ?? nodes;
+    }
+    const sources = storyStructureSources(viewer, nodes);
+    const { children } = sceneTreeChildRefs(state);
+    const subtree = ref => sceneTreeSubtreeRefs(state, ref, children);
+    const models = panel.storyModels({ sources, nodes, live, chains: molstarStructureChainIds, subtree });
+    if (!models) return;
+    const keys = [...sources.keys()];
+    const previous = storyComparisons.get(snapshot);
+    const saved = previous?.keys.length === keys.length && keys.every((key, i) => previous.keys[i] === key)
+      ? previous : { keys, index: models.docking && keys.length > 2 ? 0 : -1 };
+    storyComparisons.set(snapshot, saved);
+    const choose = index => {
+      if (!row.current() || molstarStoryStepInFlight) return;
+      const ref = keys[index] ?? null;
+      if (ref === (storyIsolation?.ref ?? null)) row.select(ref);
+      else toggleStoryStructure(ref, sources);
+    };
+    const row = panel.storyComparison({ ...models, choose, icon: name => sceneTreeIconElement(APP_ICON_DATA[name]) });
+    row.sources = sources;
+    row.current = () => {
+      if (!row.isConnected || viewer !== activeViewer || step !== manager.state.current || snapshot !== manager.getEntry(step)?.snapshot) return false;
+      const current = liveSuperpositionRootStructures(viewer);
+      return current.length === live.length && current.every((entry, i) => entry.cell === live[i].cell);
+    };
+    row.select = ref => {
+      if (!row.current()) return;
+      saved.index = keys.indexOf(ref);
+      row.refresh(saved.index);
+    };
+    row.addEventListener('pointerdown', () => root.querySelector('.buret-docking-pose-current[aria-expanded="true"]')?.click());
+    root.append(row);
+    let controller;
+    if (models.canAlign) {
+      row.aligned = plan => {
+        if (!row.current()) return;
+        restoreStoryStructures(viewer);
+        for (const ref of saved.suppressed || []) {
+          if (state.cells.has(ref)) state.updateCellState(ref, { isHidden: false });
+        }
+        saved.suppressed = [];
+        saved.plan = plan;
+        for (const pair of plan?.pairs || []) {
+          const moving = live[pair.poseIndex].cell.transform.ref;
+          const refs = [...sources.values()].find(group => group.has(moving));
+          for (const node of nodes) {
+            if (node.group !== 'annotations' || !refs?.has(node.ref)) continue;
+            for (const ref of subtree(node.ref)) {
+              if (sceneTreeCellHidden(state, ref)) continue;
+              saved.suppressed.push(ref);
+              state.updateCellState(ref, { isHidden: true });
+            }
+          }
+        }
+        choose(saved.index);
+      };
+      controller = createStructureSuperpositionController(viewer, { storyComparison: row }, row.alignButton);
+      activeStructureAlignmentControl = controller;
+      if (saved.plan && saved.plan.pairs.every(pair => {
+        const tag = superpositionTransformTag(live[pair.poseIndex]?.cell.transform.ref);
+        return [...state.cells.values()].some(cell => cell.transform.tags?.includes(tag));
+      })) controller.restoreMetadata(saved.plan);
+      row.options.addEventListener('click', () => controller.open().catch(error => setStatus(error.message, 'error')));
+      row.alignButton.addEventListener('click', () => {
+        const task = controller.isAligned() ? controller.reset() : controller.apply();
+        task.catch(error => setStatus(error.message, 'error'));
+      });
+    }
+    row.dispose = () => {
+      window.BuretteViewerSelectMenus?.closeWithin?.(row);
+      controller?.destroy();
+      if (activeStructureAlignmentControl === controller) activeStructureAlignmentControl = null;
+      row.remove();
+    };
+    choose(saved.index);
   }
 
   function toggleSceneTreeVisibility(ref) {
@@ -11375,6 +11484,7 @@ SOFTWARE.
     if (['visibility', 'remove', 'isolate', 'show-all'].includes(action)) {
       const wasHidden = storyIsolation?.hidden.has(ref);
       restoreStoryStructures(activeMolstarViewer());
+      document.querySelector('.buret-story-comparison')?.select(null);
       if (action === 'visibility' && wasHidden) return;
     }
     if (action === 'expand') toggleSceneTreeNode(ref);
@@ -14613,7 +14723,7 @@ SOFTWARE.
     return Math.max(0, Math.min(poseCount - 1, Math.trunc(value)));
   }
 
-  const DEFAULT_TRAJECTORY_LOOP_FPS = 20;
+  const DEFAULT_TRAJECTORY_LOOP_FPS = 30;
 
   function trajectoryLoopFpsStorageKey(config, prepared) {
     return `${trajectoryControlStorageKey(config, prepared)}.fps.v1`;
@@ -21541,6 +21651,7 @@ SOFTWARE.
         id: String(index),
         poseIndex: index,
         preparedPoseIndex: null,
+        storyComparison: Boolean(prepared?.storyComparison),
         poseRef,
         label,
         format: superpositionStructureFormat(label, index === 0 ? activeConfig?.format : ''),
@@ -21837,7 +21948,7 @@ SOFTWARE.
       else update.to(entry.wrapper.cell).insert(transformer, params, { tags: superpositionTransformTag(entry.poseRef) });
     }
     await plugin.runTask(state.updateTree(update, { revertOnError: true, revertIfAborted: true }));
-    window.requestAnimationFrame(() => plugin.canvas3d?.requestCameraReset?.());
+    if (!reference.storyComparison) window.requestAnimationFrame(() => plugin.canvas3d?.requestCameraReset?.());
   }
 
   async function resetSuperpositionTransforms(viewer, entries) {
@@ -21855,6 +21966,12 @@ SOFTWARE.
   }
 
   function createStructureSuperpositionController(viewer, prepared, alignButton) {
+    const comparison = prepared?.storyComparison;
+    const current = () => !comparison || comparison.current();
+    const serialized = action => !comparison ? action : (...args) => {
+      molstarStoryStepQueue = molstarStoryStepQueue.catch(() => {}).then(() => current() && action(...args));
+      return molstarStoryStepQueue;
+    };
     let entries = [];
     let result = null;
     let panel = null;
@@ -22001,15 +22118,18 @@ SOFTWARE.
       return actions;
     };
 
-    const apply = async (request = {}) => {
+    const apply = serialized(async (request = {}) => {
       setBusy(true);
       try {
         await nextMolstarPaint();
+        if (!current()) return;
         await ensureEntries();
         const plan = await bestEffortSuperpositionPlan(entries, request, prepared);
+        if (!current()) return;
         const undo = captureMolstarSceneUndoSnapshot(`superposition by ${plan.methodLabel}`);
         await commitSuperpositionPlan(viewer, entries, plan);
         result = plan;
+        comparison?.aligned(plan);
         if (undo) pushMolstarEditUndoSnapshot(undo);
         sync();
         const averageRmsd = plan.pairs.reduce((sum, pair) => sum + Number(pair.rmsdAngstrom || 0), 0) / Math.max(1, plan.pairs.length);
@@ -22023,25 +22143,27 @@ SOFTWARE.
       } finally {
         setBusy(false);
       }
-    };
+    });
 
-    const reset = async () => {
+    const reset = serialized(async () => {
       setBusy(true);
       try {
         const wasAligned = Boolean(result);
         const undo = captureMolstarSceneUndoSnapshot('resetting superposition');
         await ensureEntries();
+        if (!current()) return;
         const changed = await resetSuperpositionTransforms(viewer, entries);
         result = null;
         if ((changed || wasAligned) && undo) pushMolstarEditUndoSnapshot(undo);
         sync();
-        if (changed) scheduleMolstarStructureFocus(viewer, { reason: 'superposition-reset', durationMs: 180, force: true });
+        if (comparison) comparison.aligned(null);
+        else if (changed) scheduleMolstarStructureFocus(viewer, { reason: 'superposition-reset', durationMs: 180, force: true });
         setStatus('[web] Restored original structure transforms.');
         setTimeout(hideStatus, 1800);
       } finally {
         setBusy(false);
       }
-    };
+    });
 
     const restoreAfterSceneReload = async (targetViewer = viewer, targetPrepared = prepared) => {
       // A new scene can load before its controls replace the previous ones.
@@ -22055,6 +22177,7 @@ SOFTWARE.
     };
 
     const open = async (method) => {
+      if (!current()) return;
       if (!method && panel?.isOpen()) {
         panel.element.focus({ preventScroll: true });
         return;
@@ -22063,6 +22186,7 @@ SOFTWARE.
         if (typeof window.BuretteSuperpositionPanel?.create !== 'function') throw new Error('The Burette Superposition panel is unavailable.');
         panel = window.BuretteSuperpositionPanel.create({
           entries: [],
+          story: Boolean(comparison),
           onApply: apply,
           onReset: reset,
           onClose: sync,
@@ -22070,6 +22194,7 @@ SOFTWARE.
         activeSuperpositionPanel = panel;
       }
       await ensureEntries();
+      if (!current()) return;
       syncPanelEntries();
       panel.open(method);
       sync();
@@ -22124,6 +22249,9 @@ SOFTWARE.
       dynamicSceneSyncFrame = window.requestAnimationFrame(() => {
         dynamicSceneSyncFrame = 0;
         syncDynamicSceneControls(viewer);
+        if (viewer !== activeViewer || molstarStoryStepInFlight) return;
+        const row = document.querySelector('.buret-story-comparison');
+        if (row && !row.current()) syncStoryComparison(row.parentElement, molstarStoryState());
       });
     });
     if (sub?.unsubscribe) {
@@ -22766,7 +22894,7 @@ SOFTWARE.
     return direction > 0 ? buttons[buttons.length - 1] : buttons[buttons.length - 2];
   }
 
-  function afterNativeTrajectoryPaint() {
+  function afterNativeTrajectoryPaint({ playing = false } = {}) {
     return new Promise(resolve => {
       let settled = false;
       const finish = () => {
@@ -22778,7 +22906,8 @@ SOFTWARE.
       // is hidden — a single step taken in the background would otherwise leave the
       // queue waiting for a paint that never comes, stalling playback for good even
       // after the window is focused again.
-      requestAnimationFrame(() => requestAnimationFrame(finish));
+      if (playing) requestAnimationFrame(finish);
+      else requestAnimationFrame(() => requestAnimationFrame(finish));
       setTimeout(finish, 250);
     });
   }
@@ -22805,7 +22934,7 @@ SOFTWARE.
       && molstarRefsStillLoaded(viewer, state.activeRefs));
   }
 
-  async function setNativeTrajectoryPoseDirect(index, poseCount, transform = nativeTrajectoryModelTransform(poseCount)) {
+  async function setNativeTrajectoryPoseDirect(index, poseCount, transform = nativeTrajectoryModelTransform(poseCount), options) {
     if (!transform) return false;
     if (window.BuretteSceneFiles?.science?.comparisonPending?.(transform.plugin)) throw new Error('Wait for the frame comparison to finish.');
     if (window.BuretteSceneFiles?.science?.importPending?.(transform.plugin)) {
@@ -22827,7 +22956,7 @@ SOFTWARE.
       'Model Index'
     );
     clearMolstarTrajectoryHover(transform.plugin);
-    await afterNativeTrajectoryPaint();
+    await afterNativeTrajectoryPaint(options);
     return true;
   }
 
@@ -23753,7 +23882,7 @@ SOFTWARE.
   const viewerSpeeds = new WeakMap();
   const storyTrajectorySmoothCache = new WeakMap();
   const storyTrajectoryOriginal = new WeakMap();
-  const smoothedStorySteps = new WeakSet();
+  const storyStepSmoothing = new WeakMap();
   function syncStoryTrajectory(root, story) {
     const plugin = activeViewer?.plugin;
     const manager = plugin?.managers?.snapshot;
@@ -23777,6 +23906,7 @@ SOFTWARE.
     const loop = document.createElement('button');
     loop.type = 'button';
     loop.dataset.buretStoryTrajectoryLoop = 'true';
+    loop.setAttribute('aria-keyshortcuts', 'Space');
     const slider = document.createElement('input');
     slider.type = 'range';
     slider.min = '1';
@@ -23791,7 +23921,8 @@ SOFTWARE.
     speed.step = '0.1';
     speed.inputMode = 'decimal';
     const maxFps = 60;
-    speed.value = String(viewerSpeeds.get(plugin) ?? 10);
+    const playbackFps = () => viewerSpeeds.get(plugin) ?? DEFAULT_TRAJECTORY_LOOP_FPS;
+    speed.value = String(playbackFps());
     const speedField = trajectorySpeedField(speed, maxFps);
     const count = document.createElement('span');
     count.className = 'buret-story-trajectory-count';
@@ -23811,6 +23942,9 @@ SOFTWARE.
       smooth.title = active ? 'Show the original trajectory' : 'Build or restore the smoothed view';
     };
     const initialTraj = currentTrajCell().trajCell?.obj?.data;
+    const matchesTopology = (frame, reference) => Boolean(reference?.atomicHierarchy)
+      && frame?.atomicHierarchy === reference.atomicHierarchy && frame.coarseHierarchy === reference.coarseHierarchy;
+    const topologyWarning = 'Smooth motion requires matching atoms in the same order across all frames.';
     let smoothed = Boolean(initialTraj && storyTrajectoryOriginal.has(initialTraj));
     syncSmoothButton(smoothed);
     const display = index => {
@@ -23828,7 +23962,7 @@ SOFTWARE.
     let smoothingBusy = false;
     const setPlaying = value => {
       generation++;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       playing = value;
       loop.textContent = playing ? 'Stop' : 'Loop';
       loop.classList.toggle('active', playing);
@@ -23842,25 +23976,33 @@ SOFTWARE.
       row.stop();
       document.removeEventListener('visibilitychange', pauseHidden);
     };
-    row.refresh = index => { if (!playing) display(index); };
+    row.refresh = index => { if (!playing && !smoothingBusy) display(index); };
+    const active = () => row.isConnected && activeViewer?.plugin === plugin
+      && manager.state.current === id && !manager.state.isPlaying;
+    let latestSeek;
     const seek = index => {
       const request = generation;
-      const current = () => request === generation && row.isConnected && activeViewer?.plugin === plugin
-        && manager.state.current === id && !manager.state.isPlaying;
+      latestSeek = request;
+      const current = () => request === generation && active();
       molstarStoryStepQueue = molstarStoryStepQueue.catch(() => {}).then(async () => {
         if (!current()) return;
         const target = storyTrajectoryModel(plugin);
         if (target?.ref !== model.ref) return row.stop();
         row.frameCount = target.frameCount;
         const start = performance.now();
-        await setNativeTrajectoryPoseDirect(index, target.frameCount, target);
-        if (!current()) return;
+        await setNativeTrajectoryPoseDirect(index, target.frameCount, target, { playing });
+        if (!active() || latestSeek !== request) return;
+        if (request !== generation) {
+          row.refresh(currentTrajCell().modelCell?.transform.params?.modelIndex ?? index);
+          return;
+        }
         display(index);
         if (playing) {
-          const delay = Math.max(0, 1000 / (viewerSpeeds.get(plugin) ?? 10) - (performance.now() - start));
+          const delay = Math.max(0, 1000 / playbackFps() - (performance.now() - start));
           timer = window.setTimeout(() => seek((index + 1) % target.frameCount), delay);
         }
       }).catch(error => {
+        if (!current()) return;
         row.stop();
         count.textContent = 'Frame unavailable';
         count.title = String(error.message || error);
@@ -23883,6 +24025,7 @@ SOFTWARE.
         const frame = typeof raw?.run === 'function'
           ? (typeof plugin.runTask === 'function' ? await plugin.runTask(raw) : await raw.run())
           : await raw;
+        if (!matchesTopology(frame, origTrajectory.representative)) throw new Error(topologyWarning);
         const conf = frame?.atomicConformation;
         const x = conf?.x;
         const y = conf?.y;
@@ -23953,16 +24096,13 @@ SOFTWARE.
     };
     const toggleSmoothing = () => {
       if (smoothingBusy) return;
-      row.stop();
-      const request = generation;
-      const current = () => request === generation && row.isConnected && activeViewer?.plugin === plugin
-        && manager.state.current === id && !manager.state.isPlaying;
+      generation++;
+      window.clearTimeout(timer);
       smoothingBusy = true;
       smooth.disabled = true;
       slider.disabled = true;
-      loop.disabled = true;
       molstarStoryStepQueue = molstarStoryStepQueue.catch(() => {}).then(async () => {
-        if (!current()) return;
+        if (!active()) return;
         const { modelCell, trajCell } = currentTrajCell();
         const origObj = trajCell?.obj;
         const activeTraj = origObj?.data;
@@ -23976,20 +24116,18 @@ SOFTWARE.
           let cached = storyTrajectorySmoothCache.get(origTrajectory);
           if (!cached) {
             cached = await buildSmoothedStoryTrajectory(origTrajectory);
-            if (!current()) return;
+            if (!active()) return;
             storyTrajectorySmoothCache.set(origTrajectory, cached);
             storyTrajectoryOriginal.set(cached, origTrajectory);
           }
           targetTrajectory = cached;
         }
-        const currentIndex = Math.max(0, Number(slider.value) - 1);
-        const prevIndex = Number(modelCell.transform?.params?.modelIndex ?? currentIndex);
+        const currentIndex = Math.max(0, Number(modelCell.transform?.params?.modelIndex ?? Number(slider.value) - 1));
         const oldCount = Math.max(1, row.frameCount);
         const targetCount = Math.max(1, Number(targetTrajectory.frameCount || 1));
         const nextIndex = oldCount > 1 && targetCount > 1
           ? Math.max(0, Math.min(targetCount - 1, Math.round((currentIndex / (oldCount - 1)) * (targetCount - 1))))
           : 0;
-        const beforeModelObj = modelCell.obj;
         let mutated = false;
         const restoreTrajectory = () => {
           if (!mutated) return;
@@ -24005,12 +24143,11 @@ SOFTWARE.
           mutated = true;
           const stateData = plugin.state?.data;
           if (typeof stateData?.build === 'function') {
-            await stateData.build().to(model.ref).update(oldParams => ({ ...oldParams, modelIndex: nextIndex })).commit();
-            if (beforeModelObj && modelCell.obj === beforeModelObj && targetCount > 1) {
-              const bounceIndex = (nextIndex + 1) % targetCount;
-              await stateData.build().to(model.ref).update(oldParams => ({ ...oldParams, modelIndex: bounceIndex })).commit();
-              await stateData.build().to(model.ref).update(oldParams => ({ ...oldParams, modelIndex: nextIndex })).commit();
+            const update = stateData.build();
+            if (nextIndex === currentIndex && targetCount > 1) {
+              update.to(model.ref).update(params => ({ ...params, modelIndex: (nextIndex + 1) % targetCount }));
             }
+            await update.to(model.ref).update(params => ({ ...params, modelIndex: nextIndex })).commit({ revertOnError: true });
           } else {
             const fallbackTarget = {
               plugin,
@@ -24018,22 +24155,19 @@ SOFTWARE.
               params: modelCell.transform?.params || {},
               frameCount: targetCount,
             };
-            if (nextIndex === prevIndex && targetCount > 1) {
+            if (nextIndex === currentIndex && targetCount > 1) {
               const bounceIndex = (nextIndex + 1) % targetCount;
               await setNativeTrajectoryPoseDirect(bounceIndex, targetCount, fallbackTarget);
             }
             await setNativeTrajectoryPoseDirect(nextIndex, targetCount, fallbackTarget);
           }
-          if (!current()) {
+          if (!active()) {
             restoreTrajectory();
             return;
           }
           mutated = false;
           smoothed = enabling;
-          if (snapshot) {
-            if (smoothed) smoothedStorySteps.add(snapshot);
-            else smoothedStorySteps.delete(snapshot);
-          }
+          if (snapshot) storyStepSmoothing.set(snapshot, smoothed);
           syncSmoothButton(smoothed);
           display(nextIndex);
         } catch (error) {
@@ -24041,6 +24175,7 @@ SOFTWARE.
           throw error;
         }
       }).catch(error => {
+        if (!active()) return;
         const message = String(error?.message || error || 'Smooth motion failed.');
         if (typeof setStatus === 'function') {
           setStatus(`[web] ${message}`);
@@ -24051,7 +24186,7 @@ SOFTWARE.
         smoothingBusy = false;
         smooth.disabled = false;
         slider.disabled = false;
-        loop.disabled = false;
+        if (playing && active()) seek(Number(slider.value) % row.frameCount);
       });
     };
     smooth.addEventListener('click', toggleSmoothing);
@@ -24061,9 +24196,8 @@ SOFTWARE.
       seek(Number(slider.value) - 1);
     });
     loop.addEventListener('click', () => {
-      if (smoothingBusy) return;
       setPlaying(!playing);
-      if (playing) seek(Number(slider.value) % Math.max(1, row.frameCount));
+      if (playing && !smoothingBusy) seek(Number(slider.value) % row.frameCount);
     });
     row.stop();
     display(model.params?.modelIndex ?? 0);
@@ -24071,16 +24205,25 @@ SOFTWARE.
       const fps = speed.valueAsNumber;
       speed.value = formatTrajectoryFps(Number.isFinite(fps)
         ? Math.min(maxFps, Math.max(Number(speed.min), Math.round(fps * 10) / 10))
-        : viewerSpeeds.get(plugin) ?? 10);
+        : playbackFps());
       viewerSpeeds.set(plugin, Number(speed.value));
-      if (playing) {
+      if (playing && !smoothingBusy) {
         setPlaying(true);
         seek(Number(slider.value) % Math.max(1, row.frameCount));
       }
     });
     row.append(speedField, loop, slider, count, smooth);
     root.querySelector('.buret-docking-pose-main').after(row);
-    if (!smoothed && smoothedStorySteps.has(snapshot)) toggleSmoothing();
+    if (Array.isArray(initialTraj?.frames) && !initialTraj.frames.every(frame => matchesTopology(frame, initialTraj.representative))) {
+      smooth.disabled = true;
+      smooth.title = topologyWarning;
+      return;
+    }
+    const coordinates = initialTraj?.representative?.atomicConformation;
+    const frameBytes = coordinates ? coordinates.x.byteLength + coordinates.y.byteLength + coordinates.z.byteLength : Infinity;
+    const preferSmooth = storyStepSmoothing.get(snapshot)
+      ?? (smoothed || (Array.isArray(initialTraj?.frames) && model.frameCount * frameBytes <= 32 * 1024 * 1024));
+    if (smoothed !== preferSmooth) toggleSmoothing();
   }
 
   function renderMolstarStoryControls() {
@@ -24217,6 +24360,7 @@ SOFTWARE.
       collapse.title = collapsed ? 'Expand Story controls' : 'Collapse Story controls';
       if (collapsed) {
         setListOpen(false);
+        window.BuretteViewerSelectMenus?.closeWithin?.(root);
         root.querySelector('.buret-story-trajectory')?.stop();
       }
       repositionDockingPoseControlsForLayout();
@@ -24228,7 +24372,10 @@ SOFTWARE.
     play.addEventListener('click', () => void controlMolstarStory({ operation: play.classList.contains('active') ? 'pause' : 'play' }, true));
     openRight.addEventListener('click', () => void reportMolstarStoryToHost('openStructureStory'));
     root.addEventListener('pointerdown', event => event.stopPropagation());
-    root.addEventListener('click', event => event.stopPropagation());
+    root.addEventListener('click', event => {
+      event.stopPropagation();
+      if (event.detail > 0 && event.target.closest?.('button') === document.activeElement) document.activeElement.blur();
+    });
     main.append(collapse, previous, current, next, play, openRight);
     root.append(main, list);
     document.body.append(root);
@@ -24243,19 +24390,26 @@ SOFTWARE.
         current.focus();
         return;
       }
-      if (event.shiftKey || event.isComposing || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+      const space = event.key === ' ' || event.code === 'Space';
+      if (event.shiftKey || event.isComposing || (!space && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
       const target = event.target === window || event.target === document ? document.activeElement : event.target;
-      if (target !== document.body && target !== viewportPlugin()?.canvas3dContext?.canvas && !main.contains(target)) return;
+      if (target !== document.body && target !== viewportPlugin()?.canvas3dContext?.canvas && (space || !main.contains(target))) return;
       if (target?.isContentEditable || document.documentElement.classList.contains('buret-annotating')
         || document.querySelector('.buret-docking-poses-files-open, .buret-molecule-context-menu, #buret-scene-tree-menu, #buret-viewport-menu, [data-buret-molstar-annotation-target]')) return;
+      const action = space ? root.querySelector('[data-buret-story-trajectory-loop]') : event.key === 'ArrowLeft' ? previous : next;
+      if (!action) return;
       event.preventDefault();
-      if (!event.repeat) (event.key === 'ArrowLeft' ? previous : next).click();
+      if (!event.repeat) {
+        if (space && root.classList.contains('buret-docking-poses-collapsed')) setControlsCollapsed(false);
+        action.click();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     const releaseDrag = initDockingPoseControlsDrag(root);
     root.__buretStoryDragCleanup = () => {
       window.removeEventListener('keydown', onKeyDown);
       root.querySelector('.buret-story-trajectory')?.dispose();
+      root.querySelector('.buret-story-comparison')?.dispose();
       releaseDrag?.();
     };
     if (listWasOpen) setListOpen(true);
@@ -24799,6 +24953,8 @@ SOFTWARE.
     loop.type = 'button';
     loop.textContent = 'Loop';
     loop.setAttribute('aria-label', `Play ${controlLabelLower} loop`);
+    const isTrajectory = prepared.kind === 'trajectory' || prepared.kind === 'xyz-frame-overlay' || prepared.nativeTrajectoryControls;
+    if (isTrajectory) loop.setAttribute('aria-keyshortcuts', 'Space');
     const smooth = document.createElement('button');
     smooth.type = 'button';
     smooth.className = 'buret-trajectory-smooth-button';
@@ -25787,6 +25943,17 @@ SOFTWARE.
       }
       if (event.shiftKey) return; // Shift+arrows rotate the camera.
       if (document.querySelector('.buret-molstar-story') && !root.contains(event.target)) return;
+      if (isTrajectory && (event.key === ' ' || event.code === 'Space')) {
+        if (event.isComposing || isFileListOpen() || document.documentElement.classList.contains('buret-annotating')
+          || document.querySelector('.buret-molecule-context-menu, #buret-scene-tree-menu, #buret-viewport-menu, [data-buret-molstar-annotation-target]')) return;
+        if (event.target !== document.body && event.target !== viewer.plugin?.canvas3dContext?.canvas) return;
+        event.preventDefault();
+        if (!event.repeat) {
+          if (root.classList.contains('buret-docking-poses-collapsed')) setControlsCollapsed(false);
+          loop.click();
+        }
+        return;
+      }
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         if (activePose > stepBounds(activePose).start) void setPose(activePose - 1, { userStep: true });
@@ -25802,7 +25969,7 @@ SOFTWARE.
       window.removeEventListener('keydown', onKeyDown);
     };
     mainRow.append(animation, previous, label, next);
-    const smoothAvailable = (prepared.kind === 'trajectory' || prepared.kind === 'xyz-frame-overlay' || prepared.nativeTrajectoryControls)
+    const smoothAvailable = isTrajectory
       && (activeConfig?.trajectorySmoothing !== 'in-viewer'
         || (!activeMolstarPrepared?.trajectoryPair && ['pdb', 'xyz'].includes(normalizeFormat(activeMolstarPrepared?.format))));
     const toggleRow = prepared.dockingSceneMode && story ? document.createElement('div') : null;
@@ -28951,6 +29118,8 @@ SOFTWARE.
       try { plugin.managers?.structure?.selection?.setSnapshot?.(snapshot.selection); } catch (_) {}
     }
     setMolstarStructureDirty(snapshot.dirty === true);
+    const storyRoot = document.querySelector('.buret-molstar-story');
+    if (storyRoot && !molstarStoryStepInFlight) syncStoryComparison(storyRoot, molstarStoryState());
     activeStructureAlignmentControl?.restoreMetadata?.(snapshot.superposition || null);
     // Flat colour is scene state; the outline that goes with it is canvas state.
     syncMolstarIllustrativeOutline(activeMolstarViewer());
