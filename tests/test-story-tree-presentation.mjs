@@ -225,3 +225,80 @@ test('Mol* hover names the archive member without exposing the archive identifie
   assert.equal(entry('arcp://id/<b>'), 'Model');
   assert.equal(entry('1HTB'), '1HTB');
 });
+
+test('Scene isolates independent Story sources, keeping linked labels and restoring only changed visibility', async () => {
+  const { Window } = await import('happy-dom');
+  const dom = new Window();
+  try {
+    const source = await readFile(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
+    const fn = name => source.match(new RegExp('  (?:async )?function ' + name + '\\([\\s\\S]*?\\n  \\}'))[0];
+    const cells = new Map();
+    const add = (ref, parent = 'root', isHidden = false) => {
+      const cell = { transform: { ref, parent }, obj: { data: {} }, state: { isHidden } };
+      cells.set(ref, cell);
+      return { cell };
+    };
+    add('fileA');
+    add('fileB');
+    const structures = [add('a1', 'fileA'), add('a2', 'fileA')];
+    add('ligand', 'a2');
+    add('hidden surface', 'a1', true);
+    add('label');
+    add('leader', 'label');
+    add('membrane');
+    let change;
+    const snapshot = { state: { current: 'one' }, events: { changed: {
+      subscribe(callback) { change = callback; return { unsubscribe() {} }; },
+    } } };
+    const state = { cells, updateCellState: (ref, flags) => Object.assign(cells.get(ref).state, flags) };
+    const viewer = { plugin: { state: { data: state }, managers: { snapshot, structure: { hierarchy: { current: { structures } } } } } };
+    const rows = () => ['fileA', 'fileB', 'label', 'membrane'].map(ref => ({
+      ref, label: ref, children: [], hidden: cells.get(ref).state.isHidden,
+      group: ref.startsWith('file') ? 'structures' : 'annotations', linkedRef: ref === 'label' ? 'ligand' : undefined,
+    }));
+    let trajectory = false;
+    const deps = {
+      document: dom.document, activeMolstarViewer: () => viewer, sceneTreeNodes: rows,
+      molstarStoryState: () => ({ available: true }), storyTrajectoryModel: () => trajectory,
+      sceneTreeIconElement: () => dom.document.createElement('span'), SCENE_TREE_ICON: {}, SCENE_TREE_TYPE_COLOR: {},
+      sceneTreeSelectedRef: '', scheduleSceneTreeRender() {}, molstarSceneMenuUndoLabel: () => null,
+      activeMolstarPrepared: { kind: 'mvs' }, detachMolstarStoryPresentation() {}, setMolstarStoryTransition() {},
+      MOLSTAR_STORY_TRANSITION_MS: 0, installStoryClickBindings() {}, molstarStoryStepInFlight: true, activeConfig: {},
+      ensureDynamicSceneObserver() {}, syncMolstarStoryUi() {}, molstarStoryReportedAt: 0,
+    };
+    const funcs = ['sceneTreeChildRefs', 'sceneTreeSubtreeRefs', 'sceneTreeCellHidden', 'liveSuperpositionRootStructures',
+      'storyStructureSources', 'toggleStoryStructure', 'restoreStoryStructures', 'observeMolstarStoryState',
+      'sceneTreeActionButton', 'sceneTreeFocusRef', 'sceneTreeNodeElement', 'onSceneTreeClick', 'runSceneTreeAction'];
+    const ui = new Function(...Object.keys(deps), 'let storyIsolation, molstarStoryStateCleanup, molstarStoryRestoredStateId;\n'
+      + funcs.map(fn).join('\n') + '\nreturn {storyStructureSources,sceneTreeNodeElement,onSceneTreeClick,observeMolstarStoryState};')(...Object.values(deps));
+    ui.observeMolstarStoryState(viewer);
+    const sources = () => ui.storyStructureSources(viewer, rows());
+    assert.equal(sources().size, 0, 'two Mol* structures from one source are not a comparison');
+    structures.push(add('b', 'fileB'));
+    trajectory = true;
+    assert.equal(sources().size, 0, 'a trajectory uses its own navigation');
+    trajectory = false;
+    assert.deepEqual([...sources().keys()], ['fileA', 'fileB']);
+    const button = index => {
+      const row = rows()[index];
+      return ui.sceneTreeNodeElement({ ...row, isolatable: sources().has(row.ref) })
+        .querySelector('[data-scene-tree-action="isolate-structure"]');
+    };
+    const hidden = () => [...cells.keys()].filter(ref => cells.get(ref).state.isHidden);
+    const click = index => ui.onSceneTreeClick({ target: button(index) });
+    assert.equal(button(1).getAttribute('aria-label'), 'Show only fileB');
+    click(1);
+    assert.deepEqual(hidden(), ['fileA', 'a1', 'a2', 'ligand', 'hidden surface', 'label', 'leader']);
+    assert.equal(button(1).getAttribute('aria-pressed'), 'true');
+    click(0);
+    assert.deepEqual(hidden(), ['fileB', 'hidden surface', 'b']);
+    click(0);
+    assert.deepEqual(hidden(), ['hidden surface']);
+    click(1);
+    snapshot.state.current = 'two';
+    change();
+    assert.deepEqual(hidden(), ['hidden surface'], 'release isolation before snapshot caching');
+  } finally {
+    await dom.happyDOM.close();
+  }
+});

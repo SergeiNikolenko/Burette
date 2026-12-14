@@ -4306,8 +4306,13 @@ body.buret-viewport-corner-active .msp-plugin .msp-viewport-top-left-controls {
    actions lit once the pointer has left. */
 .buret-tree-row:hover .buret-tree-action,
 .buret-tree-row:has(:focus-visible) .buret-tree-action,
+.buret-tree-action-isolate-structure,
 .buret-tree-item[data-hidden="true"] > .buret-tree-row .buret-tree-action-visibility {
   opacity: 1;
+}
+.buret-tree-action-isolate-structure[aria-pressed="true"] {
+  color: var(--buret-molstar-accent);
+  background: var(--buret-molstar-hover-background);
 }
 .buret-tree-action:hover {
   color: var(--buret-molstar-text);

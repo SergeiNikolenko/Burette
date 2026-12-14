@@ -2314,6 +2314,7 @@
       // builds. Only an actual move to a different state needs the viewer style
       // re-applied, and the state the document opens on is left as authored.
       const currentId = manager?.state?.current || null;
+      if (storyIsolation && storyIsolation.step !== currentId) restoreStoryStructures(viewer);
       if (!currentId || currentId === molstarStoryRestoredStateId) return;
       const isFirstState = molstarStoryRestoredStateId === null;
       molstarStoryRestoredStateId = currentId;
@@ -2334,6 +2335,7 @@
           || document.querySelector('[data-buret-molstar-annotation-target]')
       });
       molstarStoryStateCleanup = () => {
+        restoreStoryStructures(viewer);
         clearReadout?.();
         restoreClickBindings?.();
         subscription.unsubscribe();
@@ -9493,6 +9495,14 @@ SOFTWARE.
 
     const actions = document.createElement('span');
     actions.className = 'buret-tree-actions';
+    if (node.isolatable) {
+      const isolated = storyIsolation?.ref === node.ref;
+      const button = sceneTreeActionButton('isolate-structure',
+        isolated ? 'Restore previous visibility' : `Show only ${node.label}`,
+        isolated ? SCENE_TREE_ICON.restore : SCENE_TREE_ICON.isolate);
+      button.setAttribute('aria-pressed', String(isolated));
+      actions.appendChild(button);
+    }
     if (node.colorable && node.value !== null) {
       // The tint is the one thing on the row you want to change after seeing it,
       // so the dot opens the same menu the right click does.
@@ -9596,6 +9606,9 @@ SOFTWARE.
     // Keep availability/selection current, but build rows only when visible.
     // Opening the panel below renders the latest completed state.
     if (panel.classList.contains('hidden')) return;
+    const sources = storyStructureSources(activeMolstarViewer(), nodes);
+    for (const node of nodes) node.isolatable = sources.has(node.ref);
+    const focusedSource = body.querySelector('.buret-tree-action-isolate-structure:focus')?.closest('[data-ref]')?.dataset.ref;
     const root = document.createElement('div');
     root.className = 'buret-tree';
     const highlight = document.createElement('div');
@@ -9626,6 +9639,7 @@ SOFTWARE.
     } else {
       body.replaceChildren(root, ...(segmentation ? [segmentation] : []));
     }
+    if (focusedSource) root.querySelector(`.buret-tree-row[data-ref="${CSS.escape(focusedSource)}"] .buret-tree-action-isolate-structure`)?.focus({ preventScroll: true });
     document.querySelector('.buret-docking-poses:not(.buret-molstar-story)')?.dispatchEvent(new Event('buret-scene-tree-rendered'));
     updateSceneTreeStoryCaption();
     requestAnimationFrame(() => root.classList.add('buret-tree-animate'));
@@ -9764,6 +9778,64 @@ SOFTWARE.
 
   function sceneTreeCellHidden(state, ref) {
     return state?.cells?.get(ref)?.state?.isHidden === true;
+  }
+
+  let storyIsolation = null;
+
+  function storyStructureSources(viewer, nodes) {
+    const sources = new Map();
+    if (!molstarStoryState().available || storyTrajectoryModel(viewer.plugin)) return sources;
+    const roots = new Set(liveSuperpositionRootStructures(viewer).map(entry => entry.cell.transform.ref));
+    if (roots.size < 2) return sources;
+    const state = viewer.plugin.state.data;
+    const { children } = sceneTreeChildRefs(state);
+    for (const node of nodes) {
+      if (node.group !== 'structures' || (node.hidden && !storyIsolation?.hidden.has(node.ref))) continue;
+      const refs = sceneTreeSubtreeRefs(state, node.ref, children);
+      if (refs.some(ref => roots.has(ref))) sources.set(node.ref, new Set(refs));
+    }
+    if (sources.size < 2) sources.clear();
+    for (const node of nodes) {
+      if (node.group !== 'annotations' || !node.linkedRef) continue;
+      for (const refs of sources.values()) {
+        if (!refs.has(node.linkedRef)) continue;
+        for (const ref of sceneTreeSubtreeRefs(state, node.ref, children)) refs.add(ref);
+      }
+    }
+    return sources;
+  }
+
+  function restoreStoryStructures(viewer) {
+    const state = viewer?.plugin?.state?.data;
+    if (!storyIsolation || storyIsolation.state !== state) return;
+    const { hidden } = storyIsolation;
+    storyIsolation = null;
+    for (const [ref, cell] of hidden) {
+      if (state.cells.get(ref) === cell && sceneTreeCellHidden(state, ref)) state.updateCellState(ref, { isHidden: false });
+    }
+    scheduleSceneTreeRender();
+  }
+
+  function toggleStoryStructure(ref) {
+    const viewer = activeMolstarViewer();
+    const state = viewer?.plugin?.state?.data;
+    if (!state?.updateCellState) return;
+    const previous = storyIsolation?.ref;
+    restoreStoryStructures(viewer);
+    if (previous === ref) return;
+    const sources = storyStructureSources(viewer, sceneTreeNodes(viewer));
+    if (!sources.has(ref)) return;
+    const hidden = new Map();
+    for (const [source, refs] of sources) {
+      if (source === ref) continue;
+      for (const target of refs) {
+        if (sceneTreeCellHidden(state, target)) continue;
+        hidden.set(target, state.cells.get(target));
+        state.updateCellState(target, { isHidden: true });
+      }
+    }
+    storyIsolation = { ref, state, hidden, step: viewer.plugin.managers.snapshot.state.current };
+    scheduleSceneTreeRender();
   }
 
   function toggleSceneTreeVisibility(ref) {
@@ -11300,8 +11372,14 @@ SOFTWARE.
   }
 
   async function runSceneTreeAction(action, ref, control) {
+    if (['visibility', 'remove', 'isolate', 'show-all'].includes(action)) {
+      const wasHidden = storyIsolation?.hidden.has(ref);
+      restoreStoryStructures(activeMolstarViewer());
+      if (action === 'visibility' && wasHidden) return;
+    }
     if (action === 'expand') toggleSceneTreeNode(ref);
     else if (action === 'select') selectSceneTreeNode(ref);
+    else if (action === 'isolate-structure') toggleStoryStructure(ref);
     else if (action === 'visibility') toggleSceneTreeVisibility(ref);
     else if (action === 'focus') focusSceneTreeNode(ref);
     else if (action === 'measurement-coordinate') await requestMeasurementCoordinate(ref);

@@ -428,9 +428,12 @@ guessing version-sensitive syntax.
 
 After opening, `observe_story` reports the current snapshot and ordered bounded
 metadata from Mol*'s snapshot manager. `control_story` supports next, previous,
-goto by index/key/id, play, and pause. The visible Story dock mirrors that state
-and exposes Previous, Play/Pause, and Next; the Mol* viewer itself also carries
-Story step controls with hover previews. Completion requires schema/resource
+goto by index/key/id, play, and pause. The Story dock follows the current
+step. The viewer toolbar owns step navigation, playback and hover previews.
+For static comparisons, Scene lets readers show a single structure together
+with its linked annotations and then restore the previous visibility.
+Trajectory steps use frame controls. Use a separate structure view for
+alignment to keep authored Story coordinates intact. Completion requires schema/resource
 validation, ready workspace state, typed next/previous checks, and Browser
 verification of two nonblank steps. When the explanation names colors, compare
 the visible models against the legend on the initial step, after navigation,
