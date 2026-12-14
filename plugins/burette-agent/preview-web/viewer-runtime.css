@@ -3530,6 +3530,17 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   flex: 1 1 0;
   width: 0;
 }
+@media (max-width: 345px) {
+  .buret-docking-poses-compact.buret-molstar-story:not(.buret-docking-poses-collapsed) .buret-docking-pose-main {
+    grid-template-columns: 28px 1fr auto 1fr 28px;
+    grid-template-areas: "collapse title title title info" ". previous play next .";
+  }
+  .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-current { grid-area: title; }
+  .buret-docking-poses-compact.buret-molstar-story .buret-molstar-story-open { grid-area: info; }
+  .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-previous { grid-area: previous; justify-self: end; }
+  .buret-docking-poses-compact.buret-molstar-story [data-buret-story-play] { grid-area: play; }
+  .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-next { grid-area: next; }
+}
 @media (max-width: 360px) {
   .buret-docking-poses {
     top: 64px;
