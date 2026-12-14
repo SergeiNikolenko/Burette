@@ -418,6 +418,15 @@ console.log('Host context-menu dismissal retains a pressed 2D preview and its wo
   canvas.dispatchEvent(new scene.PointerEvent('pointerdown', { bubbles: true }));
   await delayed;
   assert.equal(token(), undefined);
+  canvas.dispatchEvent(new scene.PointerEvent('pointerup', { bubbles: true }));
+  const rafQueue = [];
+  scene.requestAnimationFrame = fn => { rafQueue.push(fn); return rafQueue.length; };
+  scene.cancelAnimationFrame = () => {};
+  canvas.dispatchEvent(new scene.PointerEvent('pointermove', { clientX: 110, clientY: 90, bubbles: true }));
+  hover({ current: { loci: { kind: 'element-loci' } } });
+  while (rafQueue.length) rafQueue.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(token()?.startsWith('buret-pt-v3-'), 'rAF fallback must publish silhouette when didDraw is skipped');
   dispose();
   await scene.happyDOM.abort();
 }
