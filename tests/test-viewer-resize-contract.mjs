@@ -294,7 +294,28 @@ try {
 
 const canvasSource = await readMolstarModule('@molstar/graphics/canvas3d/canvas3d');
 const patched = patchMolstarResizeDraw(canvasSource);
-assert.equal(patched.replace("      requestDraw,\n      draw,\n", "      requestDraw,\n"), canvasSource);
+const scheduling = patched.slice(patched.indexOf("    let animationFrameCB"), patched.indexOf("    function identify("));
+const api = patched.slice(patched.indexOf("      pause,\n      resume"), patched.indexOf("      identify,"));
+const frames = [];
+const canvas = new Function("requestAnimationFrame", `
+  let drawPaused = false, animationFrameHandle = 0;
+  const graphics = { xr: {} }, holdFrames = () => {};
+  ${scheduling}
+  return { ${api} paused: () => drawPaused, switchXR: resume };
+`)(callback => frames.push(callback));
+const tickFrame = () => canvas.requestAnimationFrame(tickFrame);
+tickFrame();
+for (let step = 0; step < 20; step++) {
+  canvas.pause(true);
+  assert.equal(canvas.paused(), true);
+  canvas.resume();
+  assert.equal(canvas.paused(), false);
+  frames.shift()();
+  assert.equal(frames.length, 1, "resuming a Story step must keep a single plugin frame loop");
+}
+frames.length = 0;
+canvas.switchXR();
+assert.deepEqual(frames, [tickFrame], "switching XR sessions still rebinds the frame callback");
 assert.throws(() => patchMolstarResizeDraw(patched), /Canvas3D changed/u, "an upstream change must fail closed");
 
 console.log("viewer resize contract OK: 60 continuous frames, coalesced geometry and hidden-tab guards");

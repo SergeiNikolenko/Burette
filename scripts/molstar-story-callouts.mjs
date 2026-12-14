@@ -33,11 +33,15 @@ function resolveCallout(cell) {
   const ctx = data?.sourceData?.data;
   const props = data?.repr?.props;
   const values = data?.repr?.renderObjects?.[0]?.values;
-  if (!props?.background || props.attachment !== 'middle-center' || props.tether
-    || !ctx?.options?.label_background_color || ctx.options.instances
-    || ctx.node?.custom?.molstar_label_params || values?.aTexCoord?.ref.value[0] !== 10) return;
+  if (!props?.background || !ctx?.options?.label_background_color || ctx.options.instances
+    || values?.aTexCoord?.ref.value[0] !== 10 || props.alpha === 0) return;
   const pair = pairedCallout(ctx.primitives);
-  if (!pair) return;
+  if (!pair || props.attachment !== 'middle-center' || props.tether || ctx.node?.custom?.molstar_label_params) {
+    const label = pair?.label ?? (ctx.primitives.length === 1 && ctx.primitives[0].params);
+    if (label?.kind !== 'label' || !(label.label_size > 0)) return;
+    const anchor = Array.from(values.aPosition.ref.value.subarray(0, 3));
+    return { anchor, label, props, values, repr: data.repr };
+  }
   const { label, tube, endpoint } = pair;
   const target = tube[endpoint];
   const point = Array.isArray(target) ? target : ctx.positionCache?.get(JSON.stringify(target))?.[1]?.center;
@@ -46,7 +50,7 @@ function resolveCallout(cell) {
   return { anchor, point, label, tube, props, values, repr: data.repr };
 }
 
-function positionCallout(camera, { anchor, label, props, values, repr }, z, nearest) {
+function positionCallout(camera, { anchor, label, props, values, repr, tube }, z, nearest) {
   const { viewport, position, scale } = camera;
   if (!(z > camera.near / scale && viewport.width > 0 && viewport.height > 0)) return;
 
@@ -55,13 +59,13 @@ function positionCallout(camera, { anchor, label, props, values, repr }, z, near
   const base = values.aDepth.ref.value[0] * 0.95;
   const clearance = range * 0.004;
   const front = Math.max(camera.near / scale + clearance, nearest - clearance);
-  const lift = Math.max(base, (z - front) * range / z);
-  const factor = perspective ? (range - lift) / (range - base) : 1;
+  const lift = tube ? Math.max(base, (z - front) * range / z) : base + values.uOffsetZ.ref.value;
+  const factor = perspective && tube ? (range - lift) / (range - base) : 1;
   if (!(range > base && factor > 0 && Number.isFinite(factor))) return;
   const center = camera.project([], anchor.map(v => v * scale));
   const pixel = 2 / (center[3] * viewport.width * Math.abs(camera.projection[0]) * scale)
     * (perspective ? (range - lift) / range : 1);
-  const size = props.sizeFactor * factor;
+  const size = tube ? props.sizeFactor * factor : values.uSizeFactor.ref.value;
   // The first four text vertices are the actual font atlas background quad.
   const mapping = values.aMapping.ref.value;
   const place = (coordinate, extent, min, max) => {
@@ -72,12 +76,14 @@ function positionCallout(camera, { anchor, label, props, values, repr }, z, near
     const limit = extent * 0.17 * pixel;
     return Math.max(-limit, Math.min(limit, Math.max(low, Math.min(0, high))));
   };
-  ValueCell.updateIfChanged(values.uOffsetZ, lift - base);
-  ValueCell.updateIfChanged(values.uSizeFactor, size);
-  const dx = place(center[0] - viewport.x, viewport.width, mapping[0], mapping[4]);
-  const dy = place(viewport.height - center[1] + viewport.y, viewport.height, mapping[3], mapping[1]);
-  ValueCell.updateIfChanged(values.uOffsetX, dx);
-  ValueCell.updateIfChanged(values.uOffsetY, dy);
+  if (tube) {
+    ValueCell.updateIfChanged(values.uOffsetZ, lift - base);
+    ValueCell.updateIfChanged(values.uSizeFactor, size);
+    ValueCell.updateIfChanged(values.uOffsetX, place(center[0] - viewport.x, viewport.width, mapping[0], mapping[4]));
+    ValueCell.updateIfChanged(values.uOffsetY, place(viewport.height - center[1] + viewport.y, viewport.height, mapping[3], mapping[1]));
+  }
+  const dx = values.uOffsetX.ref.value;
+  const dy = values.uOffsetY.ref.value;
   const extent = size * label.label_size;
   return {
     repr,
@@ -92,7 +98,7 @@ export function followStoryCallouts(plugin) {
   const camera = plugin.canvas3d?.camera;
   const state = plugin.state.data;
   if (!camera?.changed || !state?.cells) return;
-  const refs = [];
+  const refs = new Set();
   const leaders = [];
   const markers = new Map();
   const syncMarkers = () => {
@@ -108,10 +114,10 @@ export function followStoryCallouts(plugin) {
   for (const { transform } of state.cells.values()) {
     if (transform.transformer.id !== 'mvs.shape-representation-3d') continue;
     const kind = state.cells.get(transform.parent)?.transform.params?.kind;
-    if (kind === 'labels') refs.push(transform.ref);
+    if (kind === 'labels') refs.add(transform.ref);
     if (kind === 'mesh') leaders.push(transform.ref);
   }
-  if (!refs.length) return;
+  if (!refs.size) return;
   const update = () => {
     const { position, view } = camera;
     const depth = p => (position[0] - p[0]) * view[2] + (position[1] - p[1]) * view[6] + (position[2] - p[2]) * view[10];
@@ -123,9 +129,11 @@ export function followStoryCallouts(plugin) {
       const item = resolveCallout(cell);
       if (!item) continue;
       const z = depth(item.anchor);
-      const end = depth(item.point);
-      if (!(z > 0 && end > 0)) continue;
-      nearest = Math.min(nearest, Math.min(z, end) - item.tube.radius);
+      if (item.tube) {
+        const end = depth(item.point);
+        if (!(z > 0 && end > 0)) continue;
+        nearest = Math.min(nearest, Math.min(z, end) - item.tube.radius);
+      }
       visible.push({ item, z });
     }
     const bounds = [];
@@ -142,8 +150,18 @@ export function followStoryCallouts(plugin) {
   refresh();
   const view = camera.changed.subscribe(update);
   const scene = state.events.changed.subscribe(refresh);
+  let pending = false;
+  const visibility = state.events.cell?.stateUpdated?.subscribe(({ ref }) => {
+    if (pending || !refs.has(ref)) return;
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      if (!visibility.closed) update();
+    });
+  });
   return () => {
     calloutBounds.delete(plugin);
+    visibility?.unsubscribe();
     view.unsubscribe();
     scene.unsubscribe();
     for (const [ref, { repr, markerActions }] of markers) {

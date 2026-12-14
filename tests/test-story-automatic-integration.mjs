@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Window } from 'happy-dom';
+import { Subject } from 'rxjs';
 import { PluginContext } from '@molstar/plugin';
 import { DefaultPluginSpec } from '@molstar/plugin/default-spec';
 import { PluginSpec } from '@molstar/plugin/spec';
+import { TransformStructureConformation } from '@molstar/plugin/state/transforms/structure/hierarchy';
 import { MolViewSpec } from '@molstar/mvs/behavior';
 import { loadMVSData } from '@molstar/mvs/components/formats';
 import { createMVSX } from '@molstar/mvs-builder/export';
@@ -139,13 +141,19 @@ try {
         callout('Target', [0, 0, 0]),
         callout('Ambiguous', [-1.204, 0.176, 0]),
         callout('Unbound', [0.001, 0, -3]),
+        {
+          kind: 'primitives',
+          params: { label_background_color: '#224488', label_attachment: 'middle-left', tooltip: 'Compare the backbone | Additional context' },
+          custom: { molstar_label_params: { backgroundOpacity: 1, borderWidth: 0 } },
+          children: [{ kind: 'primitive', params: { kind: 'label', position: [0, 0, 0], text: 'Backbone', label_size: 2 } }],
+        },
       ] },
     })),
   }, resourcesByStep);
   await loadMVSData(plugin, motion, 'mvsx', { replaceExisting: true });
   const state = plugin.state.data;
   const anchorPositions = () => Object.fromEntries([...state.cells.values()]
-    .filter(c => c.transform.transformer.id === 'mvs.mvs-inline-primitive-data')
+    .filter(c => c.transform.transformer.id === 'mvs.mvs-inline-primitive-data' && c.obj.data.primitives.length === 2)
     .map(c => {
       const { primitives, positionCache } = c.obj.data;
       const [{ params: { end } }, { params: { text } }] = primitives;
@@ -158,7 +166,7 @@ try {
   const values = text.renderObjects[0].values;
   const checkLeaders = automatic => {
     const meshes = [...state.cells.values()]
-      .filter(c => c.transform.transformer.id === 'mvs.shape-representation-3d'
+      .filter(c => c.obj && c.transform.transformer.id === 'mvs.shape-representation-3d'
         && state.cells.get(c.transform.parent)?.transform.params?.kind === 'mesh')
       .map(c => c.obj.data.repr);
     assert.equal(meshes.length, 3);
@@ -169,6 +177,12 @@ try {
     }
   };
   checkLeaders(true);
+  const input = plugin.canvas3d.input = { pixelRatio: 2, move: new Subject(), leave: new Subject() };
+  const disposeReadout = BuretteStory.installReadout(plugin, {
+    closeIcon: () => document.createElement('span'),
+    blocked: () => false,
+  });
+  const readout = () => document.querySelector('.buret-story-readout');
   for (const mode of ['perspective', 'orthographic']) {
     Object.assign(camera.viewport, { width: 840, height: 685 });
     camera.setState({ mode, position: [0, 0, -40], target: [0, 0, 0], up: [0, 1, 0], radius: 30, radiusMax: 30 }, 0);
@@ -181,7 +195,38 @@ try {
     assert.ok(Math.abs(values.uSizeFactor.ref.value * magnification - text.props.sizeFactor) < 1e-6);
     assert.equal(values.uOffsetX.ref.value, 0);
     const center = camera.project([], [10, 10, 10]);
-    plugin.canvas3d.input = { pixelRatio: 2 };
+    const beforeHover = camera.getSnapshot();
+    const [x, y] = camera.project([], [0, 0, 0]);
+    const pointer = { x: x / 2 + 4, y: y / 2, inside: true, onElement: true, buttons: 0 };
+    input.move.next(pointer);
+    const tooltip = readout();
+    assert.equal(tooltip?.getAttribute('role'), 'tooltip');
+    assert.deepEqual([...tooltip.children].map(el => el.textContent), ['Backbone', 'Compare the backbone']);
+    input.move.next(pointer);
+    assert.equal(readout(), tooltip);
+    input.leave.next();
+    assert.equal(readout(), null);
+    input.move.next({ ...pointer, buttons: 1 });
+    assert.equal(readout(), null);
+    input.move.next(pointer);
+    plugin.behaviors.interaction.click.next({ ...plugin.behaviors.interaction.click.value, button: 1, page: [pointer.x, pointer.y] });
+    input.leave.next();
+    assert.equal(readout()?.lastChild.textContent, 'Additional context');
+    const badge = [...state.cells.values()].find(c => c.obj?.data?.repr && c.obj.data.sourceData?.data?.node?.params?.tooltip?.startsWith('Compare'));
+    state.updateCellState(badge.transform.ref, { isHidden: true });
+    assert.equal(readout(), null, 'a hidden callout must not leave a pinned explanation');
+    assert.deepEqual(camera.getSnapshot(), beforeHover);
+    camera.setState({ position: [5, 0, -40] }, 0);
+    camera.update();
+    input.move.next(pointer);
+    assert.equal(readout(), null);
+    state.updateCellState(badge.transform.ref, { isHidden: false });
+    await Promise.resolve();
+    input.move.next(pointer);
+    assert.equal(readout()?.querySelector('strong')?.textContent, 'Backbone', 'restored callouts must be pickable without moving again');
+    input.leave.next();
+    camera.setState(beforeHover, 0);
+    camera.update();
     const pick = x => pickStoryCallout(plugin, [x / 2, center[1] / 2]);
     const picked = pick(center[0] + 3);
     assert.equal(picked?.kind, 'group-loci');
@@ -194,6 +239,17 @@ try {
     camera.update();
     assert.equal(values.uOffsetX.ref.value, 0, 'closing Story restores the authored placement');
   }
+  const [x, y] = camera.project([], [0, 0, 0]);
+  plugin.behaviors.interaction.click.next({ ...plugin.behaviors.interaction.click.value, page: [x / 2 + 4, y / 2] });
+  assert.ok(readout());
+  const model = plugin.managers.structure.hierarchy.current.structures[0].cell;
+  const moved = state.build().to(model).insert(TransformStructureConformation, {
+    transform: { name: 'matrix', params: { data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1], transpose: false } },
+  });
+  await moved.commit();
+  assert.equal(readout(), null, 'alignment invalidates a pinned explanation even within the same step');
+  disposeReadout();
+  assert.equal(input.move.observed || input.leave.observed, false);
   for (const option of ['automatic', 'automatic', 'default']) {
     preset = option;
     await manager.applyNext(1);
@@ -207,5 +263,5 @@ try {
   console.log('Story callouts track unique atoms on seek and cached return only in Auto');
 } finally {
   plugin.dispose();
-  dom.happyDOM.abort();
+  await dom.happyDOM.abort();
 }

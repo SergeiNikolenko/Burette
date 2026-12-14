@@ -46,7 +46,8 @@ function storyDetails(plugin, target) {
     const { node, groupToNode } = target.shape.sourceData;
     const group = OrderedSet.start(target.groups[0].ids);
     const pair = pairedCallout(node.children);
-    fields.push(groupToNode.get(group)?.params.text || pair?.label.text, target.shape.getLabel(group, target.groups[0].instance));
+    fields.push(groupToNode.get(group)?.params.text || pair?.label.text,
+      target.shape.getLabel(group, target.groups[0].instance) || pair?.tube.tooltip || node.params?.tooltip);
     target = !node.params?.instances && calloutAtom(plugin, node, pair);
   }
   const bond = target?.kind === 'bond-loci' && target.bonds[0];
@@ -85,36 +86,42 @@ export function installStoryReadout(plugin, { closeIcon, blocked }) {
   const { snapshot } = plugin.managers;
   const interaction = plugin.behaviors.interaction;
   let card;
+  let preview;
+  let focused;
   let step;
   let ready = false;
   const close = () => {
+    focused?.removeAttribute('aria-describedby');
+    focused = preview = null;
     card?.remove();
     card = null;
   };
   const dismiss = event => {
     if (event.key === 'Escape') close();
   };
-  const click = interaction.click.subscribe(({ current, button: mouseButton, modifiers, page }) => {
-    if (!ready || mouseButton !== 1 || Object.values(modifiers || {}).some(Boolean)) return;
-    close();
-    const props = current?.repr?.props;
-    if (plugin.selectionMode || blocked() || props?.snapshotKey?.trim() || Object.keys(props?.markdownCommands || {}).length) return;
-    const [title, ...details] = storyDetails(plugin, pickStoryCallout(plugin, page) ?? current?.loci);
+  const show = ([title, ...details]) => {
     if (!title) return;
     step = snapshot.state.current;
     card = document.createElement('aside');
     card.className = 'buret-story-readout';
-    card.setAttribute('aria-label', 'Structure details');
     const header = document.createElement('header');
     const heading = document.createElement('strong');
     heading.textContent = title;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'buret-tree-editor-close';
-    button.setAttribute('aria-label', 'Close details');
-    button.append(closeIcon());
-    button.onclick = close;
-    header.append(heading, button);
+    header.append(heading);
+    if (preview) {
+      card.id = 'buret-story-tooltip';
+      card.setAttribute('role', 'tooltip');
+      focused?.setAttribute('aria-describedby', card.id);
+    } else {
+      card.setAttribute('aria-label', 'Structure details');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'buret-tree-editor-close';
+      button.setAttribute('aria-label', 'Close details');
+      button.append(closeIcon());
+      button.onclick = close;
+      header.append(button);
+    }
     card.append(header);
     for (const text of details) {
       const line = document.createElement('p');
@@ -122,18 +129,65 @@ export function installStoryReadout(plugin, { closeIcon, blocked }) {
       card.append(line);
     }
     document.body.append(card);
+  };
+  const click = interaction.click.subscribe(({ current, button: mouseButton, modifiers, page }) => {
+    if (!ready || mouseButton !== 1 || Object.values(modifiers || {}).some(Boolean)) return;
+    close();
+    const props = current?.repr?.props;
+    if (plugin.selectionMode || blocked() || props?.snapshotKey?.trim() || Object.keys(props?.markdownCommands || {}).length) return;
+    show(storyDetails(plugin, pickStoryCallout(plugin, page) ?? current?.loci));
   });
+  const previewLabel = (node, trigger) => {
+    if (card && !preview) return;
+    if (node && (plugin.selectionMode || blocked())) node = null;
+    if (node && node === preview && trigger === focused) return;
+    if (preview) close();
+    if (!node) return;
+    const pair = pairedCallout(node.children);
+    const title = pair?.label.text || node.children?.find(child => child.params?.kind === 'label')?.params.text;
+    const tooltip = (pair?.tube.tooltip || node.params?.tooltip)?.trim();
+    if (!title || !tooltip) return;
+    const explanation = tooltip.slice(0, 1024).split(/\s+\|\s+|\r?\n/, 24).find(line => line && line !== title);
+    if (!explanation) return;
+    preview = node;
+    focused = trigger;
+    show([title, explanation]);
+  };
+  const input = plugin.canvas3d?.input;
+  const move = input?.move?.subscribe(({ x, y, inside, onElement, buttons }) => {
+    if ((card && !preview) || (focused && !onElement)) return;
+    const hit = inside && onElement && !buttons && pickStoryCallout(plugin, [x, y]);
+    previewLabel(hit?.shape?.sourceData?.node);
+  });
+  const leave = input?.leave?.subscribe(() => { if (preview && !focused) close(); });
+  const focus = event => {
+    const trigger = event.target.closest?.('#buret-scene-tree .buret-tree-trigger');
+    const ref = trigger?.closest('.buret-tree-row')?.dataset.ref;
+    const cell = ref && plugin.state.data.cells.get(ref);
+    if (cell && !cell.state?.isHidden) previewLabel(cell.obj?.data?.node, trigger);
+  };
+  const blur = event => { if (event.target === focused) close(); };
   ready = true;
   const changed = snapshot.events.changed.subscribe(() => {
     if (card && step !== snapshot.state.current) close();
   });
+  const scene = plugin.state?.data?.events?.cell?.stateUpdated?.subscribe(({ cell }) => {
+    if (card && (cell.state.isHidden || cell.transform.transformer.id === 'ms-plugin.transform-structure-conformation')) close();
+  });
   const selection = interaction.selectionMode.subscribe(active => { if (active) close(); });
   document.addEventListener('keydown', dismiss);
+  document.addEventListener('focusin', focus);
+  document.addEventListener('focusout', blur);
   return () => {
     close();
     document.removeEventListener('keydown', dismiss);
+    document.removeEventListener('focusin', focus);
+    document.removeEventListener('focusout', blur);
+    move?.unsubscribe();
+    leave?.unsubscribe();
     click.unsubscribe();
     changed.unsubscribe();
+    scene?.unsubscribe();
     selection.unsubscribe();
   };
 }
