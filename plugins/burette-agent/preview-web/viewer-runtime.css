@@ -98,7 +98,7 @@ body:is(.buret-theme-light,.buret-theme-dark) .buret-docking-poses.buret-molstar
 body :is(.buret-tree-menu-item,.buret-docking-pose-file) { border-radius:10px; }
 body .buret-molstar-story .buret-docking-pose-main { gap:2px; }
 body .buret-molstar-story :is(.buret-docking-pose-main, .buret-story-trajectory) > button { border-radius:14px; }
-body .buret-molstar-story .buret-docking-pose-current { width:min(220px,30vw); }
+body .buret-molstar-story:not(.buret-docking-poses-compact) .buret-docking-pose-current { width:min(220px,30vw); }
 body .buret-molstar-story :is(.buret-docking-pose-previous,.buret-docking-pose-next,.buret-molstar-story-open) {
   width:28px; padding:6px; display:inline-flex; align-items:center; justify-content:center;
 }
@@ -3493,7 +3493,17 @@ body.buret-story-panel-open .buret-story-hover-card { display: none !important; 
   grid-row: 1;
 }
 .buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-main {
-  grid-template-columns: 28px auto minmax(70px, 1fr) auto auto auto auto;
+  grid-template-columns: 28px auto minmax(0, 1fr) auto 0 auto auto;
+}
+.buret-docking-poses-compact.buret-molstar-story .buret-docking-pose-current {
+  width: 100%;
+  max-width: 100%;
+  padding-inline: 4px;
+  gap: 4px;
+}
+.buret-docking-poses-compact.buret-molstar-story .buret-story-trajectory {
+  flex-wrap: wrap;
+  box-sizing: border-box;
 }
 .buret-docking-poses-compact.buret-molstar-story [data-buret-story-play] {
   grid-column: 6;

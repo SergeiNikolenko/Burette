@@ -22433,9 +22433,9 @@ SOFTWARE.
     }
     const toolbarRect = visibleRect('#buret-toolbar');
     if (!toolbarRect) return bounds.top;
-    // The controls shrink to the room beside the toolbar, so only a row too short
-    // for their compact layout sends them below it.
-    const width = Math.min(root.offsetWidth || DOCKING_POSE_ROW_MIN_WIDTH, DOCKING_POSE_ROW_MIN_WIDTH);
+    const expandedStory = root.classList.contains('buret-molstar-story')
+      && !root.classList.contains('buret-docking-poses-collapsed');
+    const width = expandedStory ? 320 : Math.min(root.offsetWidth || DOCKING_POSE_ROW_MIN_WIDTH, DOCKING_POSE_ROW_MIN_WIDTH);
     const overlapsToolbar = bounds.left < toolbarRect.right + FLOATING_LAYOUT_GAP
       && bounds.left + width > toolbarRect.left - FLOATING_LAYOUT_GAP;
     return overlapsToolbar ? Math.ceil(toolbarRect.bottom + FLOATING_LAYOUT_GAP) : bounds.top;

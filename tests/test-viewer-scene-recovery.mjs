@@ -693,6 +693,7 @@ console.log('Docking All control and agent changes keep picker checks synchroniz
     document.body.append(storyRoot, poseRoot);
     const dragSlice = [
       'dockingPoseControlsBounds',
+      'defaultDockingPoseControlsTop',
       'moveDockingPoseControls',
       'dockingPosePositionStorageKey',
       'saveDockingPoseControlsPosition',
@@ -714,6 +715,12 @@ console.log('Docking All control and agent changes keep picker checks synchroniz
       syncSceneTreeClearance() {},
     };
     runInNewContext(dragSlice, scope);
+    const bounds = scope.dockingPoseControlsBounds(null);
+    assert.equal(scope.defaultDockingPoseControlsTop(storyRoot, bounds), 56, 'move the Story below the toolbar when its controls would overlap');
+    storyRoot.classList.add('buret-docking-poses-collapsed');
+    assert.equal(scope.defaultDockingPoseControlsTop(storyRoot, bounds), 12, 'the collapsed Story fits beside the toolbar');
+    storyRoot.classList.remove('buret-docking-poses-collapsed');
+    assert.equal(scope.defaultDockingPoseControlsTop(storyRoot, { ...bounds, left: 12 }), 12, 'keep the Story on the first row when space permits');
     scope.moveDockingPoseControls(storyRoot, 24, 16, null);
     assert.equal(storyRoot.style.left, '24px', 'custom drag must not jump around corner chrome');
     assert.equal(storyRoot.classList.contains('buret-docking-poses-compact'), false, 'custom drag must not flip compact mode');
