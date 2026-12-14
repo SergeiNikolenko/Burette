@@ -23675,13 +23675,15 @@ SOFTWARE.
   const viewerSpeeds = new WeakMap();
   const storyTrajectorySmoothCache = new WeakMap();
   const storyTrajectoryOriginal = new WeakMap();
+  const smoothedStorySteps = new WeakSet();
   function syncStoryTrajectory(root, story) {
     const plugin = activeViewer?.plugin;
     const manager = plugin?.managers?.snapshot;
     const id = story.current?.id;
     const model = !story.isPlaying && id && storyTrajectoryModel(plugin);
     const old = root.querySelector('.buret-story-trajectory');
-    if (model && old?.step === id && old.modelRef === model.ref && old.frameCount === model.frameCount) {
+    const snapshot = model && manager.getEntry?.(id)?.snapshot;
+    if (model && old?.step === id && old.snapshot === snapshot && old.modelRef === model.ref && old.frameCount === model.frameCount) {
       old.refresh(model.params?.modelIndex ?? 0);
       return;
     }
@@ -23691,6 +23693,7 @@ SOFTWARE.
     const row = document.createElement('div');
     row.className = 'buret-docking-pose-animation buret-story-trajectory';
     row.step = id;
+    row.snapshot = snapshot;
     row.modelRef = model.ref;
     row.frameCount = model.frameCount;
     const loop = document.createElement('button');
@@ -23870,7 +23873,7 @@ SOFTWARE.
         },
       };
     };
-    smooth.addEventListener('click', () => {
+    const toggleSmoothing = () => {
       if (smoothingBusy) return;
       row.stop();
       const request = generation;
@@ -23949,6 +23952,10 @@ SOFTWARE.
           }
           mutated = false;
           smoothed = enabling;
+          if (snapshot) {
+            if (smoothed) smoothedStorySteps.add(snapshot);
+            else smoothedStorySteps.delete(snapshot);
+          }
           syncSmoothButton(smoothed);
           display(nextIndex);
         } catch (error) {
@@ -23968,7 +23975,8 @@ SOFTWARE.
         slider.disabled = false;
         loop.disabled = false;
       });
-    });
+    };
+    smooth.addEventListener('click', toggleSmoothing);
     slider.addEventListener('input', () => {
       if (smoothingBusy) return;
       row.stop();
@@ -23994,6 +24002,7 @@ SOFTWARE.
     });
     row.append(speedField, loop, slider, count, smooth);
     root.querySelector('.buret-docking-pose-main').after(row);
+    if (!smoothed && smoothedStorySteps.has(snapshot)) toggleSmoothing();
   }
 
   function renderMolstarStoryControls() {

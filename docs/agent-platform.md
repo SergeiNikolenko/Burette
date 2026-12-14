@@ -388,7 +388,8 @@ HTML and falls back to alt text for unavailable images. Only the displayed step
 sends image data to its panel. Tool observations remain text-only.
 
 Pause the Story to inspect frames. Leaving the step stops playback. In Auto, returning
-to that step restores the last selected frame. For a fixed reference, include a single-frame
+to that step restores the last selected frame and its Smooth setting without restarting Loop.
+Other steps keep their own Smooth settings. For a fixed reference, include a single-frame
 resource. Use a bounded sample from long runs and give the original frame
 indices and sampling interval in its caption.
 
