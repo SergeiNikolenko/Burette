@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/t
 const icons: Record<DockTabKind, AppIconType> = {
   scene: Stack, xyzrender: ColorTheme, files: Folder, spectrum: Chart, text: FileDocument,
   plots: BarChart, orbitals: Orbit, potential: Bolt, fields: Layers, "scientific-spectra": SlidersHorizontal, vibrations: MoveHorizontal, geometry: SettingsSlider, crystal: Cube, symmetry: Atom, "structure-edit": Edit,
-  story: BookBookmark, inspector: InfoCircle, folding: Sparkles, "structure-basket": Archive,
+  story: BookBookmark, inspector: InfoCircle, folding: Sparkles, residues: Layers, "structure-basket": Archive,
   compare: Compare, jobs: Stopwatch, logs: Terminal, diagnostics: SettingsWrench,
   review: Eye, "chemical-space": Compass, "collection-chart": BarChart, interactions: Focus,
 };

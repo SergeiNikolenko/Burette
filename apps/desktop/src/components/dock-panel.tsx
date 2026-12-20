@@ -73,6 +73,7 @@ const CollectionChartPanel = lazy(() => import("./collection-chart-panel").then(
 const OrbitalsDockContent = lazy(() => import("./workbench/orbitals-dock-content").then(module => ({ default: module.OrbitalsDockContent })));
 const FieldsDockContent = lazy(() => import("./workbench/fields-dock-content").then(module => ({ default: module.FieldsDockContent })));
 const PotentialDockContent = lazy(() => import("./workbench/potential-dock-content").then(module => ({ default: module.PotentialDockContent })));
+const ResiduePanel = lazy(() => import("./workbench/residue-panel"));
 const PlotsDockContent = lazy(() => import("./workbench/plots-dock-content").then(module => ({ default: module.PlotsDockContent })));
 const ScientificSpectraDockContent = lazy(() => import("./workbench/scientific-spectra-dock-content").then(module => ({ default: module.ScientificSpectraDockContent })));
 const VibrationsDockContent = lazy(() => import("./workbench/vibrations-dock-content").then(module => ({ default: module.VibrationsDockContent })));
@@ -143,7 +144,19 @@ export function DockPanel({ area, state, actions, readOnly = false }: DockPanelP
   const foldingDockAvailable = area === "bottom" && (foldingState.loading || Boolean(foldingState.bundle));
   const foldingDockRequested = area === "bottom" && storedActiveTabKind === "folding" && rawTabs.some((tab) => tab.kind === "folding");
   const pluginSurface = isHostedMcpWidget() || (typeof window !== "undefined" && Boolean(window.BuretteMcpWorkspace));
-  const catalog = dockTabCatalog(area).filter(kind => !pluginSurface || !["jobs", "chemical-space", "collection-chart", "folding"].includes(kind));
+  const canInspectResidues = !pluginSurface && activeStructureDocument?.renderer === "molstar";
+  useEffect(() => {
+    if (area !== "bottom" || !canInspectResidues || !activeStructureDocument || readOnly) return;
+    const id = activeStructureDocument.id;
+    const receive = (event: MessageEvent) => {
+      const body = event.data?.source === "burette-viewer" ? event.data.body : null;
+      if (body?.type !== "openResidueView" || body.documentId !== id || event.source !== activeViewerIframeForDocument(id)?.contentWindow) return;
+      actions.openDockTab("bottom", "residues");
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [actions, activeStructureDocument, area, canInspectResidues, readOnly]);
+  const catalog = dockTabCatalog(area).filter(kind => kind === "residues" ? canInspectResidues : !pluginSurface || !["jobs", "chemical-space", "collection-chart", "folding"].includes(kind));
   const tabs = rawTabs.filter((tab) => {
     if (!catalog.includes(tab.kind)) return false;
     // Files is opened from +. Hide the former default in restored layouts,
@@ -564,6 +577,9 @@ export function DockPanelContent({
         />
       </Suspense>
     );
+  }
+  if (activeTabKind === "residues" && dockStructureDocument) {
+    return <Suspense fallback={null}><ResiduePanel key={dockStructureDocument.id} document={dockStructureDocument} actions={actions} /></Suspense>;
   }
   if (activeTabKind === "folding") {
     return <FoldingAnalysisPanel document={dockStructureDocument} actions={actions} />;

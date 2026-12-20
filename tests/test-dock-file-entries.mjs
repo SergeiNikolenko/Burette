@@ -105,7 +105,7 @@ assert.deepEqual(defaultDockTabs("bottom").map((tab) => tab.kind), ["files", "ch
 assert.deepEqual(dockTabCatalog("right"), ["scene", "xyzrender", "chemical-space", "collection-chart", "inspector", "interactions", "story", "text", "vibrations", "scientific-spectra", "orbitals", "potential", "fields", "geometry", "crystal", "symmetry", "structure-edit", "files"]);
 // Structure Basket, Compare and Review render and accept drops but used to be
 // reachable from no catalog; they now sit in the bottom dock's add menu.
-assert.deepEqual(dockTabCatalog("bottom"), ["plots", "files", "chemical-space", "collection-chart", "jobs", "folding", "spectrum", "structure-basket", "compare", "review", "logs"]);
+assert.deepEqual(dockTabCatalog("bottom"), ["plots", "files", "chemical-space", "collection-chart", "jobs", "folding", "residues", "spectrum", "structure-basket", "compare", "review", "logs"]);
 for (const kind of ["xyzrender", "inspector", "text", "files", "folding", "spectrum"]) {
   assert.equal(dockTabLoadsDroppedDocument(kind), true, kind);
 }

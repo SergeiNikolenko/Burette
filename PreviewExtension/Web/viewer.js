@@ -1109,6 +1109,19 @@
     if (type === 'workspace_scene_state') {
       return { ok: true, result: { structureCount: activeMolstarViewer()?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length ?? 0, ready: Boolean(activeMolstarViewer()?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length || (document.querySelector('.buret-external-artifact-root .buret-xyzrender-sheet-item-body > svg') && !document.querySelector('[data-buret-popout-animation=loading], [data-buret-popout-animation=failed]'))) } };
     }
+    if (type === 'residue_view') {
+      const viewer = activeMolstarViewer();
+      const panel = window.BuretteSuperpositionPanel;
+      if (action.mode === 'read') {
+        const names = liveSuperpositionRootStructures(viewer).map((entry, i) => superpositionStructureLabel(viewer, entry, i));
+        const fit = activeStructureAlignmentControl?.snapshot?.();
+        return { ok: true, result: panel.readChains(viewer.plugin, fit, names, alignResidueSequences) };
+      }
+      const undo = ['paint', 'clear'].includes(action.mode) && captureMolstarSceneUndoSnapshot('residue colors');
+      const result = await panel.residueAction(viewer.plugin, action);
+      if (undo) pushMolstarEditUndoSnapshot(undo);
+      return { ok: true, result };
+    }
     if (type === 'align_scene_files') {
       if (!activeStructureAlignmentControl) throw new Error('This scene does not support structure alignment.');
       await activeStructureAlignmentControl.apply({ method: 'auto' });
@@ -5257,6 +5270,7 @@
       const activePose = readTrajectoryControlIndex(activeConfig, activeMolstarPrepared, poseCount || 1);
       await applyDockingSceneVisibility(activeViewer, activeMolstarPrepared, activePose, { focus: false });
       await activeStructureAlignmentControl?.restoreAfterSceneReload?.(activeViewer, activeMolstarPrepared);
+      postHostMessage({ type: 'residueViewChanged' });
       return;
     }
     if (activeMolstarPrepared?.kind === 'docking' && activeMolstarPrepared?.sdfPoseOverlayAvailable === true) {
@@ -14097,7 +14111,7 @@ SOFTWARE.
   const SEQUENCE_ALIGNMENT_GAP = -2;
   const SEQUENCE_ALIGNMENT_MAX_CELLS = 4e6;
 
-  function alignResidueSequences(referenceResidues, movingResidues) {
+  function alignResidueSequences(referenceResidues, movingResidues, includeGaps = false) {
     const rows = referenceResidues.length;
     const columns = movingResidues.length;
     if (!rows || !columns) return [];
@@ -14140,19 +14154,21 @@ SOFTWARE.
     const pairs = [];
     let row = rows;
     let column = columns;
-    while (row > 0 && column > 0) {
+    while (includeGaps ? row || column : row && column) {
       const move = moves[row * width + column];
       if (move === 0) {
         // Only identical residues become anchor points; a mismatch aligned by the
         // matrix still marks a position, but pairing it would drag the fit.
-        if (referenceResidues[row - 1].name === movingResidues[column - 1].name) {
+        if (includeGaps || referenceResidues[row - 1].name === movingResidues[column - 1].name) {
           pairs.push([row - 1, column - 1]);
         }
         row -= 1;
         column -= 1;
       } else if (move === 1) {
+        if (includeGaps) pairs.push([row - 1, -1]);
         row -= 1;
       } else {
+        if (includeGaps) pairs.push([-1, column - 1]);
         column -= 1;
       }
     }
@@ -22243,7 +22259,8 @@ SOFTWARE.
         if (!current()) return;
         const undo = captureMolstarSceneUndoSnapshot(`superposition by ${plan.methodLabel}`);
         await commitSuperpositionPlan(viewer, entries, plan);
-        result = plan;
+        result = { ...plan, chains: request.chains };
+        postHostMessage({ type: 'residueViewChanged' });
         comparison?.aligned(plan);
         if (undo) pushMolstarEditUndoSnapshot(undo);
         sync();
@@ -22269,6 +22286,7 @@ SOFTWARE.
         if (!current()) return;
         const changed = await resetSuperpositionTransforms(viewer, entries);
         result = null;
+        postHostMessage({ type: 'residueViewChanged' });
         if ((changed || wasAligned) && undo) pushMolstarEditUndoSnapshot(undo);
         sync();
         if (comparison) comparison.aligned(null);
@@ -22303,6 +22321,8 @@ SOFTWARE.
           entries: [],
           story: Boolean(comparison),
           onApply: apply,
+          onViewAlignment: window.parent !== window && !isQuickLookHost() && !document.body.classList.contains('burette-mobile-host')
+            ? () => postHostMessage({ type: 'openResidueView' }) : null,
           onReset: reset,
           onClose: sync,
         });

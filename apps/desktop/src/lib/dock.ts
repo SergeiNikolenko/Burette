@@ -27,6 +27,7 @@ export type DockTabKind =
   | "inspector"
   | "story"
   | "folding"
+  | "residues"
   | "structure-basket"
   | "jobs"
   | "logs"
@@ -117,6 +118,7 @@ export const DOCK_TAB_LABELS: Record<DockTabKind, string> = {
   inspector: "Info",
   story: "Story",
   folding: "Folding",
+  residues: "Residues",
   "structure-basket": "Structure Basket",
   jobs: "Jobs",
   logs: "Logs",
@@ -172,6 +174,7 @@ const BOTTOM_DOCK_TAB_CATALOG: DockTabKind[] = [
   "collection-chart",
   "jobs",
   "folding",
+  "residues",
   "spectrum",
   "structure-basket",
   "compare",
