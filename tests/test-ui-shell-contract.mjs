@@ -8804,6 +8804,7 @@ assertSourceIncludesAll(appNativeMenuHook, [
   'database.search-building-blocks',
   'database.search-chemspace',
   'database.search-google-patents',
+  'database.retrieve-alphafold',
   'database.retrieve-url',
   'database.retrieve-sql',
 ], 'desktop native-menu dispatcher');

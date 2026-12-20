@@ -40,3 +40,13 @@
   outline: 2px solid var(--color-ring);
   outline-offset: 2px;
 }
+
+.rmsd-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rmsd-plot { position: relative; width: min(100%, 258px); aspect-ratio: 1; }
+.rmsd-plot canvas { width: 100%; border-radius: 6px; }
+.rmsd-grid { position: absolute; inset: 10% 11.25% 12.5%; cursor: crosshair; }
+.rmsd-grid:focus-visible { outline: 2px solid var(--color-ring); }
+.rmsd-grid span { position: absolute; pointer-events: none; background: #fff; box-shadow: 0 0 2px #111; }
+.rmsd-grid span:first-child { width: 100%; height: 1px; left: 0; }
+.rmsd-grid span:last-child { height: 100%; width: 1px; top: 0; }
+.rmsd-readout { display: grid; gap: 7px; flex: 1 1 250px; min-width: 0; }

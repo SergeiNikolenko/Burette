@@ -1,0 +1,11 @@
+HEADER    SYNTHETIC HARMONIC CONTROL
+REMARK    NOT A PHYSICAL FORCE FIELD OR A COMPLETE PROTEIN
+ATOM      1  CA  ALA A   1      -2.000   0.000   0.000  1.00  0.00           C
+ATOM      2  CB  ALA A   1      -2.000   1.500   0.000  1.00  0.00           C
+ATOM      3  CA  GLY A   2      -8.000   0.000   0.000  1.00  0.00           C
+HETATM    4  C1  LIG B 101       2.000   0.000   0.000  1.00  0.00           C
+HETATM    5  O1  LIG B 101       3.200   0.000   0.000  1.00  0.00           O
+HETATM    6  O   HOH W   1       0.000  -2.500   0.000  1.00  0.00           O
+CONECT    4    5
+CONECT    5    4
+END

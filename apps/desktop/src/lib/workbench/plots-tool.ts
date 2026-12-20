@@ -1,5 +1,5 @@
 import { useIndexedTrajectorySource } from "./indexed-trajectory-source";
-import { useScientificDocument, sourceExtension } from "./source";
+import { useScientificDocument, sourceExtension, useTrajectoryFrame } from "./source";
 import type { ViewerDocument } from "../../types";
 import type { ShellActions } from "../../components/types";
 import type { DockArea } from "../dock";
@@ -11,7 +11,12 @@ export const PLOTS_COMMAND = { label: "Show plots", description: "Geometry and i
 export function usePlotsAvailable(document: ViewerDocument | null) {
   const { available: scientific } = useScientificPlots(document);
   const { available: indexed } = useIndexedTrajectorySource(scientific ? null : document);
-  return scientific || indexed;
+  const models = useModelFrames(document);
+  return scientific || indexed || models;
+}
+export function useModelFrames(document: ViewerDocument | null) {
+  const event = useTrajectoryFrame(document?.id ?? null);
+  return Boolean(document?.renderer === "molstar" && /^(pdb|pdbqt|cif|mmcif)$/iu.test(sourceExtension(document)) && event && event.frameCount > 1);
 }
 export function useScientificPlots(document: ViewerDocument | null) {
   const { document: science, text } = useScientificDocument(document?.renderer === "molstar" ? document : null);

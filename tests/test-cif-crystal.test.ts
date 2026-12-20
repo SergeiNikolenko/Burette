@@ -44,6 +44,9 @@ _space_group_symop_operation_xyz
   const result = await readCifCrystal(cif(symmetry));
   expect(result.atoms.map(atom => atom.element)).toEqual(["C", "C", "O"]);
   expect(result.sourceAtomIndices).toEqual([0, 0, 1]);
+  for (const symbol of ["_space_group_IT_number 2", "_space_group_name_Hall '-P 1'", "_space_group.name_H-M_alt 'P -1'"]) {
+    expect((await readCifCrystal(cif(symbol + "\n"))).atoms).toEqual(result.atoms);
+  }
   const atom = result.atoms[1];
   cartesianToFractional([atom.x, atom.y, atom.z], result.cell).forEach((value, index) => expect(value).toBeCloseTo([.9, .8, .7][index], 10));
 });
@@ -81,7 +84,7 @@ _atom_site.Cartn_z
 });
 
 test("disorder, partial occupancy, incomplete symmetry and ambiguous multi-block CIFs fail explicitly", async () => {
-  await expect(readCifCrystal(cif("_space_group_IT_number 2\n"))).rejects.toThrow("explicit symmetry");
+
   await expect(readCifCrystal(cif("", sites))).rejects.toThrow("explicit symmetry");
   await expect(readCifCrystal(cif(undefined, sites.replace(".3 1", ".3 .5")))).rejects.toThrow("partially occupied");
   const incomplete = "loop_\n_space_group_symop_operation_xyz\n'x,y,z'\n'x+1/3,y,z'\n";

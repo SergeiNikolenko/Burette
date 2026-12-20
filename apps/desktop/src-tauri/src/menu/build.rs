@@ -656,6 +656,9 @@ pub(crate) fn configure_menu<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<(
     let search_google_patents =
         MenuItemBuilder::with_id("database.search-google-patents", "Search Google Patents…")
             .build(app)?;
+    let retrieve_alphafold =
+        MenuItemBuilder::with_id("database.retrieve-alphafold", "AlphaFold DB by UniProt ID…")
+            .build(app)?;
     let retrieve_url =
         MenuItemBuilder::with_id("database.retrieve-url", "Retrieve From URL…").build(app)?;
     let retrieve_sql =
@@ -669,6 +672,7 @@ pub(crate) fn configure_menu<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<(
             &search_chemspace,
             &search_google_patents,
             &PredefinedMenuItem::separator(app)?,
+            &retrieve_alphafold,
             &retrieve_wikipedia,
             &PredefinedMenuItem::separator(app)?,
             &retrieve_url,

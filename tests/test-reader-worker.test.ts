@@ -1,3 +1,4 @@
+import { buildBrowserWorker } from "./support/browser-worker-build";
 import { afterAll, expect, test } from "bun:test";
 import { runReaderTask } from "../apps/desktop/src/lib/workbench/reader-task";
 import { parseScientificFile } from "../apps/desktop/src/lib/molecular-workbench/quantum";
@@ -77,7 +78,8 @@ test("pre-abort starts no worker; abort and timeout terminate pending synchronou
 });
 
 test("browser reader dependency closure retains parsers without builders, assemblies or general workers", async () => {
-  const loaded: string[] = [], result = await Bun.build({ entrypoints: [new URL("../apps/desktop/src/lib/workbench/reader-worker.ts", import.meta.url).pathname], target: "browser", plugins: [{ name: "reader-closure", setup(build) { build.onLoad({ filter: /\.[cm]?[jt]sx?$/u }, ({ path }) => { loaded.push(path); }); } }] });
+  const loaded: string[] = [];
+  const result = await buildBrowserWorker(new URL("../apps/desktop/src/lib/workbench/reader-worker.ts", import.meta.url), loaded);
   expect(result.success).toBe(true);
   for (const owner of ["quantum", "cif-crystal", "fchk", "gaussian", "qcschema", "gaussian-log"]) expect(loaded.some(path => path.endsWith(`/${owner}.ts`))).toBe(true);
   expect(loaded.filter(path => /\/(?:builders|biological-assembly|nucleic|science-worker|science-task|open|quantum-client)\.tsx?$/u.test(path))).toEqual([]);

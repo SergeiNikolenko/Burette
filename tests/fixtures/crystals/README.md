@@ -1,7 +1,7 @@
 # Crystal fixtures and independent references
 
 Small periodic structures for the crystal tools (`tests/test-crystal-io.test.ts`,
-`tests/test-crystal-edit.test.ts`, `tests/test-crystal-analysis.test.ts`). Every file
+`tests/test-crystal-edit.test.ts`, `tests/test-crystal-analysis.test.ts`). Except for the two reader probes below, every file
 and every value in `reference.json` is produced by `generate-reference.py` with
 pymatgen, spglib and ASE, never by Burette's code. Exact package versions, host and
 date are recorded in `reference.json` (`generator`).
@@ -9,6 +9,8 @@ date are recorded in `reference.json` (`generator`).
 | File | Structure | Source of the parameters |
 | --- | --- | --- |
 | `urea.cif` | Urea, P-42₁m (113), asymmetric unit with symmetry operations; molecules cross cell faces when expanded | Swaminathan, Craven & McMullan, Acta Cryst. B40, 300 (1984) |
+| `urea-symbol.cif` | Urea reader probe without the explicit symmetry loop | Derived from `urea.cif`; compare against the same reference |
+| `disorder-p21n.cif` | Synthetic two-group oxygen site, 70% / 30%, P2₁/n | Constructed reader probe only |
 | `rutile.cif` | TiO₂, P4₂/mnm (136) | Baur & Khan, Acta Cryst. B27, 2133 (1971) |
 | `quartz.cif` | α-quartz SiO₂, P3₂21 (154), ITA origin | Levien, Prewitt & Weidner, Am. Mineral. 65, 920 (1980) |
 | `si.poscar` | Diamond-structure Si, conventional cell, VASP 5 Direct | a = 5.431 Å |

@@ -81,5 +81,5 @@ test("the actual measurement browser bundle does not load scientific archives or
   expect(result.success).toBe(true);
   expect(loaded.some(path => path.endsWith("/scene-binding.ts"))).toBe(true);
   expect(loaded.some(path => path.endsWith("/molecular-graph.ts"))).toBe(true);
-  expect(loaded.filter(path => /\/(?:science-session\/(?:codec|export)|molecular-workbench\/(?:chemistry|quantum|forcefield|optimization))\.[cm]?[jt]s$/u.test(path))).toEqual([]);
+  expect(loaded.filter(path => /\/(?:science-session\/(?:codec|export)|molecular-workbench\/(?:crystal-io|chemistry|quantum|forcefield|optimization))\.[cm]?[jt]s$/u.test(path))).toEqual([]);
 });

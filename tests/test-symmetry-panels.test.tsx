@@ -213,3 +213,22 @@ afterAll(async () => {
   await browser.happyDOM.close();
   for (const [name, descriptor] of previous) { if (descriptor) Object.defineProperty(globalThis, name, descriptor); else Reflect.deleteProperty(globalThis, name); }
 });
+
+test("disorder requires a group choice and Undo restores occupancies", async () => {
+  const name = "disorder-p21n.cif";
+  const panel = await mount(name, { ready: "Create ordered cell" });
+  try {
+    expect(button("Build supercell")).toBeUndefined();
+    expect(button("Create ordered cell").disabled).toBe(true);
+    const node = browser.document.querySelector('select[aria-label="Assembly A"]') as unknown as HTMLSelectElement;
+    await act(async () => { node.value = "2"; node.dispatchEvent(new browser.Event("change", { bubbles: true }) as unknown as Event); });
+    await click("Create ordered cell");
+    await wait(() => button("Build supercell")?.disabled === false, "ordered cell");
+    const ordered = await readCrystalDocument({ format: "cif", text: panel.draft()! });
+    expect(ordered.atoms).toHaveLength(12);
+    expect(ordered.labels.filter(label => label.startsWith("O2"))).toHaveLength(4);
+    await click("Undo create ordered cell");
+    await wait(() => panel.draft() === fixtureText(name) && Boolean(button("Create ordered cell")), "original restored");
+    expect(panel.errors).toEqual([]);
+  } finally { await panel.close(); }
+});

@@ -1070,6 +1070,10 @@
       if (!indexed) throw new Error('Trajectory frame data is unavailable in this runtime.');
       return { ok: true, result: indexed.readActiveFrame(activeMolstarViewer(), action) };
     }
+    if (type === 'trajectory_rmsd') {
+      if (!window.BuretteSceneFiles) await loadScript(runtimeURL('BuretteSceneFilesURL', './scene-file-actions.js'), 'scene file actions', 10000);
+      return { ok: true, result: await window.BuretteSceneFiles.trajectoryMatrix(activeMolstarViewer(), action, setStructurePoseFromAction, validateRigidAlignmentMatrix) };
+    }
     if (type === 'indexed_trajectory_scan') {
       const indexed = window.molstar?.BuretteIndexedTrajectory;
       if (!indexed?.scanPositions) throw new Error('Trajectory scans are unavailable in this runtime.');
@@ -1104,6 +1108,19 @@
     }
     if (type === 'workspace_scene_state') {
       return { ok: true, result: { structureCount: activeMolstarViewer()?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length ?? 0, ready: Boolean(activeMolstarViewer()?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length || (document.querySelector('.buret-external-artifact-root .buret-xyzrender-sheet-item-body > svg') && !document.querySelector('[data-buret-popout-animation=loading], [data-buret-popout-animation=failed]'))) } };
+    }
+    if (type === 'residue_view') {
+      const viewer = activeMolstarViewer();
+      const panel = window.BuretteSuperpositionPanel;
+      if (action.mode === 'read') {
+        const names = liveSuperpositionRootStructures(viewer).map((entry, i) => superpositionStructureLabel(viewer, entry, i));
+        const fit = activeStructureAlignmentControl?.snapshot?.();
+        return { ok: true, result: panel.readChains(viewer.plugin, fit, names, alignResidueSequences) };
+      }
+      const undo = ['paint', 'clear'].includes(action.mode) && captureMolstarSceneUndoSnapshot('residue colors');
+      const result = await panel.residueAction(viewer.plugin, action);
+      if (undo) pushMolstarEditUndoSnapshot(undo);
+      return { ok: true, result };
     }
     if (type === 'align_scene_files') {
       if (!activeStructureAlignmentControl) throw new Error('This scene does not support structure alignment.');
@@ -5253,6 +5270,7 @@
       const activePose = readTrajectoryControlIndex(activeConfig, activeMolstarPrepared, poseCount || 1);
       await applyDockingSceneVisibility(activeViewer, activeMolstarPrepared, activePose, { focus: false });
       await activeStructureAlignmentControl?.restoreAfterSceneReload?.(activeViewer, activeMolstarPrepared);
+      postHostMessage({ type: 'residueViewChanged' });
       return;
     }
     if (activeMolstarPrepared?.kind === 'docking' && activeMolstarPrepared?.sdfPoseOverlayAvailable === true) {
@@ -12113,6 +12131,37 @@ SOFTWARE.
     return button;
   }
 
+  function inertiaTargets(plugin) {
+    const structures = plugin.managers.structure.hierarchy.current.structures
+      .filter(ref => !ref.cell.state?.isHidden).map(ref => ref.cell.obj?.data).filter(Boolean);
+    const selected = structures.map(s => plugin.managers.structure.selection.getStructure(s)).filter(s => s?.elementCount);
+    return { selected: selected.length > 0, targets: selected.length ? selected : structures };
+  }
+
+  function orientPrincipalView(plugin, index) {
+    const atoms = [];
+    const position = [0, 0, 0];
+    const { targets } = inertiaTargets(plugin);
+    if (targets.reduce((total, s) => total + s.elementCount, 0) > MOLSTAR_FOCUS_SAMPLE_LIMIT) {
+      throw new Error('Select up to 250,000 atoms to calculate principal axes.');
+    }
+    for (const structure of targets) {
+      for (const unit of structure.units) {
+        if (unit.kind !== 0) throw new Error('Choose an atomic structure to calculate principal axes.');
+        for (const i of unit.elements) {
+          unit.conformation.position(i, position);
+          const symbol = unit.model.atomicHierarchy.atoms.type_symbol.value(i);
+          const element = symbol.charAt(0).toUpperCase() + symbol.slice(1).toLowerCase();
+          atoms.push({ element, x: position[0], y: position[1], z: position[2] });
+        }
+      }
+    }
+    const { axes } = window.BuretteNativeViewerMenus.principalAxes(atoms);
+    const axis = Math.abs(index) - 1;
+    const direction = axes[axis].map(value => value * Math.sign(index));
+    requestMolstarStructureFocus(activeMolstarViewer(), { direction, up: axes[(axis + 1) % 3], durationMs: 250 });
+  }
+
   function viewportCameraMenu(menu) {
     menu.classList.remove('buret-tree-menu');
     window.BuretteNativeViewerMenus?.styleMenu?.(menu, activeConfig?.themeTokens, resolveViewerTheme());
@@ -12125,6 +12174,17 @@ SOFTWARE.
     viewportScreenshotChoice(menu, 'camera-projection', 'orthographic', 'Orthographic', mode);
     appendMolstarPresetMenuSeparator(menu);
     VIEWPORT_AXIS_VIEWS.forEach(([axis], index) => viewportMenuItem(menu, `View from ${axis}`, 'camera-view-axis', { data: { viewportValue: String(index) } }));
+    if (window.BuretteNativeViewerMenus?.principalAxes) {
+      const { targets, selected } = inertiaTargets(viewportPlugin());
+      if (targets.reduce((n, s) => n + s.elementCount, 0) < 2) return;
+      appendMolstarPresetMenuSeparator(menu);
+      for (const index of [1, -1, 2, -2, 3, -3]) {
+        const label = (index > 0 ? '+' : '−') + 'P' + Math.abs(index);
+        viewportMenuItem(menu, (selected ? 'Selection ' : 'Principal axis ') + label, 'camera-principal', {
+          data: { viewportValue: String(index) }, title: 'Element masses from symbols · ordered by increasing moment of inertia',
+        });
+      }
+    }
   }
 
   // Each view puts the camera on the positive or negative side of a world axis
@@ -12957,7 +13017,10 @@ SOFTWARE.
       activeViewer?.__buretteAutomaticStory?.resetView?.();
       plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
     } else if (action === 'camera-orient') plugin.managers.camera.orientAxes(undefined, 250);
-    else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
+    else if (action === 'camera-principal') {
+      try { orientPrincipalView(plugin, Number(control.dataset.viewportValue)); }
+      catch (error) { setStatus(error.message, 'error'); }
+    } else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
     else if (action === 'camera-projection') plugin.canvas3d?.setProps({ camera: { mode: control.dataset.viewportValue } });
     else if (action === 'camera-view-axis') {
       const [, direction, up] = VIEWPORT_AXIS_VIEWS[Number(control.dataset.viewportValue)];
@@ -14048,7 +14111,7 @@ SOFTWARE.
   const SEQUENCE_ALIGNMENT_GAP = -2;
   const SEQUENCE_ALIGNMENT_MAX_CELLS = 4e6;
 
-  function alignResidueSequences(referenceResidues, movingResidues) {
+  function alignResidueSequences(referenceResidues, movingResidues, includeGaps = false) {
     const rows = referenceResidues.length;
     const columns = movingResidues.length;
     if (!rows || !columns) return [];
@@ -14091,19 +14154,21 @@ SOFTWARE.
     const pairs = [];
     let row = rows;
     let column = columns;
-    while (row > 0 && column > 0) {
+    while (includeGaps ? row || column : row && column) {
       const move = moves[row * width + column];
       if (move === 0) {
         // Only identical residues become anchor points; a mismatch aligned by the
         // matrix still marks a position, but pairing it would drag the fit.
-        if (referenceResidues[row - 1].name === movingResidues[column - 1].name) {
+        if (includeGaps || referenceResidues[row - 1].name === movingResidues[column - 1].name) {
           pairs.push([row - 1, column - 1]);
         }
         row -= 1;
         column -= 1;
       } else if (move === 1) {
+        if (includeGaps) pairs.push([row - 1, -1]);
         row -= 1;
       } else {
+        if (includeGaps) pairs.push([-1, column - 1]);
         column -= 1;
       }
     }
@@ -22194,7 +22259,8 @@ SOFTWARE.
         if (!current()) return;
         const undo = captureMolstarSceneUndoSnapshot(`superposition by ${plan.methodLabel}`);
         await commitSuperpositionPlan(viewer, entries, plan);
-        result = plan;
+        result = { ...plan, chains: request.chains };
+        postHostMessage({ type: 'residueViewChanged' });
         comparison?.aligned(plan);
         if (undo) pushMolstarEditUndoSnapshot(undo);
         sync();
@@ -22220,6 +22286,7 @@ SOFTWARE.
         if (!current()) return;
         const changed = await resetSuperpositionTransforms(viewer, entries);
         result = null;
+        postHostMessage({ type: 'residueViewChanged' });
         if ((changed || wasAligned) && undo) pushMolstarEditUndoSnapshot(undo);
         sync();
         if (comparison) comparison.aligned(null);
@@ -22254,6 +22321,8 @@ SOFTWARE.
           entries: [],
           story: Boolean(comparison),
           onApply: apply,
+          onViewAlignment: window.parent !== window && !isQuickLookHost() && !document.body.classList.contains('burette-mobile-host')
+            ? () => postHostMessage({ type: 'openResidueView' }) : null,
           onReset: reset,
           onClose: sync,
         });
@@ -34276,6 +34345,14 @@ ${config.label || 'structure'} (${formatLabel}${size ? `, ${size}` : ''})`);
     }
     try {
       if (prepared.kind !== 'session') await applyConfiguredMolstarPreset(viewer, activeConfig || config);
+      if (prepared.kind !== 'session' && /(?:^|[\\/])AF-[A-Z0-9]+-F\d+-model_v\d+\.cif$/iu.test(config.sourcePath || config.label || '')) {
+        for (const structure of molstarCurrentStructures(viewer)) {
+          const names = structure.cell?.obj?.data?.models?.[0]?.sourceData?.data?.frame?.categoryNames;
+          if (names?.includes('ma_qa_metric_local')) {
+            await viewer.plugin.managers.structure.component.updateRepresentationsTheme(structure.components, { color: 'plddt-confidence' });
+          }
+        }
+      }
     } catch (error) {
       debug('Configured Mol* preset failed: ' + (error?.message || String(error)));
       if (window.BuretteNativeFirstFrame) throw error;

@@ -25,3 +25,7 @@ export const useUIStore = create<UIState>((set) => ({
     }),
   setCommandPaletteSearch: (search) => set({ commandPaletteSearch: search }),
 }));
+
+export function openAlphaFoldSearch() {
+  useUIStore.setState({ isCommandPaletteOpen: true, commandPaletteIntent: "search", commandPaletteSearch: "af " });
+}

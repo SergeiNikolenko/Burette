@@ -1,0 +1,22 @@
+data_alternate_sites
+_cell_length_a 11
+_cell_length_b 8
+_cell_length_c 14
+_cell_angle_alpha 90
+_cell_angle_beta 108
+_cell_angle_gamma 90
+_space_group_name_H-M_alt 'P 21/n'
+_space_group_IT_number 14
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_disorder_assembly
+_atom_site_disorder_group
+C1 C .24 .22 .28 1 . .
+C2 C .35 .32 .26 1 . .
+O1 O .45 .27 .34 .7(1) A 1
+O2 O .38 .46 .21 .3(1) A 2

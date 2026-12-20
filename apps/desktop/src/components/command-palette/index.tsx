@@ -111,7 +111,7 @@ const commandIcons: Record<string, PaletteIconType> = {
 
 function iconForShellCommand(id: string, sidebarOpen: boolean): PaletteIconType {
   if (id === "toggle-sidebar") return sidebarOpen ? SidebarLeftHidden : SidebarLeft;
-  if (id.startsWith("fetch-pdb-")) return Download;
+  if (id.startsWith("fetch-pdb-") || id.startsWith("fetch-alphafold-")) return Download;
   if (id.startsWith("draw-smiles-")) return AnimatedComposeIcon;
   return commandIcons[id] ?? ArrowRight;
 }
@@ -131,6 +131,13 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const query = useCommandPaletteSearch();
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (isOpen && query === "af ") {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(query.length, query.length);
+    }
+  }, [isOpen, query]);
   const onQueryChange = useSetCommandPaletteSearch();
   const workbenchFocus = useRef<{ kind: WorkbenchToolDockKind; documentId: string; workspaceId: string } | null>(null);
   const hasOrbitals = useOrbitalsAvailable(state.activeDocument ?? null);
@@ -331,7 +338,7 @@ export function CommandPalette({
           onValueChange={onQueryChange}
           placeholder="Search structures or run a command"
           aria-label="Search commands and open structures"
-        ><input aria-activedescendant={visibleItems.length ? virtual.activeId : undefined} /></CommandInput>
+        ><input ref={inputRef} aria-activedescendant={visibleItems.length ? virtual.activeId : undefined} /></CommandInput>
         <CommandList ref={listRef}>
           {visibleItems.length === 0 ? (
             <CommandEmpty>No results found.</CommandEmpty>

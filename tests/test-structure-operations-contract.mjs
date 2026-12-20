@@ -64,7 +64,7 @@ const resetSuperposition = fn("resetSuperpositionTransforms");
 assert.match(resetSuperposition, /identitySuperpositionTransformParams\(\)/);
 assert.match(resetSuperposition, /update\.to\(cell\)\.update\(identityParams\)/);
 assert.doesNotMatch(resetSuperposition, /update\.delete\(/);
-assert.match(fn("createStructureSuperpositionController"), /await commitSuperpositionPlan\(viewer, entries, plan\);\s*\n\s*result = plan/);
+assert.match(fn("createStructureSuperpositionController"), /await commitSuperpositionPlan\(viewer, entries, plan\);\s*\n\s*result = \{ \.\.\.plan, chains: request\.chains \};\s*postHostMessage\(\{ type: 'residueViewChanged' \}\)/);
 assert.match(fn("createStructureSuperpositionController"), /entriesStillLoaded[\s\S]*ensureEntries/);
 // Align resolves only structures already present in the live Mol* tree.
 // Re-preparing the docking scene here would restore older visibility,

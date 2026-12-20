@@ -126,6 +126,7 @@ pub(crate) fn read_numpy_arrays(
 
 fn parse_npz_arrays(bytes: &[u8], max_values: usize) -> Result<Vec<NumpyArraySummary>, String> {
     let mut offset = 0usize;
+    let mut remaining = 128usize * 1024 * 1024;
     let mut arrays = Vec::new();
     while offset + 4 <= bytes.len() {
         let signature = &bytes[offset..offset + 4];
@@ -155,7 +156,9 @@ fn parse_npz_arrays(bytes: &[u8], max_values: usize) -> Result<Vec<NumpyArraySum
         let extra = &bytes[name_end..data_start];
         let compressed_size =
             zip_entry_compressed_size(extra, raw_uncompressed_size, raw_compressed_size)?;
-        let data_end = data_start + compressed_size;
+        let data_end = data_start
+            .checked_add(compressed_size)
+            .ok_or("Invalid NPZ size")?;
         if flags & 0x08 != 0 {
             return Err("NPZ entries with data descriptors are not supported".to_string());
         }
@@ -166,9 +169,12 @@ fn parse_npz_arrays(bytes: &[u8], max_values: usize) -> Result<Vec<NumpyArraySum
         let compressed = &bytes[data_start..data_end];
         if name.ends_with(".npy") {
             let entry_bytes = match compression {
+                0 if compressed.len() > remaining => {
+                    return Err("Decoded NPZ arrays exceed 128 MiB".into())
+                }
                 0 => compressed.to_vec(),
                 8 => {
-                    let mut decoder = DeflateDecoder::new(compressed);
+                    let mut decoder = DeflateDecoder::new(compressed).take(remaining as u64 + 1);
                     let mut decompressed = Vec::new();
                     decoder
                         .read_to_end(&mut decompressed)
@@ -194,6 +200,9 @@ fn parse_npz_arrays(bytes: &[u8], max_values: usize) -> Result<Vec<NumpyArraySum
                     continue;
                 }
             };
+            remaining = remaining
+                .checked_sub(entry_bytes.len())
+                .ok_or("Decoded NPZ arrays exceed 128 MiB")?;
             arrays.push(parse_npy_array(
                 &trim_npy_suffix(&name),
                 &entry_bytes,

@@ -1014,6 +1014,7 @@ pub(super) fn sync_native_menu<R: Runtime>(
     set_enabled(&app, "database.search-building-blocks", true)?;
     set_enabled(&app, "database.search-chemspace", true)?;
     set_enabled(&app, "database.search-google-patents", true)?;
+    set_enabled(&app, "database.retrieve-alphafold", true)?;
     set_enabled(&app, "database.retrieve-url", true)?;
     set_enabled(&app, "database.retrieve-sql", true)?;
 

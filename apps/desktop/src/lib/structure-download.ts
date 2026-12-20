@@ -3,6 +3,7 @@ export async function fetchStructureText(url: string, options: {
   maxBytes: number;
   timeoutMs: number;
   cache?: RequestCache;
+  redirect?: RequestRedirect;
   httpError: (response: Response) => string;
 }) {
   const controller = new AbortController();
@@ -29,7 +30,7 @@ export async function fetchStructureText(url: string, options: {
   };
   try {
     const response = await withAbort(
-      fetch(url, { cache: options.cache, signal: controller.signal }).then((result) => {
+      fetch(url, { cache: options.cache, redirect: options.redirect, signal: controller.signal }).then((result) => {
         if (controller.signal.aborted) void result.body?.cancel().catch(() => {});
         return result;
       }),

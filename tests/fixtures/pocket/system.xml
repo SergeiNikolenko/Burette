@@ -1,0 +1,35 @@
+<?xml version="1.0" ?>
+<System openmmVersion="8.6.1" type="System" version="1">
+	<PeriodicBoxVectors>
+		<A x="2" y="0" z="0"/>
+		<B x="0" y="2" z="0"/>
+		<C x="0" y="0" z="2"/>
+	</PeriodicBoxVectors>
+	<Particles>
+		<Particle mass="12"/>
+		<Particle mass="12"/>
+		<Particle mass="12"/>
+		<Particle mass="12"/>
+		<Particle mass="16"/>
+		<Particle mass="16"/>
+	</Particles>
+	<Constraints/>
+	<Forces>
+		<Force energy="0.5*100000*((x-x0)^2+(y-y0)^2+(z-z0)^2)" forceGroup="0" name="CustomExternalForce" type="CustomExternalForce" version="1">
+			<PerParticleParameters>
+				<Parameter name="x0"/>
+				<Parameter name="y0"/>
+				<Parameter name="z0"/>
+			</PerParticleParameters>
+			<GlobalParameters/>
+			<Particles>
+				<Particle index="0" param1="-.2" param2="0" param3="0"/>
+				<Particle index="1" param1="-.2" param2=".15" param3="0"/>
+				<Particle index="2" param1="-.8" param2="0" param3="0"/>
+				<Particle index="3" param1=".15" param2="0" param3="0"/>
+				<Particle index="4" param1=".27" param2="0" param3="0"/>
+				<Particle index="5" param1="0" param2="-.25" param3="0"/>
+			</Particles>
+		</Force>
+	</Forces>
+</System>

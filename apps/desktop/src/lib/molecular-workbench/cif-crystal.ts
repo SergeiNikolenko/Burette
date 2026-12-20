@@ -1,5 +1,8 @@
 import { parseCifText } from "@molstar/io/reader/cif/text/parser";
 import type { CifBlock } from "@molstar/io/reader/cif/data-model";
+import { inspectSites, type CifChoice } from "./cif-disorder";
+import { cifSettings } from "./cif-setting";
+import type { SpaceGroupSetting } from "./crystal-symmetry";
 import { ELEMENT_SYMBOLS } from "./elements";
 import { cartesianToFractional, cellFromParameters, fractionalToCartesian } from "./crystal";
 import type { MolecularAtom, UnitCell, Vec3 } from "./types";
@@ -94,16 +97,19 @@ function operationSet(operations: SymmetryOperation[], cell: UnitCell) {
   }
   return { has, size: entries.size, operations: unique };
 }
-function validateOperations(operations: SymmetryOperation[], cell: UnitCell, keys: ReturnType<typeof operationSet>) {
-  if (!keys.has(operation("x,y,z"))) throw new Error("The CIF symmetry table is missing the identity operation.");
+function matchesMetric(op: SymmetryOperation, cell: UnitCell) {
   const basis: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const dot = (a: Vec3, b: Vec3) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
-  for (const op of operations) {
-    const transformed = basis.map(point => fractionalToCartesian(op.rotation.map(row => dot(row, point)) as Vec3, cell));
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
-      if (Math.abs(dot(transformed[a], transformed[b]) - dot(cell[a], cell[b])) > 1e-3 * Math.hypot(...cell[a]) * Math.hypot(...cell[b])) throw new Error("The CIF symmetry operations do not match the unit-cell metric.");
-    }
+  const transformed = basis.map(point => fractionalToCartesian(op.rotation.map(row => dot(row, point)) as Vec3, cell));
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+    if (Math.abs(dot(transformed[a], transformed[b]) - dot(cell[a], cell[b])) > 1e-3 * Math.hypot(...cell[a]) * Math.hypot(...cell[b])) return false;
   }
+  return true;
+}
+
+function validateOperations(operations: SymmetryOperation[], cell: UnitCell, keys: ReturnType<typeof operationSet>) {
+  if (!keys.has(operation("x,y,z"))) throw new Error("The CIF symmetry table is missing the identity operation.");
+  if (!operations.every(op => matchesMetric(op, cell))) throw new Error("The CIF symmetry operations do not match the unit-cell metric.");
   // A partial symmetry table is not a complete unit cell. Check closure modulo
   // integer lattice translations rather than silently expanding an incomplete set.
   for (const a of operations) for (const b of operations) {
@@ -140,9 +146,9 @@ function siteIdentity(cell: UnitCell) {
   };
 }
 
-/** Materializes explicit CIF symmetry; it does not guess a space-group database.
- * Fractional sites become Cartesian angstrom in stable source-row/operator order. */
-export async function readCifCrystal(text: string, options: { block?: string } = {}) {
+export type CifReadOptions = { block?: string; inspect?: boolean; choice?: CifChoice };
+
+export async function readCifCrystal(text: string, options: CifReadOptions = {}) {
   if (text.length > 20_000_000) throw new Error("Crystal CIF input exceeds 20 MB.");
   const parsed = await parseCifText(text).run();
   if (parsed.isError) throw new Error(`Invalid CIF: ${parsed.message}`);
@@ -164,12 +170,31 @@ export async function readCifCrystal(text: string, options: { block?: string } =
     if (!Number.isInteger(number) || number < 1 || number > 230) throw new Error("The CIF space-group number must be between 1 and 230.");
     if (groupName && ![".", "?"].includes(groupName) && (number === 1) !== (groupName.replace(/\s/g, "").toUpperCase() === "P1")) throw new Error("The CIF space-group name and number disagree.");
   }
-  if (!symops && !(groupNumber === "1" || groupName?.replace(/\s/g, "").toUpperCase() === "P1")) throw new Error("Provide explicit symmetry operations for a non-P1 or unspecified space group.");
   if (symops && (symops.rowCount < 1 || symops.rowCount > 384)) throw new Error("CIF symmetry operations exceed the supported limit.");
-  const declaredOperations = symops ? Array.from({ length: symops.rowCount }, (_, index) => operation(symops.str(index))) : [operation("x,y,z")];
+  const tag = (value?: string) => value && value !== "." && value !== "?" ? value : undefined;
+  const hall = tag(cifField(block, "space_group_name_Hall", "space_group.name_Hall", "symmetry_space_group_name_Hall", "symmetry.space_group_name_Hall")?.str(0));
+  const full = tag(cifField(block, "space_group_name_H-M_full", "space_group.name_H-M_full")?.str(0));
+  let inferred: SpaceGroupSetting | undefined;
+  let settings: SpaceGroupSetting[] | undefined;
+  let declaredOperations: SymmetryOperation[];
+  if (symops) declaredOperations = Array.from({ length: symops.rowCount }, (_, index) => operation(symops.str(index)));
+  else if (!hall && !full && (groupNumber === "1" || groupName?.replace(/\s/g, "").toUpperCase() === "P1")) declaredOperations = [operation("x,y,z")];
+  else {
+    const candidates = await cifSettings({ hall, full, hm: tag(groupName), number: tag(groupNumber) ? Number(groupNumber) : undefined }, op => matchesMetric(op, cell));
+    const selected = options.choice?.hallNumber;
+    const chosen = selected !== undefined ? candidates.find(item => item.entry.hallNumber === selected) : candidates.length === 1 ? candidates[0] : undefined;
+    if (chosen) {
+      inferred = chosen.entry;
+      declaredOperations = chosen.operations;
+    } else {
+      if (!options.inspect || selected !== undefined) throw new Error("Choose a matching Hall setting in Crystal or provide explicit symmetry operations.");
+      settings = candidates.map(item => item.entry);
+      declaredOperations = [operation("x,y,z")];
+    }
+  }
   const keys = operationSet(declaredOperations, cell);
   const operations = keys.operations;
-  if (groupNumber && groupNumber !== "." && groupNumber !== "?" && ((cifNumber(groupNumber) === 1) !== (keys.size === 1))) throw new Error("The symmetry table disagrees with the CIF space-group number.");
+  if (!settings && groupNumber && groupNumber !== "." && groupNumber !== "?" && ((cifNumber(groupNumber) === 1) !== (keys.size === 1))) throw new Error("The symmetry table disagrees with the CIF space-group number.");
   if (groupName && ![".", "?"].includes(groupName) && groupName.replace(/\s/g, "").toUpperCase() === "P1"
     && (keys.size !== 1 || !keys.has(operation("x,y,z")))) throw new Error("The symmetry table disagrees with the CIF P1 space-group name.");
   validateOperations(operations, cell, keys);
@@ -183,27 +208,37 @@ export async function readCifCrystal(text: string, options: { block?: string } =
   const types = cifField(block, "atom_site_type_symbol", "atom_site.type_symbol");
   const labels = cifField(block, "atom_site_label", "atom_site.label", "atom_site.label_atom_id");
   const occupancies = cifField(block, "atom_site_occupancy", "atom_site.occupancy");
-  const disorder = [cifField(block, "atom_site_disorder_group", "atom_site.disorder_group"), cifField(block, "atom_site_disorder_assembly", "atom_site.disorder_assembly"), cifField(block, "atom_site_label_alt_id", "atom_site.label_alt_id")].filter(Boolean);
-  if ([types, labels, occupancies, ...disorder].some(value => value && value.rowCount !== count)) throw new Error("CIF atom metadata has inconsistent row counts.");
+  const groups = cifField(block, "atom_site_disorder_group", "atom_site.disorder_group");
+  const assemblies = cifField(block, "atom_site_disorder_assembly", "atom_site.disorder_assembly");
+  const altIds = cifField(block, "atom_site_label_alt_id", "atom_site.label_alt_id");
+  if ([types, labels, occupancies, groups, assemblies, altIds].some(value => value && value.rowCount !== count)) throw new Error("CIF atom metadata has inconsistent row counts.");
+  const rows = Array.from({ length: count }, (_, row) => ({
+    occupancy: occupancies ? cifNumber(occupancies.str(row)) : 1,
+    label: labels?.str(row) ?? `Atom${row + 1}`,
+    assembly: tag(assemblies?.str(row)) ?? "",
+    group: tag(groups?.str(row)) ?? tag(altIds?.str(row)) ?? "",
+  }));
+  const { disorder, include } = inspectSites(rows, options.choice);
+  if (disorder && !options.inspect) throw new Error("Resolve partially occupied or disordered CIF sites before building a supercell.");
   const atoms: MolecularAtom[] = [], sourceAtomIndices: number[] = [], atomLabels: string[] = [];
   const alreadyPresent = siteIdentity(cell);
+  const inspecting = Boolean(disorder || settings);
+  const expansion = inspecting ? [operation("x,y,z")] : operations;
   for (let row = 0; row < count; row++) {
-    const occupancy = occupancies ? cifNumber(occupancies.str(row)) : 1;
-    if (occupancy === 0) continue;
-    if (Math.abs(occupancy - 1) > 1e-8 || disorder.some(value => !["", ".", "?", "0"].includes(value!.str(row)))) throw new Error("Resolve partially occupied or disordered CIF sites before building a supercell.");
-    const type = types?.str(row), label = labels?.str(row) ?? `Atom${row + 1}`;
+    if (!rows[row].occupancy || !include(row)) continue;
+    const type = types?.str(row), label = rows[row].label;
     const symbol = type ? type.match(/^([A-Z][a-z]?)(?:\d*[+-])?$/)?.[1] : label.match(/^([A-Z][a-z]?)(?:\d.*|$)/)?.[1];
     if (!symbol || !ELEMENT_SYMBOLS.includes(symbol)) throw new Error(`CIF site ${label} has an unsupported or ambiguous element.`);
     const point = coordinates.map(value => cifNumber(value!.str(row))) as Vec3;
     const fraction = (fractional ? point : cartesianToFractional(point, cell)).map(wrap) as Vec3;
-    for (const op of operations) {
+    for (const op of expansion) {
       const transformed = apply(op, fraction).map(wrap) as Vec3;
-      if (alreadyPresent(transformed, symbol)) continue;
+      if (!inspecting && alreadyPresent(transformed, symbol)) continue;
       if (atoms.length >= 100_000) throw new Error("CIF symmetry expansion exceeds the 100000-atom limit.");
       const [x, y, z] = fractionalToCartesian(transformed, cell);
       atoms.push({ element: symbol, x, y, z }); sourceAtomIndices.push(row); atomLabels.push(label);
     }
   }
   if (!atoms.length) throw new Error("The CIF has no fully occupied atom sites.");
-  return { atoms, cell, title: block.header, sourceAtomIndices, atomLabels };
+  return { atoms, cell, title: block.header, sourceAtomIndices, atomLabels, inferred, settings, disorder };
 }

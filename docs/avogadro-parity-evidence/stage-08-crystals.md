@@ -206,7 +206,17 @@ already shows the analysed setting; choose 154 again, Fill unit cell: 9 atoms,
 P3_221 (154). Save that CIF and reopen: same 9 atoms. On `triclinic-molecule.xyz`
 any tolerance reports P1 (1). Error: open
 `tests/fixtures/crystal-symmetry/nacl-partial-occupancy.cif`; the panel shows the
-partial-occupancy refusal as an alert and offers no edits.
+half-occupied Na1 site and offers no full-cell edits.
+
+**CIF lookup and disorder.** Open `urea-symbol.cif` without explicit symmetry
+operations. Expect the same 16 atoms as in `urea.cif`. If several settings match
+both the declaration and cell metric, choose a Hall setting in Crystal before
+creating an ordered cell. Open `disorder-p21n.cif`, choose group 2 in assembly A,
+and use Create ordered cell. Expect 12 atoms and the O2 alternative in a fully
+occupied P1 draft. Undo restores the original CIF, including both alternatives.
+Unassigned partial sites and negative disorder groups remain inspection-only.
+A selected P1 model is an ordered approximation and loses the original disorder
+metadata when saved. Use Save As to retain the original file.
 
 **B5. POSCAR.** Open `CONTCAR`: rutile with the unit cell shown. Standard
 orientation: the source keeps its `Selective dynamics` block and `T T F` flags;

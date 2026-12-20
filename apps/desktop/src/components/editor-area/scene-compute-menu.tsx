@@ -136,6 +136,7 @@ export function SceneComputeMenu({ document, actions, iframeRef }: {
   if (!combined) {
     if (items.length) items.push({ kind: "separator" });
     if (assemblySourceFormat(document)) items.push({ kind: "item", id: "workbench-assembly", text: "Build biological assembly…", action: () => openWorkbenchDialog({ kind: "assembly", document }) });
+    if (assemblySourceFormat(document) === "pdb") items.push({ kind: "item", id: "workbench-pocket", text: "Minimize pocket…", action: () => openWorkbenchDialog({ kind: "pocket", document }) });
     if (hasPolymer) items.push({ kind: "item", id: "workbench-polymer", text: "Build polymer…", action: () => openWorkbenchDialog({ kind: "builder", builder: "polymer", document }) });
     for (const [builder, text] of BUILDERS) items.push({ kind: "item", id: `workbench-${builder}`, text, action: () => openWorkbenchDialog({ kind: "builder", builder, document }) });
   }

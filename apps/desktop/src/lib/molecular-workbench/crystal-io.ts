@@ -1,6 +1,6 @@
 import { parseCifText } from "@molstar/io/reader/cif/text/parser";
 import type { CifBlock } from "@molstar/io/reader/cif/data-model";
-import { readCifCrystal } from "./cif-crystal";
+import { readCifCrystal, type CifReadOptions } from "./cif-crystal";
 import { cartesianToFractional, readUnitCell } from "./crystal";
 import { symmetryOperationXyz, type CrystalSites, type SymmetryOperation } from "./crystal-symmetry";
 import { wholeMolecules } from "./periodic-bonds";
@@ -29,7 +29,7 @@ export function periodicCrystalFormat(extension: string, text: string): CrystalF
   return (extension === "cif" || extension === "mcif" || extension === "mmcif") && FRACTIONAL_SITES.test(text) ? "cif" : null;
 }
 /** A full cell plus what its file carried that the next write should keep. */
-export type CrystalDocument = CrystalSites & {
+export type CrystalDocument = CrystalSites & Partial<Pick<Awaited<ReturnType<typeof readCifCrystal>>, "settings" | "disorder" | "inferred">> & {
   title: string;
   /** POSCAR selective-dynamics flags, one per atom. */
   selectiveDynamics: [boolean, boolean, boolean][] | null;
@@ -65,10 +65,10 @@ function speciesKey(type: string | undefined, element: string) {
 const numbered = (atoms: readonly MolecularAtom[]) => atoms.map((atom, index) => `${atom.element}${index + 1}`);
 
 /**
- * Atoms of one explicit cell. CIF symmetry is expanded and partial occupancy or disorder
- * refused exactly as when the CIF opens; extended XYZ needs a single frame and a Lattice.
+ * Unless inspecting unresolved sites or settings, return a fully occupied cell.
+ * Extended XYZ needs a single frame and a Lattice.
  */
-export async function readCrystalDocument(source: CrystalSource): Promise<CrystalDocument> {
+export async function readCrystalDocument(source: CrystalSource, options?: CifReadOptions): Promise<CrystalDocument> {
   if (source.format === "xyz") {
     let parsed;
     try {
@@ -84,9 +84,10 @@ export async function readCrystalDocument(source: CrystalSource): Promise<Crysta
     const poscar = readPoscar(source.text);
     return { atoms: poscar.atoms, cell: poscar.cell, species: poscar.atoms.map((atom) => atom.element), labels: numbered(poscar.atoms), title: poscar.title, selectiveDynamics: poscar.selectiveDynamics };
   }
-  const crystal = await readCifCrystal(source.text);
+  const crystal = await readCifCrystal(source.text, options);
   const types = await cifTypeSymbols(source.text, crystal.title);
   return {
+    inferred: crystal.inferred, settings: crystal.settings, disorder: crystal.disorder,
     atoms: crystal.atoms, cell: crystal.cell, labels: crystal.atomLabels, title: crystal.title, selectiveDynamics: null,
     species: crystal.atoms.map((atom, index) => speciesKey(types?.[crystal.sourceAtomIndices[index]], atom.element)),
   };
@@ -100,8 +101,9 @@ export const WHOLE_MOLECULE_ATOM_LIMIT = 20_000;
  * by a CIF expansion or the file itself are moved by whole lattice vectors so every
  * finite molecule is whole and bonds across cell faces are drawn.
  */
-export async function readCrystalView(source: CrystalSource): Promise<CrystalDocument> {
-  return crystalView(await readCrystalDocument(source));
+export async function readCrystalView(source: CrystalSource, options?: CifReadOptions): Promise<CrystalDocument> {
+  const document = await readCrystalDocument(source, options);
+  return document.settings || document.disorder ? document : crystalView(document);
 }
 
 /** The cell of `readCrystalView` for an already read document. */

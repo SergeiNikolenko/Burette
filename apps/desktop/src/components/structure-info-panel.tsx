@@ -448,6 +448,10 @@ export function StructureInfoPanel({ gridFilterModel, document, textDocument, do
         />
       ) : null}
 
+      {!pluginSurface && document.renderer === "molstar" && (document.dockingRequest || ["pdb", "pdbqt", "cif", "mmcif", "bcif", "molx"].includes(document.extension.toLowerCase())) ? (
+        <Button variant="secondary" size="sm" onClick={() => { actions.setDockDocument("bottom", document.id); actions.openDockTab("bottom", "residues"); }}>Residue data &amp; alignment</Button>
+      ) : null}
+
       {!pluginSurface ? <FoldingResultsPanel state={foldingResult} actions={actions} /> : null}
 
       {!pluginSurface && !trajectoryDocument && !derivedTopology && !virtualScene ? <>

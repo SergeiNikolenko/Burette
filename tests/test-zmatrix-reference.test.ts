@@ -1,3 +1,4 @@
+import { buildBrowserWorker } from "./support/browser-worker-build";
 // The coordinate CLI against independent internal coordinates. Open Babel wrote
 // the Gaussian (`gzmat`) and MOPAC (`mopin`) definitions of RDKit conformers and
 // RDKit named their stereocentres; tests/support/regenerate-zmatrix-oracles.py
@@ -19,8 +20,7 @@ const cli = new URL("../scripts/burette-agent.mjs", import.meta.url).pathname;
 const oracle = JSON.parse(readFileSync(join(fixtures, "oracle.json"), "utf8")) as { cases: Record<string, Case> };
 const directory = mkdtempSync(join(tmpdir(), "zmatrix-reference-"));
 
-const built = await Bun.build({ entrypoints: [new URL("../apps/desktop/src/lib/workbench/reader-worker.ts", import.meta.url).pathname], target: "browser", format: "esm" });
-if (!built.success) throw new AggregateError(built.logs, "Reader worker build failed");
+const built = await buildBrowserWorker(new URL("../apps/desktop/src/lib/workbench/reader-worker.ts", import.meta.url));
 const workerFile = join(directory, "worker.js");
 await Bun.write(workerFile, built.outputs[0]);
 const NativeWorker = Worker;

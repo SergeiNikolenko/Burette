@@ -554,7 +554,130 @@
     }
   }
 
+  const matrixSessions = new WeakMap();
+  async function trajectoryMatrix(viewer, action, seek, validate) {
+    const plugin = viewer.plugin, state = plugin.state.data;
+    const { Structure, StructureElement } = window.molstar.lib.structure;
+    let session = matrixSessions.get(plugin);
+    const clear = () => {
+      if (!session?.overlay) return;
+      plugin.canvas3d?.remove(session.overlay);
+      session.overlay.destroy();
+      session.overlay = null;
+    };
+    if (action.mode === 'close') {
+      if (session?.token === action.token) {
+        clear();
+        matrixSessions.delete(plugin);
+      }
+      return {};
+    }
+    if (action.mode === 'start') {
+      const roots = plugin.managers.structure.hierarchy.current.structures;
+      if (roots.length !== 1 || roots[0].transform) throw new Error('Show a single untransformed trajectory before comparing frames.');
+      const root = roots[0], structure = root.cell.obj.data;
+      const modelCell = root.model?.cell;
+      const ref = modelCell?.transform.parent, trajectory = state.cells.get(ref)?.obj?.data;
+      if (!trajectory?.getFrameAtIndex || trajectory.frameCount < 2 || trajectory.frameCount !== action.count) throw new Error('Select a trajectory with matching atoms in every frame.');
+      const model = structure.models[0], h = model.atomicHierarchy;
+      if (structure.models.length !== 1 || structure.units.some(u => !u.conformation.operator.isIdentity)) throw new Error('Open one asymmetric unit to compare frames.');
+      const selected = new Set(), backbone = [], heavy = [], ca = [], ligand = [], all = [];
+      if (action.atoms === 'selection') StructureElement.Loci.forEachLocation(plugin.managers.structure.selection.getLoci(structure), loc => selected.add(loc.element));
+      for (let i = 0; i < h.atoms._rowCount; i++) {
+        const name = h.atoms.label_atom_id.value(i), element = h.atoms.type_symbol.value(i);
+        const chain = h.chainAtomSegments.index[i], entity = h.index.getEntityFromChain(chain);
+        const kind = model.entities.data.type.value(entity);
+        all.push(i);
+        if (kind === 'water' || element === 'H' || element === 'D') continue;
+        heavy.push(i);
+        if (kind === 'polymer') {
+          if (['CA','N','C','O'].includes(name)) backbone.push(i);
+          if (name === 'CA' && element === 'C') ca.push(i);
+        } else if (kind === 'non-polymer' && h.residueAtomSegments.offsets[h.residueAtomSegments.index[i]+1] - h.residueAtomSegments.offsets[h.residueAtomSegments.index[i]] > 1) ligand.push(i);
+      }
+      const sets = new Map([['ca',ca],['backbone',backbone],['heavy',heavy],['ligand',ligand],['all',all],['selection',[...selected].sort((a,b) => a-b)]]);
+      const key = action.atoms === 'auto' ? ca.length >= 3 ? 'ca' : heavy.length >= 3 ? 'heavy' : 'all' : action.atoms;
+      const measure = sets.get(key);
+      if (!measure?.length) throw new Error('No matching atoms. Select another group or select atoms in 3D.');
+      const fit = action.fit === 'none' ? [] : action.fit === 'backbone' ? backbone : measure;
+      if (action.fit !== 'none' && fit.length < 3) throw new Error('Fitting requires at least three atoms. Choose No fit or another group.');
+      const atoms = fit === measure ? measure : [...fit,...measure];
+      if (atoms.length > SCIENCE_ATOM_LIMIT) throw new Error('Select up to 10,000 atoms including fit and measurement groups.');
+      clear();
+      const token = crypto.randomUUID();
+      matrixSessions.set(plugin, { token, ref, trajectory, measure, atoms, modelRef: modelCell.transform.ref });
+      return { token, count: trajectory.frameCount, atoms: atoms.length, fit: fit.length, measure: measure.length, key,
+        elements: measure.map(atom => h.atoms.type_symbol.value(atom)),
+        periodic: !!model._dynamicPropertyData?.__BuretteIndexedTrajectoryFrame__?.frame.cell };
+    }
+    if (!session || action.token !== session.token) throw new Error('The trajectory changed. Compute the matrix again.');
+    const { trajectory, ref, atoms } = session;
+    const check = () => {
+      if (matrixSessions.get(plugin) !== session || state.cells.get(ref)?.obj?.data !== trajectory) throw new Error('The trajectory changed. Compute the matrix again.');
+    };
+    const read = async index => {
+      check();
+      if (!Number.isSafeInteger(index) || index < 0 || index >= trajectory.frameCount) throw new Error('Invalid trajectory frame.');
+      const task = trajectory.getFrameAtIndex(index);
+      const model = await (task.run ? task.run() : task);
+      check();
+      const h = model.atomicHierarchy, refH = trajectory.representative.atomicHierarchy;
+      if (h !== refH) {
+        const identity = (h,i) => {
+          const residue = h.residueAtomSegments.index[i];
+          return [h.atoms.type_symbol.value(i),h.atoms.label_atom_id.value(i),h.atoms.label_comp_id.value(i),h.atoms.label_alt_id.value(i),
+            h.residues.auth_seq_id.value(residue),h.residues.pdbx_PDB_ins_code.value(residue),h.chains.auth_asym_id.value(h.chainAtomSegments.index[i])].join('|');
+        };
+        if (h.atoms._rowCount !== refH.atoms._rowCount || atoms.some(i => identity(h,i) !== identity(refH,i))) throw new Error('Frames must contain the same atoms in matching order.');
+      }
+      return model;
+    };
+    if (action.mode === 'sample') {
+      if (!Array.isArray(action.frames) || !action.frames.length || action.frames.length > 16) throw new Error('Invalid frame batch.');
+      const samples = [];
+      for (const frame of action.frames) {
+        const model = await read(frame), { x,y,z } = model.atomicConformation;
+        const t = model._dynamicPropertyData?.__BuretteIndexedTrajectoryFrame__?.frame.time;
+        const positions = new Float32Array(atoms.length*3);
+        atoms.forEach((atom,k) => { positions[3*k]=x[atom]; positions[3*k+1]=y[atom]; positions[3*k+2]=z[atom]; });
+        samples.push({ frame, time: t?.unit === 'ps' ? t.value : null, positions });
+      }
+      return { samples };
+    }
+    check();
+    clear();
+    if (action.mode === 'clear') return {};
+    if (action.mode !== 'compare') throw new Error('Invalid trajectory operation.');
+    const moving = await read(action.b);
+    if (!Number.isInteger(action.a) || action.a < 0 || action.a >= trajectory.frameCount) throw new Error('Invalid reference frame.');
+    const outcome = await seek({ index: action.a + action.start });
+    if (!outcome.ok) throw new Error(outcome.message || 'Could not display this frame.');
+    check();
+    if (state.cells.get(session.modelRef)?.transform.params.modelIndex !== action.a) throw new Error('Pause playback and select this pair again.');
+    if (action.a === action.b) return {};
+    const full = Structure.ofModel(moving), subset = full.subsetBuilder(true), indices = new Set(session.measure);
+    for (const unit of full.units) for (const i of unit.elements) if (indices.has(i)) subset.addToUnit(unit.id,i);
+    const structure = Structure.transform(subset.getStructure(), validate(action.matrix));
+    const { registry, themes } = plugin.representation.structure;
+    const provider = registry.get(action.trace ? 'spacefill' : 'ball-and-stick');
+    const repr = provider.factory({ graphics: plugin.canvas3d.graphics, ...themes }, provider.getParams);
+    try {
+      repr.setTheme({ color: themes.colorThemeRegistry.create('uniform', { structure }, { value: 0xff9835 }),
+        size: themes.sizeThemeRegistry.create('physical', { structure }, {}) });
+      await repr.createOrUpdate({ alpha: 0.68, sizeFactor: action.trace ? 0.46 : 0.19 }, structure).run();
+      repr.setState({ pickable: false });
+      check();
+      plugin.canvas3d.add(repr);
+      session.overlay = repr;
+    } catch (error) {
+      repr.destroy();
+      throw error;
+    }
+    return {};
+  }
+
   window.BuretteSceneFiles = {
+    trajectoryMatrix,
     loadModels,
     checkTrajectoryCount,
     livePaths,

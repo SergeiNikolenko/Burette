@@ -98,7 +98,15 @@ pub(crate) fn read_folding_result_bundle(path: String) -> Result<FoldingResultBu
 
 fn read_folding_result_bundle_impl(path: PathBuf) -> Result<FoldingResultBundle, String> {
     let input = dunce::canonicalize(&path).map_err(|err| format!("{}: {err}", path.display()))?;
-    let roots = candidate_roots(&input)?;
+    let mut roots = candidate_roots(&input)?;
+    if let Some(i) = roots.iter().position(|r| r.join("report.json").is_file()) {
+        roots[..=i].rotate_right(1);
+    } else if roots.len() > 1
+        && seed_for_path(&roots[0]).is_some()
+        && seed_for_path(&roots[1]).is_none()
+    {
+        roots.swap(0, 1);
+    }
     for root in roots.iter() {
         let bundle = scan_folding_root(root, &input)?;
         if !folding_bundle_has_content(&bundle) {
@@ -119,7 +127,7 @@ fn scan_folding_root(root: &Path, input: &Path) -> Result<FoldingResultBundle, S
         .filter(|entry| folding_artifact_kind(entry).is_some())
         .cloned()
         .collect();
-    if folding_artifacts.is_empty() {
+    if folding_artifacts.is_empty() && !is_alphafold_db_model(input) {
         return Ok(empty_bundle(root, input, Vec::new()));
     }
     let structures: Vec<FileEntry> = files
@@ -127,19 +135,78 @@ fn scan_folding_root(root: &Path, input: &Path) -> Result<FoldingResultBundle, S
         .filter(|entry| is_structure_extension(&entry.extension))
         .cloned()
         .collect();
+    let report = folding_artifacts
+        .iter()
+        .find(|a| a.path == root.join("report.json") && a.byte_count <= 8388608)
+        .and_then(|a| serde_json::from_slice::<Value>(&fs::read(&a.path).ok()?).ok())
+        .filter(|r| r["schema"] == "cofolding-report-v2" && r["samples"].is_array());
+    let mut samples = std::collections::HashMap::new();
+    if let Some(rows) = report.as_ref().and_then(|r| r["samples"].as_array()) {
+        for row in rows {
+            if let Some(file) = row["cif"].as_str() {
+                samples.insert(root.join(file), row);
+            }
+        }
+        if input.is_file() && input != root.join("report.json") && !samples.contains_key(input) {
+            return Ok(empty_bundle(root, input, Vec::new()));
+        }
+    }
     let mut warnings = Vec::new();
+    if report.as_ref().is_some_and(|r| r["status"] == "partial") {
+        warnings.push("Partial CofoldKit run. Some engines did not return models.".into());
+    }
     let mut models = Vec::new();
     for (index, structure) in structures.iter().enumerate() {
-        let model_index = model_index_for_path(&structure.path);
-        let seed = seed_for_path(&structure.path);
-        let artifacts = matching_artifacts(structure, model_index, &structures, &folding_artifacts);
-        if artifacts.is_empty() {
+        let sample = samples.get(&structure.path).copied();
+        if report.is_some() && sample.is_none() {
             continue;
         }
-        let (metrics, plddt_profile, matrix_preview, model_warnings) =
-            model_outputs_for_artifacts(&artifacts);
+        let model_index = model_index_for_path(&structure.path);
+        let seed = sample
+            .and_then(|row| row["seed"].as_u64())
+            .map(|n| n as usize)
+            .or_else(|| seed_for_path(&structure.path));
+        let artifacts = matching_artifacts(structure, model_index, &structures, &folding_artifacts);
+        if artifacts.is_empty() && sample.is_none() && !is_alphafold_db_model(&structure.path) {
+            continue;
+        }
+        let (mut metrics, plddt_profile, matrix_preview, model_warnings) =
+            model_outputs_for_artifacts(if sample.is_some() && structure.path != input {
+                &[]
+            } else {
+                &artifacts
+            });
         warnings.extend(model_warnings);
-        let backend = backend_for_model(structure, &artifacts, root);
+        let backend = if let Some(row) = sample {
+            let mut keys = HashSet::new();
+            metrics.clear();
+            for key in [
+                "score",
+                "rank",
+                "ptm",
+                "iptm",
+                "plddt",
+                "ligand_plddt",
+                "ligand_pae",
+                "affinity_pred_value",
+                "affinity_probability_binary",
+                "affinity_p_activity",
+                "affinity_binary_logit",
+            ] {
+                if let Some(value) = row[key].as_f64() {
+                    add_metric(
+                        &mut metrics,
+                        &mut keys,
+                        key.into(),
+                        metric_label(key),
+                        value,
+                    );
+                }
+            }
+            row["engine"].as_str().unwrap_or("CofoldKit").to_owned()
+        } else {
+            backend_for_model(structure, &artifacts, root)
+        };
         let title = model_title(&backend, index, model_index, seed);
         models.push(FoldingModel {
             id: format!("folding:{}:{index}", structure.path.display()),
@@ -159,7 +226,12 @@ fn scan_folding_root(root: &Path, input: &Path) -> Result<FoldingResultBundle, S
         .iter()
         .map(folding_artifact)
         .collect::<Vec<_>>();
-    let source = source_for_root(root, &models, &artifacts);
+    models.sort_by_key(|m| m.structure_path != input.to_string_lossy());
+    let source = if report.is_some() {
+        "CofoldKit".into()
+    } else {
+        source_for_root(root, &models, &artifacts)
+    };
     Ok(FoldingResultBundle {
         root_path: root.to_string_lossy().to_string(),
         title: root
@@ -188,6 +260,10 @@ fn model_outputs_for_artifacts(
     let mut matrix_preview = None;
     let mut warnings = Vec::new();
     for artifact in artifacts {
+        if artifact.byte_count > 64 * 1024 * 1024 {
+            warnings.push(format!("Skipped {} (over 64 MiB)", artifact.title));
+            continue;
+        }
         if artifact.extension == "json" {
             match fs::read_to_string(&artifact.path)
                 .ok()
@@ -347,11 +423,15 @@ fn plddt_profile_for_json(value: &Value, artifact: &FileEntry) -> Option<Folding
     let payload = json_object_payload(value)?;
     let values = numeric_vector(
         payload
-            .get("plddt")
+            .get("confidenceScore")
+            .or_else(|| payload.get("plddt"))
             .or_else(|| payload.get("plddts"))
             .or_else(|| payload.get("predicted_lddt"))?,
     )?;
-    let scale = values.iter().copied().fold(0.0f64, f64::max) <= 1.5;
+    if values.iter().any(|v| !(0.0..=100.0).contains(v)) {
+        return None;
+    }
+    let scale = payload.get("confidenceScore").is_none() && values.iter().all(|v| *v <= 1.0);
     let values = values
         .into_iter()
         .map(|value| if scale { value * 100.0 } else { value })
@@ -636,18 +716,81 @@ fn matching_artifacts(
         .and_then(|value| value.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let mut matches = Vec::new();
-    for artifact in artifacts {
-        let lower_path = artifact.path.to_string_lossy().to_ascii_lowercase();
-        let model_match = model_index
-            .map(|index| filename_mentions_model(&lower_path, index))
-            .unwrap_or(false);
-        let stem_match = !structure_stem.is_empty() && lower_path.contains(&structure_stem);
-        if structures.len() == 1 || model_match || stem_match {
-            matches.push(artifact.clone());
-        }
-    }
-    matches
+    let stem = structure_stem.trim_end_matches("_model");
+    let folder = structure.path.parent();
+    let siblings = structures
+        .iter()
+        .filter(|entry| entry.path.parent() == folder)
+        .count();
+    let seed = seed_for_path(&structure.path);
+    artifacts
+        .iter()
+        .filter(|artifact| {
+            if artifact.title == "report.json" || artifact.path.parent() != folder {
+                return false;
+            }
+            let name = artifact.title.to_ascii_lowercase();
+            if let Some(prefix) = stem
+                .split_once("-model_v")
+                .filter(|_| stem.starts_with("af-"))
+            {
+                return ["confidence", "predicted_aligned_error"]
+                    .iter()
+                    .any(|kind| name == format!("{}-{kind}_v{}.json", prefix.0, prefix.1));
+            }
+            let id = model_index_for_path(&artifact.path);
+            let artifact_seed = seed_for_path(&artifact.path);
+            if (artifact_seed.is_some() && artifact_seed != seed)
+                || (id.is_some() && model_index.is_some() && id != model_index)
+            {
+                return false;
+            }
+            let base = name
+                .rsplit_once('.')
+                .map_or(name.as_str(), |(name, _)| name);
+            if base == stem {
+                return true;
+            }
+            [
+                "confidence",
+                "confidences",
+                "confidences_aggregated",
+                "summary_confidences",
+                "full_data",
+                "scores",
+                "score",
+                "plddt",
+                "pae",
+                "pde",
+                "affinity",
+                "af3_pae_plot",
+                "predicted_aligned_error",
+            ]
+            .iter()
+            .any(|&key| {
+                if siblings == 1 && base == key {
+                    return true;
+                }
+                if siblings == 1
+                    && stem == "boltz"
+                    && (base == format!("{key}_reflig") || base == format!("{key}_reflig_model_0"))
+                {
+                    return true;
+                }
+                if let Some(index) = model_index {
+                    if let Some(prefix) = stem.strip_suffix(&format!("_model_{index}")) {
+                        if base == format!("{prefix}_{key}_{index}") {
+                            return true;
+                        }
+                    }
+                }
+                ['_', '-', '.'].iter().any(|sep| {
+                    base == format!("{stem}{sep}{key}") || base == format!("{key}{sep}{stem}")
+                })
+            })
+        })
+        .cloned()
+        .collect()
 }
 
 fn folding_bundle_has_content(bundle: &FoldingResultBundle) -> bool {
@@ -692,6 +835,19 @@ fn source_for_root(root: &Path, models: &[FoldingModel], artifacts: &[FoldingArt
     "Folding result bundle".to_string()
 }
 
+fn is_alphafold_db_model(path: &Path) -> bool {
+    let title = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    title
+        .strip_prefix("af-")
+        .and_then(|name| name.strip_suffix(".cif"))
+        .and_then(|name| name.split_once("-model_v"))
+        .is_some_and(|(prefix, version)| prefix.contains("-f") && version.parse::<u32>().is_ok())
+}
+
 fn backend_for_model(structure: &FileEntry, artifacts: &[FileEntry], root: &Path) -> String {
     let combined = std::iter::once(structure.path.to_string_lossy().to_string())
         .chain(
@@ -703,6 +859,12 @@ fn backend_for_model(structure: &FileEntry, artifacts: &[FileEntry], root: &Path
         .collect::<Vec<_>>()
         .join("\n")
         .to_ascii_lowercase();
+    if is_alphafold_db_model(&structure.path) {
+        return "AlphaFold DB".into();
+    }
+    if combined.contains("_confidences_aggregated") || combined.contains("openfold3") {
+        return "OpenFold 3".into();
+    }
     if combined.contains("boltz") || combined.contains("affinity_") {
         return "Boltz".to_string();
     }
@@ -757,6 +919,7 @@ fn folding_artifact(entry: &FileEntry) -> FoldingArtifact {
 fn folding_artifact_kind(entry: &FileEntry) -> Option<&'static str> {
     let lower = entry.title.to_ascii_lowercase();
     match entry.extension.as_str() {
+        "json" if lower.contains("predicted_aligned_error") => Some("pae"),
         "json" if lower.contains("confidence") || lower.contains("score") => Some("confidence"),
         "json" if lower.contains("affinity") => Some("affinity"),
         "json" => Some("metadata"),
@@ -877,19 +1040,6 @@ fn seed_for_path(path: &Path) -> Option<usize> {
     digits_after_any(&lower, &["seed_", "seed-"])
 }
 
-fn filename_mentions_model(lower_path: &str, index: usize) -> bool {
-    [
-        format!("model_idx_{index}"),
-        format!("model_idx-{index}"),
-        format!("model_{index}"),
-        format!("model-{index}"),
-        format!("sample_{index}"),
-        format!("sample-{index}"),
-    ]
-    .iter()
-    .any(|needle| lower_path.contains(needle))
-}
-
 fn digits_after_any(value: &str, needles: &[&str]) -> Option<usize> {
     needles.iter().find_map(|needle| {
         let start = value.find(needle)? + needle.len();
@@ -926,6 +1076,9 @@ fn is_confidence_metric(key: &str) -> bool {
         key,
         "ptm"
             | "iptm"
+            | "sample_ranking_score"
+            | "gpde"
+            | "disorder"
             | "ranking_score"
             | "ranking_confidence"
             | "confidence_score"
@@ -946,6 +1099,9 @@ fn is_confidence_metric(key: &str) -> bool {
 
 fn metric_label(key: &str) -> String {
     match key {
+        "plddt" => "pLDDT".into(),
+        "ligand_pae" => "Ligand PAE (Å)".into(),
+        "ligand_plddt" => "Ligand pLDDT".into(),
         "ptm" => "pTM".to_string(),
         "iptm" => "ipTM".to_string(),
         "ranking_score" => "Ranking".to_string(),
@@ -976,6 +1132,9 @@ fn metric_label(key: &str) -> String {
 }
 
 fn format_metric_value(key: &str, value: f64) -> String {
+    if key == "rank" {
+        return format!("{value:.0}");
+    }
     if (key.contains("probability") || key.contains("confidence") || key.contains("fraction"))
         && (0.0..=1.0).contains(&value)
     {
@@ -1106,6 +1265,62 @@ mod tests {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
         bytes
+    }
+
+    #[test]
+    fn selects_opened_cofoldkit_sample_without_cross_pairing() {
+        let dir = temp_dir("cofoldkit");
+        let nested = dir.join("engines");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("ab_model.cif"), "data_model").unwrap();
+        fs::write(nested.join("abc_model.cif"), "data_model").unwrap();
+        fs::write(nested.join("abc_scores.json"), r#"{"plddt":[99,90]}"#).unwrap();
+        fs::write(
+            dir.join("report.json"),
+            r#"{"schema":"cofolding-report-v2","samples":[
+            {"engine":"openfold3","cif":"engines/abc_model.cif","seed":1},
+            {"engine":"other","cif":"engines/ab_model.cif","seed":0,"ptm":0.82}
+        ]}"#,
+        )
+        .unwrap();
+        let bundle = read_folding_result_bundle_impl(nested.join("ab_model.cif")).unwrap();
+        assert_eq!(bundle.source, "CofoldKit");
+        assert_eq!(bundle.models.len(), 2);
+        assert_eq!(bundle.models[0].backend, "other");
+        assert_eq!(bundle.models[0].seed, Some(0));
+        assert!(bundle.models[0].plddt_profile.is_none());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn ignores_unrelated_scored_models_and_keeps_db_confidence_in_percent() {
+        let dir = temp_dir("confidence");
+        let target = dir.join("target_model.cif");
+        fs::write(&target, "data_target").unwrap();
+        fs::write(dir.join("unrelated_scores.json"), r#"{"ptm":0.5}"#).unwrap();
+        assert!(super::scan_folding_root(&dir, &target)
+            .unwrap()
+            .models
+            .is_empty());
+        fs::write(dir.join("target_backup_model.cif"), "data_backup").unwrap();
+        fs::write(dir.join("target_backup_scores.json"), r#"{"ptm":0.8}"#).unwrap();
+        let paired = super::scan_folding_root(&dir, &target).unwrap();
+        assert_eq!(paired.models.len(), 1);
+        assert_eq!(paired.models[0].structure_title, "target_backup_model.cif");
+        let model = dir.join("AF-P69905-F1-model_v6.cif");
+        let confidence = dir.join("AF-P69905-F1-confidence_v6.json");
+        fs::write(&model, "data_af").unwrap();
+        fs::write(&confidence, r#"{"confidenceScore":[0.4,1.0]}"#).unwrap();
+        let db = super::scan_folding_root(&dir, &model).unwrap();
+        assert_eq!(
+            db.models[0].plddt_profile.as_ref().unwrap().values,
+            vec![0.4, 1.0]
+        );
+        fs::write(&confidence, r#"{"confidenceScore":[101]}"#).unwrap();
+        assert!(super::scan_folding_root(&dir, &model).unwrap().models[0]
+            .plddt_profile
+            .is_none());
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

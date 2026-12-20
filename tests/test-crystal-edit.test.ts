@@ -191,3 +191,67 @@ test("the crystal worker runs edits and lists the 530 space-group settings", asy
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   await expect(runCrystalTask({ action: "edit", source: source("urea.cif"), edit: { kind: "scale-volume", volume: 0 } })).rejects.toThrow("between 0.1 and 10");
 });
+
+test("the CIF setting and conformer are resolved before editing the ordered cell", async () => {
+  const input = source("disorder-p21n.cif");
+  const inspected = await readCrystalView(input, { inspect: true });
+  expect(inspected.inferred?.hallNumber).toBe(82);
+  expect(inspected.disorder?.options).toEqual([{ assembly: "A", groups: [
+    { group: "1", count: 1, min: 0.7, max: 0.7 }, { group: "2", count: 1, min: 0.3, max: 0.3 },
+  ] }]);
+  await expect(readCrystalDocument(input, { choice: { groups: [] } })).rejects.toThrow("Choose a group");
+  for (const group of ["1", "2"]) {
+    const ordered = await readCrystalDocument(input, { choice: { groups: [["A", group]] } });
+    const explicit = input.text.replace("loop_", "loop_\n_space_group_symop_operation_xyz\n'x,y,z'\n'-x+1/2,y+1/2,-z+1/2'\n'-x,-y,-z'\n'x+1/2,-y+1/2,z+1/2'\nloop_")
+      .replace(/^O[12].+$/gmu, line => line.endsWith(group) ? line.split(" ").slice(0, 5).join(" ") + " 1 . ." : "");
+    const xyz = (doc: typeof ordered) => doc.atoms.map(({ element, x, y, z }) => [element, x.toFixed(6), y.toFixed(6), z.toFixed(6)].join(" ")).sort();
+    expect(ordered.atoms).toHaveLength(12);
+    expect(xyz(ordered)).toEqual(xyz(await readCrystalDocument({ ...input, text: explicit })));
+    expect(xyz(await readCrystalDocument({ ...input, text: writeCrystalDocument("cif", ordered) }))).toEqual(xyz(ordered));
+  }
+});
+
+test("multiple settings require an explicit choice and must agree with the cell and group", async () => {
+  const input = source("disorder-p21n.cif");
+  const text = input.text.replace("108", "90").replace(/^O[12].+$/gmu, "");
+  const sourceCif = { ...input, text };
+  await expect(readCrystalDocument(sourceCif)).rejects.toThrow("Hall setting");
+  const inspection = await readCrystalView(sourceCif, { inspect: true });
+  expect(inspection.settings?.map(s => s.hallNumber)).toEqual([82, 85, 88]);
+  expect((await readCrystalDocument(sourceCif, { choice: { groups: [], hallNumber: 85 } })).atoms).toHaveLength(8);
+  await expect(readCrystalDocument(sourceCif, { choice: { groups: [], hallNumber: 81 } })).rejects.toThrow("Hall setting");
+  await expect(readCrystalDocument({ ...input, text: text.replace("number 14", "number 15") })).rejects.toThrow("conflicting");
+});
+
+test("unassigned and mixed occupancy are inspectable but never silently converted", async () => {
+  const input = source("disorder-p21n.cif");
+  const text = input.text.replace(/^O1.+$/mu, "Fe1 Fe .45 .27 .34 .5 . .").replace(/^O2.+$/mu, "Mn1 Mn .45 .27 .34 .5 . .");
+  const read = { ...input, text };
+  const view = await readCrystalView(read, { inspect: true });
+  expect(view.disorder?.partial.map(site => [site.label, site.occupancy])).toEqual([["Fe1", 0.5], ["Mn1", 0.5]]);
+  await expect(readCrystalDocument(read, { choice: { groups: [] } })).rejects.toThrow("unassigned");
+  await expect(readCrystalView({ ...read, text: text.replace(".5 . .", "1.2 . .") }, { inspect: true })).rejects.toThrow("Invalid occupancy");
+});
+
+test("cubic origin choices remain distinct even with the same cell metric", async () => {
+  const input = source("disorder-p21n.cif");
+  const text = input.text.replace(/_(cell_length_[abc]) \d+/gu, "_$1 10").replace("108", "90")
+    .replace("P 21/n", "F d -3 m").replace("number 14", "number 227").replace(/^O[12].+$/gmu, "");
+  const read = { ...input, text };
+  const inspection = await readCrystalView(read, { inspect: true });
+  expect(inspection.settings?.map(s => s.hallNumber)).toEqual([525, 526]);
+  for (const setting of inspection.settings!) {
+    const stated = await readCrystalDocument({ ...read, text: text.replace("-3 m", `-3 m:${setting.setting}`) });
+    expect(stated.inferred?.hallNumber).toBe(setting.hallNumber);
+  }
+});
+
+test("alternate IDs without a declared assembly never become a global conformer", async () => {
+  const input = source("disorder-p21n.cif");
+  const text = input.text.replace("_atom_site_disorder_group", "_atom_site_label_alt_id")
+    .replace("A 1", ". A").replace("A 2", ". B");
+  const read = { ...input, text };
+  const view = await readCrystalView(read, { inspect: true });
+  expect(view.disorder?.partialCount).toBe(2);
+  await expect(readCrystalDocument(read, { choice: { groups: [["", "A"]] } })).rejects.toThrow("unassigned");
+});

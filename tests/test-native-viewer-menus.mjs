@@ -175,9 +175,13 @@ const events = [];
   document.body.append(menu);
   const bindings = { window, document, activeConfig: {}, resolveViewerTheme: () => 'dark',
     sceneTreeIconElement: () => document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-    viewportPlugin: () => ({ canvas3d: { camera: { state: { mode: 'orthographic' } } } }),
+    viewportPlugin: () => ({
+      canvas3d: { camera: { state: { mode: 'orthographic' } } },
+      managers: { structure: { hierarchy: { current: { structures: [{cell:{obj:{data:{elementCount:10}}}}] } },
+        selection: { getStructure: () => undefined } } },
+    }),
     APP_ICON_DATA: { Check: [] }, SCENE_TREE_ICON: { focus: [], restore: [] }, VIEWPORT_ICON: { layFlat: [] } };
-  new Function(...Object.keys(bindings), cameraViewsSource + ['viewportMenuItem', 'appendMolstarPresetMenuSeparator', 'viewportScreenshotChoice', 'viewportCameraMenu'].map(source).join('\n')
+  new Function(...Object.keys(bindings), cameraViewsSource + ['viewportMenuItem', 'appendMolstarPresetMenuSeparator', 'viewportScreenshotChoice', 'inertiaTargets', 'viewportCameraMenu'].map(source).join('\n')
     + '; viewportCameraMenu(document.getElementById("buret-viewport-menu"));')(...Object.values(bindings));
   const rows = [...menu.querySelectorAll('button')];
   assert.equal(menu.classList.contains('buret-tree-menu'), false);
@@ -187,8 +191,9 @@ const events = [];
     // The projection rows show the live camera mode.
     ['Perspective', 'camera-projection', 'menuitemradio', 'false'], ['Orthographic', 'camera-projection', 'menuitemradio', 'true'],
     ...['+X', '−X', '+Y', '−Y', '+Z', '−Z'].map(axis => [`View from ${axis}`, 'camera-view-axis', 'menuitem', null]),
+    ...['+P1', '−P1', '+P2', '−P2', '+P3', '−P3'].map(axis => ['Principal axis ' + axis, 'camera-principal', 'menuitem', null]),
   ]);
-  assert.equal(menu.querySelectorAll('[role="separator"]').length, 2);
+  assert.equal(menu.querySelectorAll('[role="separator"]').length, 3);
   rows[1].disabled = true;
   rows[0].focus();
   const last = rows.at(-1);

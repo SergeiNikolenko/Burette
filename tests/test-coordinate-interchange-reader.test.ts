@@ -1,3 +1,4 @@
+import { buildBrowserWorker } from "./support/browser-worker-build";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, unlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,8 +10,7 @@ import { readWorkbenchSource } from "../apps/desktop/src/lib/workbench/structure
 import recovered from "../docs/avogadro-parity-evidence/state-only-recovered-geometry.cif.json";
 import type { ViewerDocument } from "../apps/desktop/src/types";
 
-const built = await Bun.build({ entrypoints: [new URL("../apps/desktop/src/lib/workbench/reader-worker.ts", import.meta.url).pathname], target: "browser", format: "esm" });
-if (!built.success) throw new AggregateError(built.logs, "Reader worker build failed");
+const built = await buildBrowserWorker(new URL("../apps/desktop/src/lib/workbench/reader-worker.ts", import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), "coordinate-reader-")), file = join(directory, "worker.js");
 await Bun.write(file, built.outputs[0]);
 const NativeWorker = Worker;

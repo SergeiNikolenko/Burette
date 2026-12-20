@@ -12,7 +12,7 @@ export type MovieSettings = { seconds: number; fps: (typeof MOVIE_FRAME_RATES)[n
 const baseName = (document: ViewerDocument) => safeExportFileName(document.title.replace(/\.[^.]+$/u, "") || "scene");
 
 /** Saves base64 bytes through the Mac app's save panel, or as a browser download. Returns false when cancelled. */
-async function saveBytes(name: string, base64: string, mimeType: string, filter: { name: string; extensions: string[] }) {
+export async function saveBytes(name: string, base64: string, mimeType: string, filter: { name: string; extensions: string[] }) {
   if (!isTauriRuntime()) { downloadBase64File(name, base64, mimeType); return true; }
   const outputPath = await save({ title: `Export ${filter.name}`, defaultPath: name, filters: [filter] });
   if (!outputPath) return false;

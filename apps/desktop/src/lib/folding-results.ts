@@ -15,6 +15,7 @@ export async function readFoldingResultBundle(path: string): Promise<FoldingResu
 
 export function hasFoldingResultContent(bundle: FoldingResultBundle | null) {
   if (!bundle) return false;
+  if (bundle.source === "CofoldKit" || bundle.models[0]?.backend === "AlphaFold DB") return true;
   // A structure sitting next to a stray JSON sidecar (e.g. an xTB run marker) is
   // not a folding result. The backend classifies any loose .json as "metadata"
   // and would otherwise show the whole folder as folding output. Require real
