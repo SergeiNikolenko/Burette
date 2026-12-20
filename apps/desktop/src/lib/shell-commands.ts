@@ -1,8 +1,9 @@
+import { openAlphaFoldSearch } from "../stores/ui-store";
 import { polymerSourceFormat } from "./workbench/polymer-tool";
 import { openWorkbenchDialog } from "./workbench/dialog-store";
 import { inputExportSupportsDocument } from "./workbench/structure";
 import type { ShellActions, ShellViewState } from "../components/types";
-import { parsePdbFetchCommand, parseSmilesCommand } from "./structure-fetch";
+import { parseAlphaFoldQuery, parsePdbFetchCommand, parseSmilesCommand } from "./structure-fetch";
 import { fileManagerReference, isMacPlatform, revealInFileManagerLabel } from "./platform";
 import type { ViewerPreferences } from "../types";
 import { postGridCommand } from "./viewer-bridge";
@@ -44,6 +45,13 @@ export function buildShellCommands(
       description: "Choose molecular structure files",
       run: actions.chooseFiles,
     },
+    ...(parseAlphaFoldQuery(query) ? [] : [{
+      id: "database.retrieve-alphafold",
+      group: "Database",
+      label: "AlphaFold DB by UniProt ID…",
+      description: "Database · Enter an accession, e.g. af P69905",
+      run: openAlphaFoldSearch,
+    }]),
     ...shellCommandsForQuery(query, actions),
     ...(polymerSourceFormat(state.activeDocument) ? [{
       id: "workbench-polymer", group: "Suggested", label: "Build polymer…", description: "",
@@ -336,6 +344,22 @@ export function shellCommandsForQuery(query: string, actions: ShellActions): She
   const fetchCommand = parsePdbFetchCommand(query);
   const smilesCommand = parseSmilesCommand(query);
   const items: ShellCommand[] = [];
+  const prediction = parseAlphaFoldQuery(query);
+  if (prediction) {
+    const { accession, fragment } = prediction;
+    items.push({
+      id: "fetch-alphafold-" + accession + "-" + fragment,
+      group: "Commands",
+      label: "Fetch " + (fragment === 1 ? accession : "AF-" + accession + "-F" + fragment) + " from AlphaFold DB",
+      description: "Command: " + query.trim() + " · Model, pLDDT and PAE",
+      run: async () => {
+        const { fetchAlphaFoldModel } = await import("./alphafold-db");
+        const { toast } = await import("../components/ui/toast");
+        toast.add({ title: "Fetching " + accession + " from AlphaFold DB…", type: "info" });
+        await actions.openStructurePaths([await fetchAlphaFoldModel(prediction)], { rendererMode: "molstar" });
+      },
+    });
+  }
   if (fetchCommand) {
     items.push({
       id: `fetch-pdb-${fetchCommand.pdbId}`,

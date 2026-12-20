@@ -1,5 +1,6 @@
 pub(crate) mod action_journal;
 pub(crate) mod agent_integration;
+pub(crate) mod alphafold_db;
 pub(crate) mod app_preferences;
 pub(crate) mod avogadro_plugins;
 pub(crate) mod chemical_editors;

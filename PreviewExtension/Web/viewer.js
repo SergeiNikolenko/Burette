@@ -34345,6 +34345,14 @@ ${config.label || 'structure'} (${formatLabel}${size ? `, ${size}` : ''})`);
     }
     try {
       if (prepared.kind !== 'session') await applyConfiguredMolstarPreset(viewer, activeConfig || config);
+      if (prepared.kind !== 'session' && /(?:^|[\\/])AF-[A-Z0-9]+-F\d+-model_v\d+\.cif$/iu.test(config.sourcePath || config.label || '')) {
+        for (const structure of molstarCurrentStructures(viewer)) {
+          const names = structure.cell?.obj?.data?.models?.[0]?.sourceData?.data?.frame?.categoryNames;
+          if (names?.includes('ma_qa_metric_local')) {
+            await viewer.plugin.managers.structure.component.updateRepresentationsTheme(structure.components, { color: 'plddt-confidence' });
+          }
+        }
+      }
     } catch (error) {
       debug('Configured Mol* preset failed: ' + (error?.message || String(error)));
       if (window.BuretteNativeFirstFrame) throw error;

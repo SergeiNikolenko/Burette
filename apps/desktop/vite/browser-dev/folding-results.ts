@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, readdirSync, statSync, type Dirent, type Stats } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, isAbsolute } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import type { ViteDevServer } from "vite";
 
+import { registerAlphaFoldDownload } from "./alphafold-db";
 import { sendJson, sendJsonError } from "./http";
 
 type BrowserDevNumpyArraySummary = {
@@ -83,6 +84,7 @@ export function registerBrowserDevFoldingResultRoute(
   server: ViteDevServer,
   options: BrowserDevFoldingResultRouteOptions,
 ) {
+  registerAlphaFoldDownload(server);
   server.middlewares.use("/__burette/folding-result", async (req, res) => {
     if ((req.method || "GET").toUpperCase() !== "GET") {
       sendJson(res, 405, { error: "Method not allowed" });

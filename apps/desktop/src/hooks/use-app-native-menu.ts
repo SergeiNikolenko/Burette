@@ -1,3 +1,4 @@
+import { openAlphaFoldSearch } from "../stores/ui-store";
 import { adjacentMainTabId } from "../stores/molecule-store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -744,6 +745,7 @@ export function useAppNativeMenu({
       case "database.search-building-blocks": actions.openDatabaseQuery("building-blocks"); return;
       case "database.search-chemspace": actions.openDatabaseQuery("chemspace"); return;
       case "database.search-google-patents": actions.openDatabaseQuery("patents"); return;
+      case "database.retrieve-alphafold": openAlphaFoldSearch(); return;
       case "database.retrieve-url": actions.openDatabaseQuery("url"); return;
       case "database.retrieve-sql": actions.openDatabaseQuery("sql"); return;
       case "view.navigate-back": actions.navigateBack(); return;
