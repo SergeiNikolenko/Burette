@@ -1,11 +1,10 @@
-import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-const require = createRequire(import.meta.url);
 
 /** Bundles a module worker for the browser like Vite does, including `?url` asset imports as file URLs. */
-export async function buildBrowserWorker(entry: URL) {
+export async function buildBrowserWorker(entry: URL, loaded?: string[]) {
   const built = await Bun.build({ entrypoints: [entry.pathname], target: "browser", format: "esm", plugins: [{ name: "asset-url", setup(build) {
-    build.onResolve({ filter: /\?url$/u }, args => ({ path: require.resolve(args.path.slice(0, -4)), namespace: "asset-url" }));
+    if (loaded) build.onLoad({ filter: /\.[cm]?[jt]sx?$/u }, ({ path }) => { loaded.push(path); });
+    build.onResolve({ filter: /\?url$/u }, args => ({ path: Bun.resolveSync(args.path.slice(0, -4), args.resolveDir), namespace: "asset-url" }));
     build.onLoad({ filter: /.*/u, namespace: "asset-url" }, args => ({ contents: `export default ${JSON.stringify(pathToFileURL(args.path).href)};`, loader: "js" }));
   } }] });
   if (!built.success) throw new AggregateError(built.logs, `${entry.pathname} build failed`);

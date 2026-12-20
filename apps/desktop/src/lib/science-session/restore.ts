@@ -8,7 +8,7 @@ import { requestViewerAction } from "../viewer-bridge";
 import { adoptRestoredScientificSource, releaseScopedScientificSource, type ImportedRevision } from "../workbench/scientific-source-state";
 import { decodeScienceSession, sha256Hex, ScienceSessionError, SCIENCE_SESSION_LIMITS } from "./codec";
 import { checkBindingReport, checkSceneShowsSource } from "./scene-binding";
-import { shownSceneSource } from "./source-frames";
+import { shownSceneSource } from "./shown-source";
 import { readSceneDocumentBytes } from "./source-bytes";
 import { adoptLogicalSource, beginScienceSessionRestore, releaseClosedScienceSessions, rememberRevisionAtomIds } from "./state";
 

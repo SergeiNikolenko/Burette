@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { zipSync, strToU8 } from "../apps/desktop/node_modules/fflate";
 import { readFileSync } from "node:fs";
 import { encodeScienceSession, decodeScienceSession, SCIENCE_MANIFEST_ASSET_ID, type EncodedScienceSession } from "../apps/desktop/src/lib/science-session/codec";
-import { sceneSourceFrames, shownSceneSource } from "../apps/desktop/src/lib/science-session/source-frames";
+import { sceneSourceFrames, shownSceneSource } from "../apps/desktop/src/lib/science-session/shown-source";
 import { crystalPreviewData } from "../apps/desktop/src/lib/crystal-preview";
 
 const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";

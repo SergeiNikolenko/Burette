@@ -1,3 +1,4 @@
+import { buildBrowserWorker } from "./support/browser-worker-build";
 import { plugin } from "bun";
 import { afterAll, expect, mock, test } from "bun:test";
 import { transformSync } from "@babel/core";
@@ -40,8 +41,7 @@ const { parseScientificFile } = await import('../apps/desktop/src/lib/molecular-
 const { useScientificDocument, useTrajectoryFrame, addDocumentInternalCoordinates, recordImportedRevision, releaseClosedImports, useImportedRevisions } = await import('../apps/desktop/src/lib/workbench/source');
 type Request = { action: string; name: string; text: string };
 // Production starts this reader as a module worker; its bundle (openchemlib) uses import.meta, so run it as one.
-const workerBuild = await Bun.build({ entrypoints: [new URL('../apps/desktop/src/lib/workbench/reader-worker.ts', import.meta.url).pathname], target: 'browser', format: 'esm' });
-if (!workerBuild.success) throw new AggregateError(workerBuild.logs, 'Reader worker build failed');
+const workerBuild = await buildBrowserWorker(new URL('../apps/desktop/src/lib/workbench/reader-worker.ts', import.meta.url));
 const workerDirectory = mkdtempSync(join(tmpdir(), 'scientific-source-reader-')), workerFile = pathToFileURL(join(workerDirectory, 'worker.js'));
 await Bun.write(workerFile.pathname, workerBuild.outputs[0]);
 afterAll(() => rmSync(workerDirectory, { recursive: true, force: true }));

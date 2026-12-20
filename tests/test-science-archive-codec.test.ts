@@ -1,3 +1,4 @@
+import { buildBrowserWorker } from "./support/browser-worker-build";
 import { expect, test } from "bun:test";
 import { zipSync, unzipSync, strToU8 } from "../apps/desktop/node_modules/fflate";
 import { readFileSync } from "node:fs";
@@ -72,8 +73,8 @@ test("SDF graph metadata and exact Original bytes survive codec reopen without s
 });
 
 test("codec browser dependency graph contains validation but no worker, readers or field evaluator", async () => {
-  const loaded: string[] = [], result = await Bun.build({ entrypoints: [new URL("../apps/desktop/src/lib/science-session/codec.ts", import.meta.url).pathname], target: "browser",
-    plugins: [{ name: "codec-dependency-proof", setup(build) { build.onLoad({ filter: /\.[cm]?[jt]sx?$/u }, ({ path }) => { loaded.push(path); }); } }] });
+  const loaded: string[] = [];
+  const result = await buildBrowserWorker(new URL("../apps/desktop/src/lib/science-session/codec.ts", import.meta.url), loaded);
   expect(result.success).toBe(true); expect(loaded.some(path => path.endsWith("/scientific-document.ts"))).toBe(true);
   expect(loaded.filter(path => /\/(?:science-worker|science-task|quantum|gaussian|fchk|forcefield|optimization)\.[cm]?[jt]s$/u.test(path))).toEqual([]);
 });
