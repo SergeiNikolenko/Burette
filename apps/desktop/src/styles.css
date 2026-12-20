@@ -3990,12 +3990,6 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
   height: min(52vh, 460px);
   min-height: 320px;
 }
-.folding-matrix-heatmap .js-plotly-plot,
-.folding-matrix-heatmap .plot-container,
-.folding-matrix-heatmap .svg-container {
-  width: 100% !important;
-  height: 100% !important;
-}
 .folding-matrix-status {
   min-width: 0;
   color: var(--text-muted);
@@ -4009,7 +4003,7 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
   min-height: 0;
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 10px;
   padding: 12px;

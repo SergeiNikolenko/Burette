@@ -13,6 +13,7 @@ import { ShortcutTooltip } from "./shortcut-tooltip";
 import type { ShellActions } from "./types";
 
 type FoldingResultState = {
+  documentId?: string;
   bundle: FoldingResultBundle | null;
   loading: boolean;
   error: string | null;
@@ -32,18 +33,7 @@ type SelectedMatrixCell = {
   value: number;
 };
 
-const ABCFOLD_PAE_COLORSCALE = [
-  [0, "#1b4223"],
-  [0.125, "#2c5f36"],
-  [0.25, "#3f794b"],
-  [0.375, "#559262"],
-  [0.5, "#6eaa7a"],
-  [0.625, "#89c094"],
-  [0.75, "#a7d4b0"],
-  [0.875, "#c8e6ce"],
-  [1, "#ebf7ed"],
-];
-const PAE_PLOT_MARGIN = { l: 34, r: 42, t: 8, b: 30 };
+const PAE_PLOT_MARGIN = { l: 42, r: 54, t: 8, b: 24 };
 const RESIDUE_ONE_LETTER: Record<string, string> = {
   ALA: "A",
   ARG: "R",
@@ -104,11 +94,16 @@ export function useFoldingResult(document: ViewerDocument | null): FoldingResult
       return;
     }
     let cancelled = false;
+    setBundle(null);
     setLoading(true);
     setError(null);
     void readFoldingResultBundle(sourcePath)
       .then((nextBundle) => {
         if (cancelled) return;
+        const current = nextBundle.models[0];
+        if (current?.backend === "AlphaFold DB" && !current.matrixPreview) {
+          nextBundle.warnings.push("PAE unavailable. The structure is still usable.");
+        }
         setBundle(hasFoldingResultContent(nextBundle) ? nextBundle : null);
       })
       .catch((loadError) => {
@@ -124,7 +119,7 @@ export function useFoldingResult(document: ViewerDocument | null): FoldingResult
     };
   }, [document?.id, document?.path, document?.sourcePath, document?.virtual]);
 
-  return { bundle, loading, error };
+  return { bundle, loading, error, documentId: document?.id };
 }
 
 export function FoldingResultsPanel({ state, actions }: { state: FoldingResultState; actions: ShellActions }) {
@@ -134,11 +129,11 @@ export function FoldingResultsPanel({ state, actions }: { state: FoldingResultSt
 
   useEffect(() => {
     setActiveModelId(bundle?.models[0]?.id ?? null);
-  }, [bundle?.rootPath]);
+  }, [bundle?.rootPath, bundle?.models[0]?.id]);
 
   useEffect(() => {
     setCollapsed(false);
-  }, [bundle?.rootPath]);
+  }, [bundle?.rootPath, bundle?.models[0]?.id]);
 
   const activeModel = useMemo(() => {
     if (!bundle?.models.length) return null;
@@ -163,7 +158,9 @@ export function FoldingResultsPanel({ state, actions }: { state: FoldingResultSt
       className="folding-results-card"
     >
         <div className="folding-results-body">
+          {bundle.source === "CofoldKit" ? <strong>CofoldKit</strong> : null}
           <FoldingModelSelector models={bundle.models} activeModel={activeModel} onSelect={selectModel} />
+          {bundle.models.length > 1 ? <ComparePredictions key={activeModel.id} models={bundle.models} active={activeModel} actions={actions} /> : null}
 
           <div className="folding-model-summary flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm" title={activeModel.structureTitle}>{activeModel.structureTitle}</span>
@@ -172,14 +169,17 @@ export function FoldingResultsPanel({ state, actions }: { state: FoldingResultSt
             </Button>
           </div>
           {activeModel.matrixPreview ? (
-            <Button type="button" variant="secondary" size="sm" className="w-full" onClick={() => actions.openDockTab("bottom", "folding")}>
+            <Button type="button" variant="secondary" size="sm" className="w-full" onClick={() => {
+                if (state.documentId) actions.setDockDocument("bottom", state.documentId);
+                actions.openDockTab("bottom", "folding");
+              }}>
               Full PAE
             </Button>
           ) : null}
 
           {activeModel.metrics.length ? (
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-              {activeModel.metrics.slice(0, 8).map((metric) => (
+              {activeModel.metrics.slice(0, bundle.source === "CofoldKit" ? 12 : 8).map((metric) => (
                 <div key={metric.key} className="min-w-0">
                   <dt className="text-sm text-(--color-text-secondary)">{metric.label}</dt>
                   <dd className="text-base font-medium tabular-nums">{metric.formatted || formatMetric(metric.value)}</dd>
@@ -236,7 +236,7 @@ export function FoldingAnalysisPanel({ document, actions }: { document: ViewerDo
 
   useEffect(() => {
     setActiveModelId(bundle?.models[0]?.id ?? null);
-  }, [bundle?.rootPath]);
+  }, [bundle?.rootPath, bundle?.models[0]?.id]);
 
   const activeModel = useMemo(() => {
     if (!bundle?.models.length) return null;
@@ -347,6 +347,45 @@ export function FoldingAnalysisPanel({ document, actions }: { document: ViewerDo
   );
 }
 
+function ComparePredictions({ models, active, actions }: { models: FoldingModel[]; active: FoldingModel; actions: ShellActions }) {
+  const others = models.filter(model => model.structurePath !== active.structurePath);
+  const [path, setPath] = useState(others[0]?.structurePath);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const compare = async () => {
+    if (!path || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { focusSceneDocument } = await import("../hooks/workspace-scene-import");
+      const { requestViewerAction } = await import("../lib/viewer-bridge");
+      const scene = await actions.openDockingDocument(active.structurePath, [path], { sceneMode: "structureAll" });
+      if (!scene) throw new Error("Could not open comparison.");
+      await focusSceneDocument(scene, actions.selectDocument);
+      await requestViewerAction(scene.id, { type: "align_scene_files" });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!others.length) return null;
+  return (
+    <div className="grid min-w-0 gap-2">
+      <label className="grid min-w-0 gap-2">
+        <span className="text-sm">Compare with</span>
+        <NativeSelect size="sm" className="w-full" value={path} onChange={event => setPath(event.currentTarget.value)}>
+          {others.map(model => <NativeSelectOption key={model.id} value={model.structurePath}>{modelOptionLabel(model)}</NativeSelectOption>)}
+        </NativeSelect>
+      </label>
+      <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void compare()}>
+        {busy ? "Aligning…" : "Compare in 3D"}
+      </Button>
+      {error ? <span role="alert" className="text-sm">{error}</span> : null}
+    </div>
+  );
+}
+
 function FoldingModelSelector({
   models,
   activeModel,
@@ -440,115 +479,91 @@ function FoldingPlddtPlot({ profile }: { profile: FoldingProfile }) {
 }
 
 function FoldingMatrixHeatmap({ preview, size = "compact" }: { preview: FoldingMatrixPreview; size?: "compact" | "large" }) {
-  const plotRef = useRef<HTMLDivElement | null>(null);
+  const plotRef = useRef<HTMLCanvasElement | null>(null);
   const [selectedCell, setSelectedCell] = useState<SelectedMatrixCell | null>(null);
+  const rows = preview.values.length;
+  const cols = preview.values[0]?.length ?? 0;
+  const sampled = rows < preview.shape[0] || cols < preview.shape[1];
 
   useEffect(() => {
-    let cancelled = false;
-    let plotly: PlotlyModule | null = null;
-    const element = plotRef.current;
-    if (!element || !preview.values.length || !preview.values[0]?.length) return;
-    const rows = preview.values.length;
-    const cols = preview.values[0].length;
-    const x = Array.from({ length: cols }, (_, index) => index + 1);
-    const y = Array.from({ length: rows }, (_, index) => index + 1);
-    const xLabels = matrixAxisLabels(preview.xLabels, cols);
-    const yLabels = matrixAxisLabels(preview.yLabels, rows);
-    const customdata = preview.values.map((row, rowIndex) =>
-      row.map((_, colIndex) => [xLabels[colIndex], yLabels[rowIndex]]),
-    );
-    const handleMatrixClick = (event: MouseEvent) => {
-      if ((event.target as Element | null)?.closest(".modebar")) return;
-      const rect = element.getBoundingClientRect();
-      const plotWidth = rect.width - PAE_PLOT_MARGIN.l - PAE_PLOT_MARGIN.r;
-      const plotHeight = rect.height - PAE_PLOT_MARGIN.t - PAE_PLOT_MARGIN.b;
-      if (plotWidth <= 0 || plotHeight <= 0) return;
-      const plotX = event.clientX - rect.left - PAE_PLOT_MARGIN.l;
-      const plotY = event.clientY - rect.top - PAE_PLOT_MARGIN.t;
-      if (plotX < 0 || plotY < 0 || plotX > plotWidth || plotY > plotHeight) return;
-      const colIndex = Math.max(0, Math.min(cols - 1, Math.floor(plotX / plotWidth * cols)));
-      const rowIndex = Math.max(0, Math.min(rows - 1, Math.floor(plotY / plotHeight * rows)));
-      const value = preview.values[rowIndex]?.[colIndex];
-      if (typeof value !== "number") {
-        setSelectedCell(null);
-        return;
+    setSelectedCell(null);
+    const canvas = plotRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx || !rows || !cols) return;
+    const xLabels = matrixAxisLabels(preview.xLabels, cols, preview.shape[1]);
+    const yLabels = matrixAxisLabels(preview.yLabels, rows, preview.shape[0]);
+    const { l, r, t, b } = PAE_PLOT_MARGIN;
+    const draw = () => {
+      const w = canvas.clientWidth - l - r;
+      const h = canvas.clientHeight - t - b;
+      if (w <= 0 || h <= 0) return;
+      const scale = window.devicePixelRatio || 1;
+      canvas.width = Math.ceil(canvas.clientWidth * scale);
+      canvas.height = Math.ceil(canvas.clientHeight * scale);
+      ctx.scale(scale, scale);
+      const max = preview.max || 1;
+      const color = (value: number) => {
+        const f = Math.max(0, Math.min(1, value / max));
+        return 'rgb(' + [27 + 208*f, 66 + 181*f, 35 + 202*f].join(',') + ')';
+      };
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          const value = preview.values[i][j];
+          if (value === null) continue;
+          ctx.fillStyle = color(value);
+          ctx.fillRect(l + j*w/cols, t + i*h/rows, Math.ceil(w/cols), Math.ceil(h/rows));
+        }
       }
-      setSelectedCell({ xLabel: xLabels[colIndex], yLabel: yLabels[rowIndex], value });
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      for (const x of chainBoundaries(xLabels)) ctx.fillRect(l + (x-.5)*w/cols, t, 1, h);
+      for (const y of chainBoundaries(yLabels)) ctx.fillRect(l, t + (y-.5)*h/rows, w, 1);
+      const gradient = ctx.createLinearGradient(0, t, 0, t+h);
+      gradient.addColorStop(0, color(0));
+      gradient.addColorStop(1, color(max));
+      ctx.fillStyle = gradient;
+      ctx.fillRect(l+w+8, t, 8, h);
+      ctx.fillStyle = getComputedStyle(canvas).color;
+      ctx.font = "10px system-ui";
+      ctx.fillText("0", l+w+19, t+9);
+      ctx.fillText(max.toFixed(1), l+w+19, t+h-2);
+      ctx.fillText("Å", l+w+19, t+h/2);
+      ctx.textAlign = "center";
+      for (let i = 0; i < cols; i+=Math.ceil(cols / Math.max(1, Math.floor(w/48)))) {
+        ctx.fillText(xLabels[i], l + (i+.5)*w/cols, t+h+15);
+      }
+      ctx.textAlign = "right";
+      for (let i = 0; i < rows; i+=Math.ceil(rows / 6)) {
+        ctx.fillText(yLabels[i], l-4, t + (i+.5)*h/rows + 4);
+      }
     };
-    element.addEventListener("click", handleMatrixClick);
-    void import("plotly.js-basic-dist-min")
-      .then((module) => {
-        if (cancelled || !plotRef.current) return;
-        plotly = module.default as PlotlyModule;
-        return plotly.react(
-          plotRef.current,
-          [{
-            type: "heatmap",
-            x,
-            y,
-            z: preview.values,
-            customdata,
-            zmin: 0,
-            zmax: preview.max ?? undefined,
-            colorscale: ABCFOLD_PAE_COLORSCALE,
-            hoverongaps: false,
-            hovertemplate: "Scored %{customdata[0]}<br>Aligned %{customdata[1]}<br>PAE %{z:.2f} A<extra></extra>",
-            colorbar: {
-              title: { text: "PAE", side: "right" },
-              thickness: 8,
-              len: 0.82,
-              tickfont: { size: 10, color: "rgba(128,128,128,0.9)" },
-            },
-          }],
-          {
-            margin: PAE_PLOT_MARGIN,
-            paper_bgcolor: "rgba(0,0,0,0)",
-            plot_bgcolor: "rgba(0,0,0,0)",
-            xaxis: {
-              range: [0.5, cols + 0.5],
-              tickmode: "array",
-              ...matrixAxisTicks(xLabels),
-              showgrid: false,
-              zeroline: false,
-              tickfont: { size: 10, color: "rgba(128,128,128,0.9)" },
-            },
-            yaxis: {
-              range: [rows + 0.5, 0.5],
-              tickmode: "array",
-              ...matrixAxisTicks(yLabels),
-              showgrid: false,
-              zeroline: false,
-              tickfont: { size: 10, color: "rgba(128,128,128,0.9)" },
-            },
-            shapes: matrixBoundaryShapes(xLabels, yLabels, rows, cols),
-            showlegend: false,
-          },
-          { displayModeBar: true, displaylogo: false, responsive: true },
-        );
-      })
-      .catch(() => {});
-    const observer = new ResizeObserver(() => {
-      if (plotRef.current && plotly?.Plots?.resize) void plotly.Plots.resize(plotRef.current);
-    });
-    observer.observe(element);
+    const readCell = (event: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const col = Math.floor((event.clientX - rect.left - l) / (rect.width - l - r) * cols);
+      const row = Math.floor((event.clientY - rect.top - t) / (rect.height - t - b) * rows);
+      const value = preview.values[row]?.[col];
+      if (typeof value === "number") setSelectedCell({ xLabel: xLabels[col], yLabel: yLabels[row], value });
+    };
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas);
+    canvas.addEventListener("pointermove", readCell);
+    canvas.addEventListener("click", readCell);
     return () => {
-      cancelled = true;
       observer.disconnect();
-      element.removeEventListener("click", handleMatrixClick);
-      if (element && plotly) plotly.purge(element);
+      canvas.removeEventListener("pointermove", readCell);
+      canvas.removeEventListener("click", readCell);
     };
-  }, [preview]);
+  }, [preview, rows, cols]);
 
   return (
     <div className="folding-chart-panel">
       <div className="folding-chart-title">
         <strong>{preview.label}</strong>
-        <span>{preview.shape.join(" x ")} · mean {preview.mean === null || preview.mean === undefined ? "-" : preview.mean.toFixed(2)}</span>
+        <span>{preview.shape.join(" × ")}{sampled ? " · sampled " + rows + " × " + cols : ""} · mean {preview.mean === null || preview.mean === undefined ? "-" : preview.mean.toFixed(2)}</span>
       </div>
-      <div ref={plotRef} className="folding-matrix-heatmap" data-size={size} aria-label={`${preview.label} heatmap`} />
+      <canvas ref={plotRef} className="folding-matrix-heatmap" data-size={size} aria-label={`${preview.label} heatmap`} />
       {selectedCell ? (
         <div className="folding-matrix-status">
-          {selectedCell.yLabel} / {selectedCell.xLabel}: {selectedCell.value.toFixed(2)} A
+          Row {selectedCell.yLabel} · Column {selectedCell.xLabel} · {selectedCell.value.toFixed(2)} Å
         </div>
       ) : null}
     </div>
@@ -1057,8 +1072,15 @@ function openFoldingArtifact(artifact: FoldingArtifact, actions: ShellActions) {
   void actions.openPaths([artifact.path]);
 }
 
+const engineNames: Record<string, string> = {
+  alphafold3: "AlphaFold 3", boltz: "Boltz-2", chai1: "Chai-1", protenix: "Protenix", openfold3: "OpenFold 3",
+  rosettafold3: "RosettaFold3", intellifold: "IntelliFold", opendde: "OpenDDE", esmfold2: "ESMFold2", mol1: "Mol-1",
+  "openfold3-water": "OpenFold 3 Water", simplefold2: "SimpleFold2", kfold: "K-Fold", soupfold: "SoupFold", bioemu2: "BioEmu-2",
+};
+
 function modelOptionLabel(model: FoldingModel) {
-  const parts = [model.backend];
+  const parts = [Object.hasOwn(engineNames, model.backend) ? engineNames[model.backend] : model.backend];
+  if (model.modelIndex == null && model.backend && model.backend !== "AlphaFold DB") parts.push(model.structureTitle);
   if (model.modelIndex !== null && model.modelIndex !== undefined) parts.push(`model ${model.modelIndex}`);
   if (model.seed !== null && model.seed !== undefined) parts.push(`seed ${model.seed}`);
   return parts.filter(Boolean).join(" / ") || model.title || model.structureTitle;
@@ -1080,49 +1102,9 @@ function formatMetric(value: number) {
   return value.toFixed(3);
 }
 
-function matrixAxisLabels(labels: string[] | undefined, count: number) {
+function matrixAxisLabels(labels: string[] | undefined, count: number, total: number) {
   if (labels?.length === count) return labels;
-  return Array.from({ length: count }, (_, index) => String(index + 1));
-}
-
-function matrixAxisTicks(labels: string[]) {
-  const step = Math.max(1, Math.ceil(labels.length / 6));
-  const tickvals: number[] = [];
-  const ticktext: string[] = [];
-  for (let index = 0; index < labels.length; index += step) {
-    tickvals.push(index + 1);
-    ticktext.push(labels[index]);
-  }
-  if (tickvals[tickvals.length - 1] !== labels.length) {
-    tickvals.push(labels.length);
-    ticktext.push(labels[labels.length - 1]);
-  }
-  return { tickvals, ticktext };
-}
-
-function matrixBoundaryShapes(xLabels: string[], yLabels: string[], rows: number, cols: number) {
-  const shapes: unknown[] = [];
-  for (const boundary of chainBoundaries(xLabels)) {
-    shapes.push({
-      type: "line",
-      x0: boundary,
-      x1: boundary,
-      y0: 0.5,
-      y1: rows + 0.5,
-      line: { color: "rgba(255,255,255,0.48)", width: 1 },
-    });
-  }
-  for (const boundary of chainBoundaries(yLabels)) {
-    shapes.push({
-      type: "line",
-      x0: 0.5,
-      x1: cols + 0.5,
-      y0: boundary,
-      y1: boundary,
-      line: { color: "rgba(255,255,255,0.48)", width: 1 },
-    });
-  }
-  return shapes;
+  return Array.from({ length: count }, (_, index) => String(Math.floor(index * total / count) + 1));
 }
 
 function chainBoundaries(labels: string[]) {
