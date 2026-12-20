@@ -1070,6 +1070,10 @@
       if (!indexed) throw new Error('Trajectory frame data is unavailable in this runtime.');
       return { ok: true, result: indexed.readActiveFrame(activeMolstarViewer(), action) };
     }
+    if (type === 'trajectory_rmsd') {
+      if (!window.BuretteSceneFiles) await loadScript(runtimeURL('BuretteSceneFilesURL', './scene-file-actions.js'), 'scene file actions', 10000);
+      return { ok: true, result: await window.BuretteSceneFiles.trajectoryMatrix(activeMolstarViewer(), action, setStructurePoseFromAction, validateRigidAlignmentMatrix) };
+    }
     if (type === 'indexed_trajectory_scan') {
       const indexed = window.molstar?.BuretteIndexedTrajectory;
       if (!indexed?.scanPositions) throw new Error('Trajectory scans are unavailable in this runtime.');
