@@ -1,5 +1,6 @@
+import type { CifChoice } from "../molecular-workbench/cif-disorder";
 import type { CrystalEdit } from "../molecular-workbench/crystal-edit";
-import { periodicCrystalFormat, type CrystalDocument, type CrystalFormat } from "../molecular-workbench/crystal-io";
+import { periodicCrystalFormat, writeCrystalCif, type CrystalDocument, type CrystalFormat } from "../molecular-workbench/crystal-io";
 import { SOURCE_EDIT_MAX_BYTES, utf8ByteCount } from "../source-editing/policy";
 import { useStructureSourceText } from "../source-editing/use-structure-source-text";
 import { sourceExtension, useLogicalSource } from "../science-session/state";
@@ -9,7 +10,8 @@ import { workbenchSupportsDocument } from "./structure";
 import { useTextDraft, type TextRevision } from "./use-text-draft";
 import type { ViewerDocument } from "../../types";
 
-export type CrystalRevision = TextRevision<CrystalDocument, CrystalEdit["kind"]>;
+type DraftAction = CrystalEdit["kind"] | "resolve";
+export type CrystalRevision = TextRevision<CrystalDocument, DraftAction>;
 
 const PERIODIC_EXTENSIONS = new Set(["cif", "mmcif", "mcif", "vasp", "xyz"]);
 
@@ -44,9 +46,9 @@ export function useCrystalDraft(document: ViewerDocument | null, openCif: (name:
   const candidate = crystalDocument(document, edited);
   const extension = candidate ? edited : "";
   const formatOf = (text: string): CrystalFormat | null => periodicCrystalFormat(extension, text);
-  const draft = useTextDraft<CrystalDocument, CrystalEdit["kind"]>("crystal", candidate, candidate ? {
+  const draft = useTextDraft<CrystalDocument, DraftAction>("crystal", candidate, candidate ? {
     accepts: (text) => formatOf(text) !== null,
-    read: (text, signal) => runReaderTask({ action: "crystal", format: formatOf(text)!, text }, { signal }),
+    read: (text, signal) => runReaderTask({ action: "crystal", format: formatOf(text)!, text, options: { inspect: true } }, { signal }),
   } : null, "crystal");
   const apply = (edit: CrystalEdit) => draft.apply(edit.kind, async (current, signal) => {
     const result = await runCrystalTask({ action: "edit", source: { format: formatOf(current.text)!, text: current.text }, edit }, { signal });
@@ -61,5 +63,11 @@ export function useCrystalDraft(document: ViewerDocument | null, openCif: (name:
     await openCif(`${candidate!.title.replace(/\.[^.]+$/u, "")}-asymmetric-unit`, result.text);
     return null;
   });
-  return { ...draft, format: draft.history ? formatOf(draft.history.current.text) : null, apply };
+  const resolve = (choice: CifChoice) => draft.apply("resolve", async (current, signal) => {
+    const value = await runReaderTask({ action: "crystal", format: "cif", text: current.text, options: { choice } }, { signal });
+    const text = writeCrystalCif(value, value.title);
+    if (utf8ByteCount(text) > SOURCE_EDIT_MAX_BYTES) throw new Error("The ordered CIF exceeds the 3 MB source editing limit.");
+    return text;
+  });
+  return { ...draft, resolve, format: draft.history ? formatOf(draft.history.current.text) : null, apply };
 }

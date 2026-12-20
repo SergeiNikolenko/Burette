@@ -64,3 +64,11 @@ test("a CIF the crystal reader refuses keeps the asymmetric-unit preview; macrom
   const macromolecule = await open("/structures/protein.cif", mmcif);
   expect(macromolecule.config.format).not.toBe("xyz");
 });
+
+test("symbol-only urea reaches the viewer with the same sites as the independent full-cell reference", async () => {
+  const { config, data } = await open("/crystals/urea-symbol.cif", fixtureText("urea-symbol.cif"));
+  expect(config.format).toBe("xyz");
+  const { atoms } = parseXyz(data), expected = reference.fixtures["urea.cif"];
+  expect(atoms).toHaveLength(expected.atomCount);
+  matchSites(atoms, readUnitCell(data)!, expected.sites);
+});

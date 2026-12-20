@@ -625,7 +625,7 @@ export function editCrystalSymmetry(moyo: MoyoAnalyzer, sites: CrystalSites, tol
 }
 
 /** One of the 530 Hall settings of the 230 space-group types, as a fill choice. */
-export type SpaceGroupSetting = { hallNumber: number; number: number; symbol: string; hallSymbol: string; setting: string };
+export type SpaceGroupSetting = { hallNumber: number; number: number; symbol: string; fullSymbol: string; hallSymbol: string; setting: string };
 
 export function spaceGroupSettings(moyo: MoyoAnalyzer): SpaceGroupSetting[] {
   return Array.from({ length: 530 }, (_, index) => {
@@ -634,9 +634,17 @@ export function spaceGroupSettings(moyo: MoyoAnalyzer): SpaceGroupSetting[] {
       hallNumber: integer(entry.hall_number, 1, 530, "Hall number"),
       number: integer(entry.number, 1, 230, "space-group number"),
       symbol: text(entry.hm_short, /^[A-Za-z0-9_/:\- ]+$/u, "space-group symbol"),
+      fullSymbol: text(entry.hm_full, /^[A-Za-z0-9_/:\- ]+$/u, "full space-group symbol"),
       hallSymbol: text(entry.hall_symbol, /^[A-Za-z0-9_/:\-+" ()'*=.]+$/u, "Hall symbol"),
       setting: typeof entry.setting === "string" ? entry.setting.slice(0, 16) : "",
     };
+  });
+}
+
+export function hallOperations(moyo: MoyoAnalyzer, number: number, hallNumber: number) {
+  return list(moyo.operations_from_number(number, { type: "HallNumber", value: hallNumber }, false), 192, "operation list").map((value) => {
+    const operation = record(value, "operation");
+    return { rotation: fromColumnMajor(numbers(operation.rotation, 9, "rotation", true)), translation: numbers(operation.translation, 3, "translation") as Vec3 };
   });
 }
 
@@ -653,10 +661,7 @@ export function fillUnitCell(moyo: MoyoAnalyzer, sites: CrystalSites, hallNumber
   if (!Number.isInteger(hallNumber) || hallNumber < 1 || hallNumber > 530) throw new Error("Choose a space-group setting (Hall number 1 to 530).");
   const entry = record(moyo.hall_symbol_entry(hallNumber), "Hall entry");
   const number = integer(entry.number, 1, 230, "space-group number");
-  const operations = list(moyo.operations_from_number(number, { type: "HallNumber", value: hallNumber }, false), 192, "operation list").map((value) => {
-    const operation = record(value, "operation");
-    return { rotation: fromColumnMajor(numbers(operation.rotation, 9, "rotation", true)), translation: numbers(operation.translation, 3, "translation") as Vec3 };
-  });
+  const operations = hallOperations(moyo, number, hallNumber);
   const lattice = latticeOf(sites.cell);
   checkLattice(lattice);
   const toFractional = inverse(lattice);

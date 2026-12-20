@@ -12,7 +12,7 @@ scope.onmessage = async ({ data }) => {
       case "molecular-cif": result = await readMolecularCif(data.text); break;
       case "parse": result = parseScientificFile(data.name, data.text); break;
       case "cif": result = await readCifCrystal(data.text); break;
-      case "crystal": result = await readCrystalView({ format: data.format, text: data.text }); break;
+      case "crystal": result = await readCrystalView({ format: data.format, text: data.text }, data.options); break;
       default: throw new Error("Unknown scientific reader operation.");
     }
     scope.postMessage({ ok: true, result });

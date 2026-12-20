@@ -24,12 +24,14 @@ import { toast } from "../ui/toast";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { PairDistributionSection } from "./pair-distribution-section";
 import { PowderXrdSection } from "./powder-xrd-section";
+import { CrystalSiteChoices } from "./crystal-site-choices";
 import { CrystalSpaceGroupSection } from "./crystal-space-group-section";
 import { IconAction } from "./geometry-fields";
 import "./workbench-layout.css";
 import "./crystal.css";
 
-export const CRYSTAL_EDIT_LABELS: Record<CrystalEdit["kind"], string> = {
+export const CRYSTAL_EDIT_LABELS: Record<NonNullable<CrystalRevision["edit"]>, string> = {
+  resolve: "Create ordered cell",
   "set-cell": "Cell change", wrap: "Wrap atoms", "standard-orientation": "Standard orientation", "scale-volume": "Volume scaling",
   supercell: "Supercell", niggli: "Niggli reduction", primitive: "Primitive cell", conventional: "Conventional cell",
   symmetrize: "Symmetrize", "asymmetric-unit": "Asymmetric unit", fill: "Fill unit cell",
@@ -73,6 +75,7 @@ export function CrystalPanel({ document, actions }: { document: ViewerDocument |
   if (!document || !draft.available) return <div className="dock-content dock-content-empty"><PanelEmptyState icon={<Grid />} title="No crystal selected" /></div>;
   const history = draft.history;
   const current = history?.current ?? null;
+  const unresolved = current && (current.value.settings || current.value.disorder);
   const locked = draft.busy || !draft.editable;
   const apply = async (edit: CrystalEdit) => {
     setRunning(edit.kind);
@@ -93,7 +96,7 @@ export function CrystalPanel({ document, actions }: { document: ViewerDocument |
           </>
         ) : null}
         <span className="ml-auto" />
-        {current ? (
+        {current && !unresolved ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" size="xs" variant="ghost" disabled={draft.busy}>Export<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -121,7 +124,15 @@ export function CrystalPanel({ document, actions }: { document: ViewerDocument |
         ) : null}
       </div>
       {draft.error ? <p role="alert" className="workbench-error">{draft.error}</p> : null}
-      {current && draft.format ? (
+      {current?.value.inferred ? (
+        <dl className="workbench-properties">
+          <div><dt>From CIF</dt><dd>{current.value.inferred.fullSymbol.replaceAll("_", "")}</dd></div>
+          <div><dt>Hall setting</dt><dd>{current.value.inferred.hallNumber}</dd></div>
+        </dl>
+      ) : null}
+      {current && unresolved ? (
+        <CrystalSiteChoices key={current.id} value={current.value} disabled={locked} resolve={draft.resolve} />
+      ) : current && draft.format ? (
         <>
           <CellSection key={`cell:${current.id}`} revision={current} disabled={locked} readOnly={!draft.editable} apply={apply}
             mode={cellMode} setMode={setCellMode} policy={policy} setPolicy={setPolicy} />
