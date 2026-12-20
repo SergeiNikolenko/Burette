@@ -14,6 +14,7 @@ import { energyModelName } from "../lib/molecular-workbench/external-energy-mode
 import { optimizeWithEnergyModel } from "../lib/molecular-workbench/optimize-with-model";
 import { optimizationRun, optimizerSettings, optimizerTolerances } from "../lib/workbench/optimizer-settings";
 import { useOptimizationCommandHandler, type OptimizationCommand } from "../lib/workbench/optimization-commands";
+import { principalAxes } from "../lib/molecular-workbench/principal-axes";
 import { parseXyz } from "../lib/molecular-workbench/xyz";
 import { openWorkbenchDialog } from "../lib/workbench/dialog-store";
 import { isAbortError } from "../lib/viewer-errors";
@@ -588,7 +589,15 @@ function CartesianGeometryPanel({ document, actions, convert }: {
         <SegmentedControlItem value="cartesian">Cartesian</SegmentedControlItem>
       </SegmentedControl>
       {view === "cartesian" ? (
-        <CoordinateEditor atoms={parseXyz(editor.binding.text).atoms} revision={editor.binding.text} disabled={applying || optimizing} onApply={applyCoordinates} />
+        <>
+          {editor.rows.length > 1 && !logical && !/Lattice\s*=|BURETTE_INTERNAL_COORDINATES_V/i.test(editor.sourceText) ? (
+            <Button type="button" variant="ghost" size="xs" disabled={applying || optimizing} onClick={() => {
+              try { void applyCoordinates(principalAxes(parseXyz(editor.binding.text).atoms).coordinates); }
+              catch (error) { setEditError(error instanceof Error ? error.message : String(error)); }
+            }}>Center and align to principal axes</Button>
+          ) : null}
+          <CoordinateEditor atoms={parseXyz(editor.binding.text).atoms} revision={editor.binding.text} disabled={applying || optimizing} onApply={applyCoordinates} />
+        </>
       ) : <table ref={table} className="geometry-table"
         onPointerDownCapture={clearSelection}
         onPointerOver={(event) => preview(event.target)} onPointerLeave={clearPreview}

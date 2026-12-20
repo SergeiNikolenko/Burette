@@ -1,3 +1,4 @@
+import { principalAxes } from '../lib/molecular-workbench/principal-axes';
 import { styleViewerMenu, styleViewerPopover, styleViewerButton, styleViewerSurface, moveViewerMenuFocus } from './viewer-atlas-menu';
 import { mountViewerAnimationControls } from './viewer-animation-controls';
 import { mountViewerQueryControls, mountViewerSelectionActions } from './viewer-selection-controls';
@@ -12,6 +13,7 @@ import { codexThemeColors } from '../lib/codex-theme';
   // Keep the existing controls as the command model: native menus dispatch to
   // the same handlers as browser/Quick Look, including live edits and undo.
   window.BuretteNativeViewerMenus = {
+    principalAxes,
     styleMenu: styleViewerMenu,
     stylePopover: styleViewerPopover,
     styleButton: styleViewerButton,

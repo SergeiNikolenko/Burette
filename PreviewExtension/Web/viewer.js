@@ -12113,6 +12113,37 @@ SOFTWARE.
     return button;
   }
 
+  function inertiaTargets(plugin) {
+    const structures = plugin.managers.structure.hierarchy.current.structures
+      .filter(ref => !ref.cell.state?.isHidden).map(ref => ref.cell.obj?.data).filter(Boolean);
+    const selected = structures.map(s => plugin.managers.structure.selection.getStructure(s)).filter(s => s?.elementCount);
+    return { selected: selected.length > 0, targets: selected.length ? selected : structures };
+  }
+
+  function orientPrincipalView(plugin, index) {
+    const atoms = [];
+    const position = [0, 0, 0];
+    const { targets } = inertiaTargets(plugin);
+    if (targets.reduce((total, s) => total + s.elementCount, 0) > MOLSTAR_FOCUS_SAMPLE_LIMIT) {
+      throw new Error('Select up to 250,000 atoms to calculate principal axes.');
+    }
+    for (const structure of targets) {
+      for (const unit of structure.units) {
+        if (unit.kind !== 0) throw new Error('Choose an atomic structure to calculate principal axes.');
+        for (const i of unit.elements) {
+          unit.conformation.position(i, position);
+          const symbol = unit.model.atomicHierarchy.atoms.type_symbol.value(i);
+          const element = symbol.charAt(0).toUpperCase() + symbol.slice(1).toLowerCase();
+          atoms.push({ element, x: position[0], y: position[1], z: position[2] });
+        }
+      }
+    }
+    const { axes } = window.BuretteNativeViewerMenus.principalAxes(atoms);
+    const axis = Math.abs(index) - 1;
+    const direction = axes[axis].map(value => value * Math.sign(index));
+    requestMolstarStructureFocus(activeMolstarViewer(), { direction, up: axes[(axis + 1) % 3], durationMs: 250 });
+  }
+
   function viewportCameraMenu(menu) {
     menu.classList.remove('buret-tree-menu');
     window.BuretteNativeViewerMenus?.styleMenu?.(menu, activeConfig?.themeTokens, resolveViewerTheme());
@@ -12125,6 +12156,17 @@ SOFTWARE.
     viewportScreenshotChoice(menu, 'camera-projection', 'orthographic', 'Orthographic', mode);
     appendMolstarPresetMenuSeparator(menu);
     VIEWPORT_AXIS_VIEWS.forEach(([axis], index) => viewportMenuItem(menu, `View from ${axis}`, 'camera-view-axis', { data: { viewportValue: String(index) } }));
+    if (window.BuretteNativeViewerMenus?.principalAxes) {
+      const { targets, selected } = inertiaTargets(viewportPlugin());
+      if (targets.reduce((n, s) => n + s.elementCount, 0) < 2) return;
+      appendMolstarPresetMenuSeparator(menu);
+      for (const index of [1, -1, 2, -2, 3, -3]) {
+        const label = (index > 0 ? '+' : '−') + 'P' + Math.abs(index);
+        viewportMenuItem(menu, (selected ? 'Selection ' : 'Principal axis ') + label, 'camera-principal', {
+          data: { viewportValue: String(index) }, title: 'Element masses from symbols · ordered by increasing moment of inertia',
+        });
+      }
+    }
   }
 
   // Each view puts the camera on the positive or negative side of a world axis
@@ -12957,7 +12999,10 @@ SOFTWARE.
       activeViewer?.__buretteAutomaticStory?.resetView?.();
       plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
     } else if (action === 'camera-orient') plugin.managers.camera.orientAxes(undefined, 250);
-    else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
+    else if (action === 'camera-principal') {
+      try { orientPrincipalView(plugin, Number(control.dataset.viewportValue)); }
+      catch (error) { setStatus(error.message, 'error'); }
+    } else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
     else if (action === 'camera-projection') plugin.canvas3d?.setProps({ camera: { mode: control.dataset.viewportValue } });
     else if (action === 'camera-view-axis') {
       const [, direction, up] = VIEWPORT_AXIS_VIEWS[Number(control.dataset.viewportValue)];

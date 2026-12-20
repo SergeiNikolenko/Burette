@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { GraphEdit, GraphEditResult } from "../../lib/molecular-workbench/graph-edit";
+import { principalAxes } from "../../lib/molecular-workbench/principal-axes";
 import { moveAtomOrder } from "../../lib/molecular-workbench/atom-order";
 import type { MolecularAtom, Vec3 } from "../../lib/molecular-workbench/types";
 import type { GeometryBinding } from "../../lib/geometry-binding";
@@ -303,6 +304,14 @@ export function StructureEditPanel({ document, actions }: { document: ViewerDocu
     setInputError(null);
     void draft.apply({ kind: "positions", coordinates, from: editor.current }).then((result) => { if (result) keepConstraints(result); });
   };
+  const rotate = async (coordinates: Vec3[]) => {
+    setInputError(null);
+    const result = await draft.apply({ kind: "positions", coordinates, from: editor.current });
+    if (result) {
+      setSelection((current) => ({ atoms: selectedAtoms(current, structure), from: "panel", structure: result }));
+      keepConstraints(result);
+    }
+  };
   const deleteSelected = () => {
     if (atoms.length) void apply([{ kind: "delete-atoms", indices: atoms }], () => []);
   };
@@ -379,6 +388,15 @@ export function StructureEditPanel({ document, actions }: { document: ViewerDocu
             </DropdownMenuTrigger>
           </ShortcutTooltip>
           <DropdownMenuContent align="end">
+            {!structure.cell && structure.atoms.length > 1 && !flatDepiction(structure) ? (
+              <DropdownMenuItem onSelect={() => {
+                try {
+                  const atoms = structure.atoms.map((atom, i) => ({ ...atom, isotope: annotations[i]?.isotope }));
+                  void rotate(principalAxes(atoms).coordinates);
+                }
+                catch (error) { setInputError(error instanceof Error ? error.message : String(error)); }
+              }}>Center and align to principal axes</DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={() => setInserting(true)}>Insert fragment…</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void renumbering({ kind: "add-hydrogens" })}>Add hydrogens</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void renumbering({ kind: "remove-hydrogens" })}>Remove hydrogens</DropdownMenuItem>
@@ -415,12 +433,7 @@ export function StructureEditPanel({ document, actions }: { document: ViewerDocu
       {truncated ? <p className="workbench-value">Select at most {VIEWER_SELECTION_LIMIT} atoms to edit them.</p> : null}
       <SelectionEditor key={`${snapshotId(editor.current)}:${atoms.join(",")}`} structure={structure} annotations={annotations}
         atoms={atoms} disabled={busy} onApply={(edits) => void apply(edits)} onDelete={deleteSelected} onMove={move} onError={setInputError}
-        onPositions={async (coordinates) => {
-          // A rigid motion keeps every atom, so the panel selection survives the new snapshot.
-          setInputError(null);
-          const result = await draft.apply({ kind: "positions", coordinates, from: editor.current });
-          if (result) { setSelection((current) => ({ atoms: selectedAtoms(current, structure), from: "panel", structure: result })); keepConstraints(result); }
-        }} />
+        onPositions={rotate} />
       <ConstraintEditor structure={structure} selected={atoms} constraints={constraints} disabled={busy} onError={setInputError}
         onChange={(next) => { setInputError(null); setHeld({ constraints: next, structure }); }} />
       {editor.current.metadata ? <GraphMetadataFields key={`metadata:${snapshotId(editor.current)}:${atoms.join(",")}`}
