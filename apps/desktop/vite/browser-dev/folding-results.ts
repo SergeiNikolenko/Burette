@@ -138,6 +138,7 @@ function parseNumpyArrays(path: string, bytes: Buffer, maxValues: number): Brows
   if (extension !== "npz") throw new Error(`${path} is not a NumPy artifact`);
   const arrays: BrowserDevNumpyArraySummary[] = [];
   let offset = 0;
+  let remaining = 128 * 1024 * 1024;
   while (offset + 4 <= bytes.length) {
     if (bufferHasMagic(bytes, offset, "PK\u0001\u0002") || bufferHasMagic(bytes, offset, "PK\u0005\u0006")) break;
     if (!bufferHasMagic(bytes, offset, "PK\u0003\u0004")) throw new Error(`invalid NPZ local file header at byte ${offset}`);
@@ -163,9 +164,11 @@ function parseNumpyArrays(path: string, bytes: Buffer, maxValues: number): Brows
       const entryBytes = compression === 0
         ? compressed
         : compression === 8
-          ? inflateRawSync(compressed)
+          ? inflateRawSync(compressed, { maxOutputLength: remaining + 1 })
           : null;
       if (entryBytes) {
+        remaining -= entryBytes.length;
+        if (remaining < 0) throw new Error("Decoded NPZ arrays exceed 128 MiB");
         arrays.push(parseNpyArray(name.replace(/\.npy$/u, ""), entryBytes, maxValues));
       } else {
         arrays.push({
@@ -325,6 +328,9 @@ function formatOptionalNumber(value: number | null) {
 
 function readBrowserDevFoldingResultBundle(inputPath: string, options: BrowserDevFoldingResultRouteOptions): BrowserDevFoldingResultBundle {
   const roots = candidateFoldingRoots(inputPath, options);
+  const reportIndex = roots.findIndex((root) => options.isDevFileReadAllowed(join(root, "report.json")) && existsSync(join(root, "report.json")));
+  if (reportIndex > 0) roots.unshift(...roots.splice(reportIndex, 1));
+  else if (reportIndex < 0 && roots.length > 1 && seedForPath(roots[0]) !== null && seedForPath(roots[1]) === null) roots.unshift(...roots.splice(1, 1));
   for (const root of roots) {
     const bundle = scanBrowserDevFoldingRoot(root, inputPath, options);
     if (!browserDevFoldingBundleHasContent(bundle)) continue;
@@ -347,18 +353,44 @@ function scanBrowserDevFoldingRoot(root: string, inputPath: string, options: Bro
   const files: Array<{ path: string; title: string; extension: string; byteCount: number }> = [];
   collectBrowserDevFoldingFiles(root, 0, files, options);
   const foldingEntries = files.filter((entry) => foldingArtifactKind(entry) !== null);
-  if (!foldingEntries.length) return emptyBrowserDevFoldingBundle(root, inputPath, []);
+  if (!foldingEntries.length && !isAlphaFoldDbModel(fileTitle(inputPath))) return emptyBrowserDevFoldingBundle(root, inputPath, []);
   const structures = files.filter((entry) => isFoldingStructureExtension(entry.extension));
   const warnings: string[] = [];
   const models: BrowserDevFoldingModel[] = [];
+  const report = foldingEntries.find((entry) => entry.path === join(root, "report.json") && entry.byteCount <= 8388608);
+  const samples = new Map<string, Record<string, unknown>>();
+  if (report) {
+    try {
+      const run = JSON.parse(readFileSync(report.path, "utf8"));
+      if (run?.schema === "cofolding-report-v2" && Array.isArray(run.samples)) {
+        for (const row of run.samples) {
+          if (typeof row?.cif === "string") samples.set(isAbsolute(row.cif) ? row.cif : join(root, row.cif), row);
+        }
+        if (inputPath !== root && inputPath !== report.path && !samples.has(inputPath)) return emptyBrowserDevFoldingBundle(root, inputPath, []);
+        if (run.status === "partial") warnings.push("Partial CofoldKit run. Some engines did not return models.");
+      }
+    } catch {
+      warnings.push("Could not parse report.json");
+    }
+  }
   structures.forEach((structure, index) => {
     const modelIndex = modelIndexForPath(structure.path);
-    const seed = seedForPath(structure.path);
+    const sample = samples.get(structure.path);
+    if (samples.size && !sample) return;
+    const seed = typeof sample?.seed === "number" ? sample.seed : seedForPath(structure.path);
     const artifacts = matchingBrowserDevFoldingArtifacts(structure, modelIndex, structures, foldingEntries);
-    if (!artifacts.length) return;
-    const outputs = browserDevModelOutputsForArtifacts(artifacts);
+    if (!artifacts.length && !sample && !isAlphaFoldDbModel(structure.title)) return;
+    const outputs = browserDevModelOutputsForArtifacts(sample && structure.path !== inputPath ? [] : artifacts);
+    if (sample) {
+      outputs.metrics = [];
+      const keys = new Set<string>();
+      for (const key of ["score", "rank", "ptm", "iptm", "plddt", "ligand_plddt", "ligand_pae", "affinity_pred_value", "affinity_probability_binary", "affinity_p_activity", "affinity_binary_logit"]) {
+        const value = sample[key];
+        if (typeof value === "number") addBrowserDevMetric(outputs.metrics, keys, key, browserDevMetricLabel(key), value);
+      }
+    }
     warnings.push(...outputs.warnings);
-    const backend = backendForBrowserDevFoldingModel(structure, artifacts, root);
+    const backend = typeof sample?.engine === "string" ? sample.engine : backendForBrowserDevFoldingModel(structure, artifacts, root);
     models.push({
       id: `folding:${structure.path}:${index}`,
       title: browserDevModelTitle(backend, index, modelIndex, seed),
@@ -373,11 +405,12 @@ function scanBrowserDevFoldingRoot(root: string, inputPath: string, options: Bro
       artifacts: artifacts.map(browserDevFoldingArtifact),
     });
   });
+  models.sort((a, b) => Number(b.structurePath === inputPath) - Number(a.structurePath === inputPath));
   const artifacts = foldingEntries.map(browserDevFoldingArtifact);
   return {
     rootPath: root,
     title: fileTitle(root),
-    source: browserDevFoldingSource(root, models, artifacts),
+    source: samples.size ? "CofoldKit" : browserDevFoldingSource(root, models, artifacts),
     models,
     artifacts,
     warnings,
@@ -391,6 +424,10 @@ function browserDevModelOutputsForArtifacts(artifacts: Array<{ path: string; tit
   let matrixPreview: BrowserDevFoldingModel["matrixPreview"] = null;
   const warnings: string[] = [];
   for (const artifact of artifacts) {
+    if (artifact.byteCount > 64 * 1024 * 1024) {
+      warnings.push("Skipped " + artifact.title + " (over 64 MiB)");
+      continue;
+    }
     if (artifact.extension === "json") {
       try {
         const value = JSON.parse(readFileSync(artifact.path, "utf8"));
@@ -474,9 +511,9 @@ function browserDevPlddtProfileForArray(array: BrowserDevNumpyArraySummary, arti
 
 function browserDevPlddtProfileForJson(value: unknown, artifact: { path: string }) {
   const payload = browserDevJsonObjectPayload(value);
-  const rawValues = payload ? browserDevNumericVector(payload.plddt ?? payload.plddts ?? payload.predicted_lddt) : null;
-  if (!rawValues) return null;
-  const scale = Math.max(...rawValues) <= 1.5;
+  const rawValues = payload ? browserDevNumericVector(payload.confidenceScore ?? payload.plddt ?? payload.plddts ?? payload.predicted_lddt) : null;
+  if (!rawValues || rawValues.some(n => n < 0 || n > 100)) return null;
+  const scale = payload?.confidenceScore == null && rawValues.every(n => n <= 1);
   const values = rawValues.map((value) => scale ? value * 100 : value);
   const stats = finiteNumberStats(values);
   if (!stats) return null;
@@ -641,12 +678,30 @@ function matchingBrowserDevFoldingArtifacts<T extends { path: string }>(
   structures: Array<{ path: string }>,
   artifacts: T[],
 ) {
-  const stem = fileTitle(structure.path).replace(/\.[^.]+$/u, "").toLowerCase();
+  const stem = fileTitle(structure.path).replace(/\.[^.]+$/u, "").toLowerCase().replace(/_model$/u, "");
+  const folder = dirname(structure.path);
+  const siblings = structures.filter((candidate) => dirname(candidate.path) === folder);
+  const seed = seedForPath(structure.path);
+  const keys = ["confidence", "confidences", "confidences_aggregated", "summary_confidences", "full_data", "scores", "score", "plddt", "pae", "pde", "affinity", "af3_pae_plot", "predicted_aligned_error"];
   return artifacts.filter((artifact) => {
-    const lower = artifact.path.toLowerCase();
-    return structures.length === 1
-      || (modelIndex !== null && filenameMentionsModel(lower, modelIndex))
-      || (stem && lower.includes(stem));
+    const name = fileTitle(artifact.path).toLowerCase();
+    if (name === "report.json" || dirname(artifact.path) !== folder) return false;
+    if (stem.startsWith("af-") && stem.includes("-model_v")) {
+      const [prefix, version] = stem.split("-model_v");
+      return ["confidence", "predicted_aligned_error"].some(kind => name === prefix + "-" + kind + "_v" + version + ".json");
+    }
+    const id = modelIndexForPath(artifact.path);
+    const artifactSeed = seedForPath(artifact.path);
+    if ((artifactSeed !== null && artifactSeed !== seed) || (id !== null && modelIndex !== null && id !== modelIndex)) return false;
+    const base = name.replace(/\.[^.]+$/u, "");
+    if (base === stem) return true;
+    const marker = modelIndex === null ? "" : "_model_" + modelIndex;
+    return keys.some(key => {
+      if (siblings.length === 1 && base === key) return true;
+      if (siblings.length === 1 && stem === "boltz" && (base === key + "_reflig" || base === key + "_reflig_model_0")) return true;
+      if (marker && stem.endsWith(marker) && base === stem.slice(0, -marker.length) + "_" + key + "_" + modelIndex) return true;
+      return ["_", "-", "."].some(sep => base === stem + sep + key || base === key + sep + stem);
+    });
   });
 }
 
@@ -705,6 +760,7 @@ function isUserCollectionRoot(root: string, home: string) {
 
 function foldingArtifactKind(entry: { title: string; extension: string }) {
   const lower = entry.title.toLowerCase();
+  if (entry.extension === "json" && lower.includes("predicted_aligned_error")) return "pae";
   if (entry.extension === "json" && (lower.includes("confidence") || lower.includes("score"))) return "confidence";
   if (entry.extension === "json" && lower.includes("affinity")) return "affinity";
   if (entry.extension === "json") return "metadata";
@@ -750,13 +806,14 @@ function digitsAfterAny(value: string, needles: string[]) {
   return null;
 }
 
-function filenameMentionsModel(lowerPath: string, index: number) {
-  return [`model_idx_${index}`, `model_idx-${index}`, `model_${index}`, `model-${index}`, `sample_${index}`, `sample-${index}`]
-    .some((needle) => lowerPath.includes(needle));
+function isAlphaFoldDbModel(title: string) {
+  return /^AF-[A-Z0-9]+-F[0-9]+-model_v[0-9]+\.cif$/iu.test(title);
 }
 
 function backendForBrowserDevFoldingModel(structure: { path: string }, artifacts: Array<{ path: string }>, root: string) {
   const combined = [structure.path, ...artifacts.map((artifact) => artifact.path), root].join("\n").toLowerCase();
+  if (isAlphaFoldDbModel(fileTitle(structure.path))) return "AlphaFold DB";
+  if (combined.includes("_confidences_aggregated") || combined.includes("openfold3")) return "OpenFold 3";
   if (combined.includes("boltz") || combined.includes("affinity_")) return "Boltz";
   if (combined.includes("chai") || combined.includes("model_idx")) return "Chai-1";
   if (combined.includes("protenix")) return "Protenix";
@@ -788,7 +845,7 @@ function addBrowserDevMetric(metrics: BrowserDevFoldingMetric[], keys: Set<strin
 
 function isBrowserDevConfidenceMetric(key: string) {
   return [
-    "ptm", "iptm", "ranking_score", "ranking_confidence", "confidence_score", "fraction_disordered",
+    "ptm", "iptm", "sample_ranking_score", "gpde", "disorder", "ranking_score", "ranking_confidence", "confidence_score", "fraction_disordered",
     "has_clash", "complex_plddt", "complex_iplddt", "complex_pde", "complex_ipde",
     "affinity_pred_value", "affinity_probability_binary", "affinity_pred_probability",
   ].includes(key) || key.includes("plddt") || key.includes("iptm") || key.includes("ptm") || key.includes("affinity");
@@ -796,6 +853,7 @@ function isBrowserDevConfidenceMetric(key: string) {
 
 function browserDevMetricLabel(key: string) {
   const labels: Record<string, string> = {
+    ligand_pae: "Ligand PAE (Å)", ligand_plddt: "Ligand pLDDT", plddt: "pLDDT",
     ptm: "pTM",
     iptm: "ipTM",
     ranking_score: "Ranking",
@@ -814,6 +872,7 @@ function browserDevMetricLabel(key: string) {
 }
 
 function formatBrowserDevMetricValue(key: string, value: number) {
+  if (key === "rank") return value.toFixed(0);
   if ((key.includes("probability") || key.includes("confidence") || key.includes("fraction")) && value >= 0 && value <= 1) return `${(value * 100).toFixed(1)}%`;
   if (key.includes("plddt")) return value.toFixed(1);
   if (Math.abs(value) >= 1000 || (value !== 0 && Math.abs(value) < 0.001)) return value.toExponential(3);
