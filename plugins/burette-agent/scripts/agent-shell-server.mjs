@@ -74,6 +74,7 @@ const RUNTIME_ASSET_PATHS = new Set([
   'renderer-view-state.js',
   'xyzrender-3d-editor.js',
   'color-picker.js',
+  'viewer-react.js',
   'sequence-panel.js',
   'native-viewer-menus.js',
   'scene-file-actions.js',

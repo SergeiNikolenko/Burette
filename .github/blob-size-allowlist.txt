@@ -56,16 +56,12 @@ plugins/burette-agent/browser-shell-dist/assets/PptxViewJS.es-CaNrIpkL.js
 plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-document.worker-BvhehinX.js
 plugins/burette-agent/browser-shell-dist/assets/chunk-FOHPRMQF-DjrQ5VX_.js
 # Reviewed generated workspace, syntax workers and shared React viewer controls.
-PreviewExtension/Web/grid-ui.js
-PreviewExtension/Web/native-viewer-menus.js
 plugins/burette-agent/browser-shell-dist/assets/Miew.module-DAEFDz7-.js
 plugins/burette-agent/browser-shell-dist/assets/code-viewer-syntax.worker-TYsdnh1J.js
 plugins/burette-agent/browser-shell-dist/assets/index.modern-BsH_I9Tq.js
 plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-code-highlight.worker-68ZxMVXb.js
 plugins/burette-agent/browser-shell-dist/assets/ruby-Di5fYh6S.js
 plugins/burette-agent/browser-shell-dist/assets/wasm-BnjxR4X6.js
-plugins/burette-agent/preview-web/grid-ui.js
-plugins/burette-agent/preview-web/native-viewer-menus.js
 # Shared molecular frame: staged editor and embedded viewer runtime, plus the editor core WASM.
 apps/desktop/public/molecular-frame/assets/indigo-ketcher-1.46.0-f_xBxuuS.wasm
 apps/desktop/public/molecular-frame/assets/index.modern-C7D2JuZo.js

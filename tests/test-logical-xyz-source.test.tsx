@@ -182,9 +182,10 @@ test("Close Cancel keeps a same-owner dirty preview and capture usable until its
     const operation = f.controller.captureOperation(f.doc);
     await act(async () => f.controller.updateDraft(f.doc, changed)); let pending!: Promise<void>;
     await act(async () => { pending = Promise.resolve(f.controller.applyPreview(f.doc)); });
-    window.confirm = () => false; let closed = true;
-    await act(async () => { closed = await f.controller.closeDocuments([f.doc.id]); });
-    expect(closed).toBe(false); expect(operation.isCurrent()).toBe(true);
+    let closing!: Promise<boolean>;
+    await act(async () => { closing = f.controller.closeDocuments([f.doc.id]); });
+    await act(async () => f.controller.closeConfirmation!.cancel());
+    expect(await closing).toBe(false); expect(operation.isCurrent()).toBe(true);
     await act(async () => { f.reply(0); await pending; });
     expect([f.controller.sessionForDocument(f.doc)?.content, f.controller.sessionForDocument(f.doc)?.previewState, f.controller.getWindowDirtySnapshot().dirty]).toEqual([changed, "current", true]); operation.release();
   } finally { await f.close(); }

@@ -24,7 +24,7 @@ try {
   assert.equal(config.rdkitWasmPath, 'https://burette-plugin.vercel.app/burette-viewer/rdkit/RDKit_minimal.wasm');
   assert.equal((html.match(/<script(?![^>]*(?:src=|type="application\/json"))/g) || []).length, 0);
   assert.ok(!html.includes('<base '));
-  for (const asset of ['viewer-bootstrap.js', 'grid.css', 'grid-ui.js', 'grid-viewer.js', 'rdkit/RDKit_minimal.js']) {
+  for (const asset of ['viewer-bootstrap.js', 'grid.css', 'viewer-react.js', 'grid-ui.js', 'grid-viewer.js', 'rdkit/RDKit_minimal.js']) {
     assert.ok(html.includes('https://burette-plugin.vercel.app/burette-viewer/' + asset));
   }
   const messages = [];

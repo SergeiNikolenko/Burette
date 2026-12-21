@@ -34,6 +34,8 @@ struct MobilePreviewRuntimeTests {
             // Expected error, rather than a trap or a full-file allocation.
         }
         precondition(document.xyzFrameCount() == 0)
+        precondition(MobilePreviewRuntime.rdkitRuntimeCSP.contains("'wasm-unsafe-eval'"))
+        precondition(MobilePreviewRuntime.rdkitRuntimeCSP.contains("worker-src 'none'"))
         print("Mobile runtime: malformed XYZ, frame limits, and bounded input passed")
     }
 }

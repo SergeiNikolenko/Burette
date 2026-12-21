@@ -1482,6 +1482,7 @@ function viewerHtml(
   <script src="${viewerAsset("molecule-preview-interactions.js")}?v=${runtimeAssetVersion}"></script>
   <script src="${viewerAsset("renderer-view-state.js")}?v=${runtimeAssetVersion}"></script>
   <script src="${viewerAsset("color-picker.js")}?v=${runtimeAssetVersion}"></script>
+  <script src="${viewerAsset("viewer-react.js")}?v=${runtimeAssetVersion}"></script>
   <script src="${viewerAsset("sequence-panel.js")}?v=${runtimeAssetVersion}"></script>
   <script src="${viewerAsset("native-viewer-menus.js")}?v=${runtimeAssetVersion}"></script>
   <script src="${viewerAsset("scene-file-actions.js")}?v=${runtimeAssetVersion}"></script>
@@ -1746,6 +1747,7 @@ async function gridHtml(
   <script>window.BuretteGridRecords = ${serializeInlineJson(records)};</script>`}
   ${format === "dwar" ? `<script src="${gridAsset("openchemlib/openchemlib.js")}?v=${GRID_ASSET_VERSION}"></script>` : ""}
   <script src="${gridAsset("rdkit/RDKit_minimal.js")}?v=${GRID_ASSET_VERSION}"></script>
+  <script src="${gridAsset("viewer-react.js")}?v=${GRID_ASSET_VERSION}"></script>
   <script src="${gridAsset("native-viewer-menus.js")}?v=${GRID_ASSET_VERSION}"></script>
   <script src="${gridAsset("grid-ui.js")}?v=${GRID_ASSET_VERSION}"></script>
   <script src="${gridAsset("grid-viewer.js")}?v=${GRID_ASSET_VERSION}"></script>

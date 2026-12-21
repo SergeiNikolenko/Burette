@@ -656,6 +656,19 @@ export const UI_TEST_SUITE = [
   {"group": "standalone-contracts", "name": "tests/test-web-demo-scenes.mjs", "cmd": "bun", "args": ["tests/test-web-demo-scenes.mjs"]},
   {"group": "standalone-contracts", "name": "tests/test-widget-compute-capability.mjs", "cmd": "bun", "args": ["tests/test-widget-compute-capability.mjs"]},
   {"group": "standalone-contracts", "name": "tests/test-zmatrix-export.test.ts", "cmd": "bun", "args": ["test", "tests/test-zmatrix-export.test.ts"]},
+  {"group": "standalone-contracts", "name": "tests/test-molstar-source.mjs", "cmd": "bun", "args": ["tests/test-molstar-source.mjs"]},
+  {"group": "standalone-contracts", "name": "test:logical-xyz-source", "cmd": "bun", "args": ["run", "test:logical-xyz-source"]},
+  {"group": "standalone-contracts", "name": "test:logical-xyz-runtime", "cmd": "bun", "args": ["run", "test:logical-xyz-runtime"]},
+  {"group": "standalone-contracts", "name": "tests/test-browser-file-actions.mjs", "cmd": "bun", "args": ["tests/test-browser-file-actions.mjs"]},
+  {"group": "standalone-contracts", "name": "tests/test-molecule-preview-rdkit.mjs", "cmd": "bun", "args": ["tests/test-molecule-preview-rdkit.mjs"]},
+  {"group": "standalone-contracts", "name": "tests/test-shell-contextual-guides.test.tsx", "cmd": "bun", "args": ["test", "tests/test-shell-contextual-guides.test.tsx"]},
+  {"group": "standalone-contracts", "name": "tests/test-viewer-contextual-guides.mjs", "cmd": "bun", "args": ["tests/test-viewer-contextual-guides.mjs"]},
+  {"group": "standalone-contracts", "name": "tests/test-document-source.test.tsx", "cmd": "bun", "args": ["test", "tests/test-document-source.test.tsx"]},
+  {"group": "standalone-contracts", "name": "tests/test-edit-3d-entry.test.tsx", "cmd": "bun", "args": ["test", "tests/test-edit-3d-entry.test.tsx"]},
+  {"group": "standalone-contracts", "name": "tests/test-molecule-preview-hover.mjs", "cmd": "bun", "args": ["tests/test-molecule-preview-hover.mjs"]},
+  {"group": "standalone-contracts", "name": "tests/test-native-layout-selection.mjs", "cmd": "bun", "args": ["tests/test-native-layout-selection.mjs"]},
+  {"group": "standalone-contracts", "name": "tests/test-open-editor-default.tsx", "cmd": "bun", "args": ["tests/test-open-editor-default.tsx"]},
+  {"group": "standalone-contracts", "name": "tests/test-open-editor-discovery.tsx", "cmd": "bun", "args": ["tests/test-open-editor-discovery.tsx"]},
 ];
 
 // Intentionally excluded from ci-fast / run-ui-tests.mjs:
@@ -666,14 +679,6 @@ export const UI_TEST_SUITE = [
 //     test-molecule-file-preview-webkit.mjs, test-xyzrender-worker.mjs,
 //     test-prune-xyzrender-runtime.py, test-xyzrender-upstream.py,
 //     test_rdkit_crest_prep.py
-//   Pre-existing drifted/failing or hanging tests pending follow-up (13):
-//     test-molstar-source.mjs, test-logical-xyz-source.test.tsx,
-//     logical-xyz-source-runtime.test.mjs, test-browser-file-actions.mjs,
-//     test-molecule-preview-rdkit.mjs, test-shell-contextual-guides.test.tsx,
-//     test-viewer-contextual-guides.mjs, test-document-source.test.tsx,
-//     test-edit-3d-entry.test.tsx, test-molecule-preview-hover.mjs,
-//     test-native-layout-selection.mjs, test-open-editor-default.tsx,
-//     test-open-editor-discovery.tsx
 
 function usage() {
   console.error([

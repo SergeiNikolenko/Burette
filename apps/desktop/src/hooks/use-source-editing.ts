@@ -4,7 +4,7 @@ import { adoptRestoredScientificSource, importedOriginalFor, type ImportedRevisi
 import { useMoleculeStore } from "../stores/molecule-store";
 import { useTopologyTransfer } from "./use-topology-transfer";
 import { rememberViewerAtomSelection } from "../lib/workbench/selection";
-import { rendererXyzText } from "../lib/geometry-source-text";
+import { rendererXyzText, sameXyzAtomIdentities } from "../lib/geometry-source-text";
 import { readGeometryBinding, type GeometryBinding } from "../lib/geometry-binding";
 import { useSourceDraftRecovery } from "./use-source-draft-recovery";
 import { useSourceCloseConfirmation } from "./use-source-close-confirmation";
@@ -514,7 +514,8 @@ export function useSourceEditingController({
       updateSession(document.path, (current) => ({ ...current, previewState: "paused", diagnostic: validationError }));
       return;
     }
-    if (logicalSourceFor(document.id)?.extension === "xyz" && !session.geometryReload && targetContent !== session.lastValidContent) {
+    if (logicalSourceFor(document.id)?.extension === "xyz" && !session.geometryReload && targetContent !== session.lastValidContent
+      && (!session.geometryBinding || !sameXyzAtomIdentities(session.lastValidContent, targetContent))) {
       updateSession(document.path, current => matchesTarget(current) ? { ...current, previewState: "paused",
         diagnostic: "Use Geometry to retain scene data when editing this MOLX source. The text draft remains available to save as a copy." } : current);
       return;

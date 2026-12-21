@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
+import { depictionLongAxisAngle } from '../apps/desktop/src/lib/depiction-axis.ts';
 
 const require = createRequire(import.meta.url);
 const initRDKitModule = new Function('require', 'module', '__dirname',
@@ -94,7 +95,7 @@ const drawInspector = hydrogenDisplay => new Promise((resolve, reject) => {
     shown: { molblock: caffeine, hydrogenDisplay, highlightSmarts: '[#6]=O' },
     theme: 'light', paperColour: () => [1, 1, 1], wellNodeRef: { current: null },
     structurePalette: () => undefined, svgCache: inspectorCache, SVG_CACHE_LIMIT: 200,
-    PREVIEW_RENDER_SCALE: 2, loadDerivedEngines: async () => ({ rdkit: a }),
+    PREVIEW_RENDER_SCALE: 2, depictionLongAxisAngle, loadDerivedEngines: async () => ({ rdkit: a }),
     setSvg: svg => svg ? resolve(svg) : reject(new Error('Inspector drawing failed')),
     setInvalidSource: reject,
   });

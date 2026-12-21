@@ -141,6 +141,7 @@ extension PreviewViewController {
           <script src="preview-rdkit-wasm.js"></script>
           \(format == "dwar" ? #"<script src="../assets/openchemlib/openchemlib.js"></script>"# : "")
           <script src="../assets/rdkit/RDKit_minimal.js"></script>
+          <script src="../assets/viewer-react.js"></script>
           <script src="../assets/grid-ui.js"></script>
           <script src="../assets/grid-viewer.js"></script>
         </body>

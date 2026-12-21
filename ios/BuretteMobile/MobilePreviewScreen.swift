@@ -1978,7 +1978,6 @@ private struct MobileSDFMoleculeThumbnail: View {
 }
 
 private struct MobileRDKitMoleculeView: UIViewRepresentable {
-    private static let rdkitRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'none';"
     let molblock: String
     let darkMode: Bool
 
@@ -2003,108 +2002,29 @@ private struct MobileRDKitMoleculeView: UIViewRepresentable {
         guard context.coordinator.molblock != molblock || context.coordinator.darkMode != darkMode else { return }
         context.coordinator.molblock = molblock
         context.coordinator.darkMode = darkMode
-
-        guard let rdkitDirectory = Bundle.main.url(forResource: "Web", withExtension: nil)?
-            .appendingPathComponent("rdkit", isDirectory: true) else {
-            webView.loadHTMLString(Self.unavailableHTML(message: "RDKit assets unavailable"), baseURL: nil)
-            return
+        let generation = UUID()
+        context.coordinator.generation = generation
+        let molblock = molblock
+        let darkMode = darkMode
+        MobilePreviewRuntime.preparationQueue.async {
+            let result = Result {
+                try MobilePreviewRuntime.buildRDKitCard(molblock: molblock, darkMode: darkMode)
+            }
+            DispatchQueue.main.async { [weak webView] in
+                guard let webView, context.coordinator.generation == generation else { return }
+                switch result {
+                case .success(let preview):
+                    webView.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)
+                case .failure:
+                    webView.loadHTMLString(Self.unavailableHTML(message: "RDKit assets unavailable"), baseURL: nil)
+                }
+            }
         }
-        let wasmURL = rdkitDirectory.appendingPathComponent("RDKit_minimal.wasm").absoluteString
-
-        webView.loadHTMLString(
-            Self.renderHTML(molblock: molblock, wasmURL: wasmURL, darkMode: darkMode),
-            baseURL: rdkitDirectory
-        )
     }
 
-    private static func renderHTML(molblock: String, wasmURL: String, darkMode: Bool) -> String {
-        let molblockJSON = jsonString(molblock)
-        let wasmURLJSON = jsonString(wasmURL)
-        let foreground = darkMode ? "#F5F5F7" : "#1D1D1F"
-        return """
-        <!doctype html>
-        <html>
-        <head>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-          <meta http-equiv="Content-Security-Policy" content="\(rdkitRuntimeCSP)" />
-          <style>
-            html, body, #root {
-              width: 100%;
-              height: 100%;
-              margin: 0;
-              overflow: hidden;
-              background: transparent;
-              color: \(foreground);
-              -webkit-user-select: none;
-              user-select: none;
-            }
-            #root {
-              display: flex;
-              align-items: center;
-              justify-content: center;
-            }
-            svg {
-              width: 100%;
-              height: 100%;
-              display: block;
-            }
-            .fallback {
-              font: 600 12px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-              color: rgba(\(darkMode ? "245, 245, 247" : "29, 29, 31"), 0.56);
-              text-align: center;
-            }
-          </style>
-          <script src="RDKit_minimal.js"></script>
-        </head>
-        <body>
-          <div id="root"><div class="fallback">RDKit</div></div>
-          <script>
-            const molblock = \(molblockJSON);
-            const wasmURL = \(wasmURLJSON);
-            const darkMode = \(darkMode ? "true" : "false");
-
-            function fallback(message) {
-              document.getElementById('root').innerHTML = '<div class="fallback">' + message + '</div>';
-            }
-
-            function adaptSVG(svg) {
-              if (!darkMode) return svg;
-              return svg
-                .replace(/stroke:#000000/gi, 'stroke:#F5F5F7')
-                .replace(/stroke:#000/gi, 'stroke:#F5F5F7')
-                .replace(/fill:#000000/gi, 'fill:#F5F5F7')
-                .replace(/fill:#000/gi, 'fill:#F5F5F7');
-            }
-
-            async function render() {
-              if (!window.initRDKitModule) {
-                fallback('RDKit unavailable');
-                return;
-              }
-
-              const RDKit = await window.initRDKitModule({
-                locateFile: (path) => path.endsWith('.wasm') ? wasmURL : path
-              });
-              const mol = RDKit.get_mol(molblock || '');
-              if (!mol || (typeof mol.is_valid === 'function' && !mol.is_valid())) {
-                fallback('No molecule');
-                return;
-              }
-
-              try {
-                if (typeof mol.set_new_coords === 'function') mol.set_new_coords();
-                document.getElementById('root').innerHTML = adaptSVG(mol.get_svg(260, 190));
-              } finally {
-                if (mol && typeof mol.delete === 'function') mol.delete();
-              }
-            }
-
-            render().catch(() => fallback('RDKit failed'));
-          </script>
-        </body>
-        </html>
-        """
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.generation = UUID()
+        webView.stopLoading()
     }
 
     private static func unavailableHTML(message: String) -> String {
@@ -2114,17 +2034,10 @@ private struct MobileRDKitMoleculeView: UIViewRepresentable {
         """
     }
 
-    private static func jsonString(_ value: String) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
-              let string = String(data: data, encoding: .utf8) else {
-            return "\"\""
-        }
-        return string
-    }
-
     final class Coordinator {
         var molblock: String?
         var darkMode: Bool?
+        var generation = UUID()
     }
 }
 

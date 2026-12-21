@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const layout = readFileSync(new URL('../apps/desktop/src/components/app-layout.tsx', import.meta.url), 'utf8');
-const visibility = layout.match(/const sidebarVisible = (.*);/)[1];
-for (const native of [false, true]) for (const settingsMode of [false, true]) for (const sidebarOpen of [false, true]) {
-  const visible = runInNewContext(visibility, { window: { BuretteMcpWorkspace: native }, settingsMode, hostedMcpWidget: false, state: { sidebarOpen } });
-  assert.equal(visible, !native && (settingsMode || sidebarOpen));
+const visibility = layout.match(/const sidebarVisible = ([\s\S]*?);/)[1];
+for (const native of [false, true]) for (const nativeExpanded of [false, true]) for (const nativeNavigationOpen of [false, true]) for (const settingsMode of [false, true]) for (const sidebarOpen of [false, true]) {
+  const visible = runInNewContext(visibility, { window: { BuretteMcpWorkspace: native }, nativeExpanded, nativeNavigationOpen, settingsMode, hostedMcpWidget: false, state: { sidebarOpen } });
+  assert.equal(visible, native ? (nativeExpanded && nativeNavigationOpen) : (settingsMode || sidebarOpen));
 }
 assert.doesNotMatch(layout, /native-workspace-tabs/);
 assert.match(layout, /useInitialSize\(sidebarVisible \? sidebarWidth : 0\)/);

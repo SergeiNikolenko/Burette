@@ -339,6 +339,14 @@ if ! cmp -s "$ROOT/PreviewExtension/Web/grid-viewer.js" "$DEST_APPEX/Contents/Re
   echo "error: installed Quick Look grid viewer does not match PreviewExtension/Web/grid-viewer.js" >&2
   exit 1
 fi
+if ! cmp -s "$ROOT/PreviewExtension/Web/viewer-react.js" "$DEST/Contents/Resources/ViewerWeb/viewer-react.js"; then
+  echo "error: installed app viewer React runtime does not match PreviewExtension/Web/viewer-react.js" >&2
+  exit 1
+fi
+if ! cmp -s "$ROOT/PreviewExtension/Web/viewer-react.js" "$DEST_APPEX/Contents/Resources/Web/viewer-react.js"; then
+  echo "error: installed Quick Look viewer React runtime does not match PreviewExtension/Web/viewer-react.js" >&2
+  exit 1
+fi
 if ! cmp -s "$ROOT/PreviewExtension/Web/grid-ui.js" "$DEST/Contents/Resources/ViewerWeb/grid-ui.js"; then
   echo "error: installed app grid UI does not match PreviewExtension/Web/grid-ui.js" >&2
   exit 1

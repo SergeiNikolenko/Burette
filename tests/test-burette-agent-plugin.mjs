@@ -311,6 +311,7 @@ for (const asset of [
   "preview-web/molstar-preset-preview-controller.js",
   "preview-web/trajectory-smoothing.js",
   "preview-web/grid-viewer.js",
+  "preview-web/viewer-react.js",
   "preview-web/grid-ui.js",
   "preview-web/grid.css",
   "preview-web/openchemlib/openchemlib.js",

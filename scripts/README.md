@@ -215,8 +215,12 @@ themes after changing these adapters. This does not change the classic shell.
 
 ### Viewer controls
 
-`vp run build:viewer-controls` bundles `apps/desktop/src/preview-controls/`
-into `PreviewExtension/Web/native-viewer-menus.js` and its plugin mirror.
+`bun run build:viewer-ui` (or `vp run build:viewer-controls`,
+`bun run build:sequence-ui`, `bun run build:grid-ui`, and
+`bun run build:viewer-react`) runs `scripts/build-viewer-ui.mjs` to build the
+shared React runtime (`PreviewExtension/Web/viewer-react.js`) and the three
+standalone viewer UI bundles (`sequence-panel.js`, `native-viewer-menus.js`,
+`grid-ui.js`) plus their `plugins/burette-agent/preview-web/` mirrors.
 Rebuild after editing the adapter, standalone Menu behavior, shared Menu/Popover CSS or
 theme engine/tokens. The generated bundle retains the existing runtime filename
 and message contracts; do not edit it by hand.

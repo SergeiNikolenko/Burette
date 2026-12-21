@@ -63,6 +63,7 @@ for (const [label, options] of [
     document: { getElementById: id => (id === toggle.id ? toggle : null) },
     loadScript: async () => {}, runtimeURL: () => '', activeMolstarViewer: () => ({}),
     loadMolstarEntry: null, captureMolstarCameraSnapshot: null, restoreMolstarCameraSnapshotNow: null,
+    syncDynamicSceneControls: () => {},
     requestContextualGuide: (id, element) => requests.push({ id, element }),
     setTimeout: (callback, delay) => { const id = nextTimer++; timers.set(id, { callback, delay }); return id; },
     clearTimeout: id => timers.delete(id)
@@ -70,7 +71,7 @@ for (const [label, options] of [
   // The handler reads and writes the module-level timer; thread it across calls.
   const runHandler = new Function('action', 'deps', 'state', `
     const { window, document, loadScript, runtimeURL, activeMolstarViewer, loadMolstarEntry, captureMolstarCameraSnapshot,
-      restoreMolstarCameraSnapshotNow, requestContextualGuide, setTimeout, clearTimeout } = deps;
+      restoreMolstarCameraSnapshotNow, syncDynamicSceneControls, requestContextualGuide, setTimeout, clearTimeout } = deps;
     const type = action.type;
     let sceneComposeGuideTimer = state.timer;
     return (async () => { ${handler} })().then(result => { state.timer = sceneComposeGuideTimer; return result; });

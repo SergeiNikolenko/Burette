@@ -1020,6 +1020,7 @@ mod tests {
             "molecule-preview-interactions.js",
             "renderer-view-state.js",
             "color-picker.js",
+            "viewer-react.js",
             "native-viewer-menus.js",
             "scene-file-actions.js",
             "sequence-panel.js",
@@ -1331,6 +1332,7 @@ impl AssetProfile {
                 "molecule-preview-interactions.js",
                 "renderer-view-state.js",
                 "color-picker.js",
+                "viewer-react.js",
                 "native-viewer-menus.js",
                 "scene-file-actions.js",
                 "geometry-preview.js",
@@ -1343,6 +1345,7 @@ impl AssetProfile {
             ],
             Self::Mesoscale => &["mesoscale.js", "mesoscale.css"],
             Self::Grid => &[
+                "viewer-react.js",
                 "native-viewer-menus.js",
                 "grid-ui.js",
                 "grid-viewer.js",
@@ -1359,6 +1362,7 @@ impl AssetProfile {
                 "molecule-preview-interactions.js",
                 "renderer-view-state.js",
                 "color-picker.js",
+                "viewer-react.js",
                 "native-viewer-menus.js",
                 "scene-file-actions.js",
                 "geometry-preview.js",
@@ -1618,6 +1622,7 @@ fn viewer_html(
     let trajectory_smoothing_js = asset_url(&assets.join("trajectory-smoothing.js"));
     let preset_preview_controller_js =
         asset_url(&assets.join("molstar-preset-preview-controller.js"));
+    let viewer_react_js = asset_url(&assets.join("viewer-react.js"));
     let native_menus_js = asset_url(&assets.join("native-viewer-menus.js"));
     let scene_files_js = asset_url(&assets.join("scene-file-actions.js"));
     let geometry_preview_js = asset_url(&assets.join("geometry-preview.js"));
@@ -1676,6 +1681,7 @@ fn viewer_html(
 <body class="{background_class}">
   <div id="app"></div>
   <script src="{shell_js}"></script>
+  <script src="{viewer_react_js}"></script>
   <script src="{native_menus_js}"></script>
   <div id="status" class="hidden">Loading {title}...</div>
   {renderer_scripts}

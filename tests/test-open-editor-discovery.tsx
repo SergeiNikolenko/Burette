@@ -52,3 +52,4 @@ try {
   await window.happyDOM.close();
 }
 console.log("Open menu: stable discovery across rerenders and no filesystem requests for virtual documents passed");
+process.exit(0);

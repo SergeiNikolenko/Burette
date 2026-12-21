@@ -99,15 +99,16 @@ test("Ketcher introduces itself once the editor is ready in the active tab", asy
   expect(requests).toEqual([{ id: "ketcher", anchor: null }]);
 });
 
-test("hosted sketches mount an in-document editor while desktop uses the molecular frame", async () => {
+test("hosted sketches mount the shared molecular editor without the compute menu", async () => {
   const state = { preferences: defaultPreferences, rightDockOpen: false, documents: [], textDocuments: [], sidebarProjects: [], tabs: [], activeTabId: null } as unknown as ShellViewState;
   const page = (key: string) => <KetcherPage key={key} tabId={key} location={{ kind: "ketcher" }} state={state} actions={actions} isActive />;
   await render(page("desktop"));
   await waitFor(() => mount.querySelector('[data-editor="molecular"]'), "Desktop editor did not mount");
+  expect(mount.querySelector('[aria-label="Open molecular compute menu"]')).not.toBeNull();
   window.__BURETTE_HOSTED_KETCHER_WIDGET__ = true;
   await render(page("hosted"));
-  await waitFor(() => mount.querySelector('[data-editor="ketcher"]'), "Hosted editor did not mount");
-  expect(mount.querySelector('[data-editor="molecular"]')).toBeNull();
+  await waitFor(() => mount.querySelector('[data-editor="molecular"]'), "Hosted editor did not mount");
+  expect(mount.querySelector('[data-editor="ketcher"]')).toBeNull();
   expect(mount.querySelector('[aria-label="Open molecular compute menu"]')).toBeNull();
 });
 

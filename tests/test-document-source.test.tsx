@@ -12,7 +12,8 @@ let native = true;
 const requests: { command: string; payload: unknown; resolve: (bytes: ArrayBuffer) => void; reject: (error: unknown) => void }[] = [];
 mock.module("@tauri-apps/api/core", () => ({ invoke: (command: string, payload: unknown) => new Promise<ArrayBuffer>((resolve, reject) => requests.push({ command, payload, resolve, reject })) }));
 mock.module("../apps/desktop/src/lib/tauri", () => ({ isTauriRuntime: () => native }));
-mock.module("../apps/desktop/src/lib/browser-dev-documents", () => ({ readBrowserDevVirtualTextDocument: (path: string) => path === "/virtual.md" ? "# Report" : null }));
+const browserDevDocuments = await import("../apps/desktop/src/lib/browser-dev-documents");
+mock.module("../apps/desktop/src/lib/browser-dev-documents", () => ({ ...browserDevDocuments, readBrowserDevVirtualTextDocument: (path: string) => path === "/virtual.md" ? "# Report" : null }));
 const rendered: ViewerSource[] = [];
 const pass = ({ children }: { children?: ReactNode }) => <>{children}</>;
 // Document parsing has its own integration checks. Here the real surface and

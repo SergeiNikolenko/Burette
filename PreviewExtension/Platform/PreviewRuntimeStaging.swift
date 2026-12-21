@@ -216,6 +216,7 @@ extension PreviewViewController {
         "molecule-preview-interactions.js",
         "renderer-view-state.js",
         "color-picker.js",
+        "viewer-react.js",
         "sequence-panel.js",
         "native-viewer-menus.js",
         "scene-file-actions.js",
@@ -331,6 +332,7 @@ extension PreviewViewController {
 
     static func validateVendoredMoleculeGridAssets(in webDirectory: URL, fileManager: FileManager, diagnostics: inout [String]) throws {
         let required = [
+            "viewer-react.js",
             "grid-ui.js",
             "grid-viewer.js",
             "grid.css",

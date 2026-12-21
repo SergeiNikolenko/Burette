@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum MobileThemeSelection: String, CaseIterable, Identifiable {
     case system
@@ -687,6 +688,26 @@ struct MobilePreviewRuntime {
     static let sessionID = UUID().uuidString
     static let maximumPreviewBytes = 32 * 1024 * 1024
     private static let molstarRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob: https://data.rcsb.org; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'self' blob:;"
+    static let rdkitRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'none';"
+    private static let viewerScriptAssets = [
+        "burette-agent.js",
+        "trajectory-smoothing.js",
+        "molstar-preset-preview-controller.js",
+        "superposition-panel.js",
+        "molecule-preview-interactions.js",
+        "renderer-view-state.js",
+        "color-picker.js",
+        "viewer-react.js",
+        "sequence-panel.js",
+        "native-viewer-menus.js",
+        "scene-file-actions.js",
+        "geometry-preview.js",
+        "svg-sanitizer.js",
+        "viewer.js",
+    ]
+    private static var viewerScriptTags: String {
+        viewerScriptAssets.map { "          <script src=\"../assets/\($0)\"></script>" }.joined(separator: "\n")
+    }
 
     static func readPreviewData(at url: URL) throws -> Data {
         let handle = try FileHandle(forReadingFrom: url)
@@ -720,15 +741,7 @@ struct MobilePreviewRuntime {
         let usesMesoscaleViewer = isMesoscalePreview(document: document, data: data)
 
         let previewsDirectory = try previewsDirectory(fileManager: fileManager)
-        let assetsDirectory = previewsDirectory.appendingPathComponent("assets", isDirectory: true)
-        if !fileManager.fileExists(atPath: assetsDirectory.path) {
-            try fileManager.copyItem(at: webDirectory, to: assetsDirectory)
-        }
-        // Refresh the paired security boundary when an older app populated this cache.
-        for name in ["svg-sanitizer.js", "viewer.js"] {
-            let current = try Data(contentsOf: webDirectory.appendingPathComponent(name))
-            try current.write(to: assetsDirectory.appendingPathComponent(name), options: [.atomic])
-        }
+        _ = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
 
         let runtimeDirectory = previewsDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: runtimeDirectory, withIntermediateDirectories: true)
@@ -746,6 +759,169 @@ struct MobilePreviewRuntime {
 
         completed = true
         return Preview(indexURL: runtimeDirectory.appendingPathComponent("index.html"), readAccessURL: previewsDirectory)
+    }
+
+    static func buildRDKitCard(
+        molblock: String,
+        darkMode: Bool,
+        fileManager: FileManager = .default
+    ) throws -> Preview {
+        guard let webDirectory = Bundle.main.url(forResource: "Web", withExtension: nil) else {
+            throw RuntimeError.missingResource("Web")
+        }
+        let previewsDirectory = try previewsDirectory(fileManager: fileManager)
+        let assetsDirectory = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
+        try stageRDKitWasmScript(in: assetsDirectory, fileManager: fileManager)
+
+        let cardsDirectory = previewsDirectory.appendingPathComponent("rdkit-cards", isDirectory: true)
+        try fileManager.createDirectory(at: cardsDirectory, withIntermediateDirectories: true)
+        let digest = SHA256.hash(data: Data("\(darkMode ? "dark" : "light")\n\(molblock)".utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+        let cardURL = cardsDirectory.appendingPathComponent("\(digest).html")
+        if !fileManager.fileExists(atPath: cardURL.path) {
+            let html = rdkitCardHTML(molblock: molblock, darkMode: darkMode)
+            try Data(html.utf8).write(to: cardURL, options: [.atomic])
+        }
+        return Preview(indexURL: cardURL, readAccessURL: previewsDirectory)
+    }
+
+    private static func stageWebAssets(
+        from webDirectory: URL,
+        into previewsDirectory: URL,
+        fileManager: FileManager
+    ) throws -> URL {
+        let assetsDirectory = previewsDirectory.appendingPathComponent("assets", isDirectory: true)
+        if !fileManager.fileExists(atPath: assetsDirectory.path) {
+            try fileManager.copyItem(at: webDirectory, to: assetsDirectory)
+        }
+        for name in ["svg-sanitizer.js", "viewer.js", "viewer-react.js", "native-viewer-menus.js"] {
+            let source = webDirectory.appendingPathComponent(name)
+            if fileManager.fileExists(atPath: source.path) {
+                let current = try Data(contentsOf: source)
+                try current.write(to: assetsDirectory.appendingPathComponent(name), options: [.atomic])
+            }
+        }
+        return assetsDirectory
+    }
+
+    private static func stageRDKitWasmScript(in assetsDirectory: URL, fileManager: FileManager) throws {
+        let rdkitDir = assetsDirectory.appendingPathComponent("rdkit", isDirectory: true)
+        let wasmScriptURL = rdkitDir.appendingPathComponent("rdkit-wasm.js")
+        if fileManager.fileExists(atPath: wasmScriptURL.path) { return }
+        let wasmURL = rdkitDir.appendingPathComponent("RDKit_minimal.wasm")
+        guard fileManager.fileExists(atPath: wasmURL.path) else {
+            throw RuntimeError.missingResource("Web/rdkit/RDKit_minimal.wasm")
+        }
+        let wasmData = try Data(contentsOf: wasmURL)
+        let payload = "window.BuretteRDKitWasmBase64 = \"\(wasmData.base64EncodedString())\";\n"
+        try Data(payload.utf8).write(to: wasmScriptURL, options: [.atomic])
+    }
+
+    private static func jsonStringLiteral(_ value: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value], options: []),
+              let json = String(data: data, encoding: .utf8),
+              json.count >= 2 else {
+            return "\"\""
+        }
+        return String(json.dropFirst().dropLast())
+    }
+
+    private static func rdkitCardHTML(molblock: String, darkMode: Bool) -> String {
+        let molblockJSON = jsonStringLiteral(molblock)
+        let foreground = darkMode ? "#F5F5F7" : "#1D1D1F"
+        return """
+        <!doctype html>
+        <html>
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+          <meta http-equiv="Content-Security-Policy" content="\(rdkitRuntimeCSP)" />
+          <style>
+            html, body, #root {
+              width: 100%;
+              height: 100%;
+              margin: 0;
+              overflow: hidden;
+              background: transparent;
+              color: \(foreground);
+              -webkit-user-select: none;
+              user-select: none;
+            }
+            #root {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            }
+            svg {
+              width: 100%;
+              height: 100%;
+              display: block;
+            }
+            .fallback {
+              font: 600 12px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+              color: rgba(\(darkMode ? "245, 245, 247" : "29, 29, 31"), 0.56);
+              text-align: center;
+            }
+          </style>
+          <script src="../assets/rdkit/rdkit-wasm.js"></script>
+          <script src="../assets/rdkit/RDKit_minimal.js"></script>
+        </head>
+        <body>
+          <div id="root"><div class="fallback">RDKit</div></div>
+          <script>
+            const molblock = \(molblockJSON);
+            const darkMode = \(darkMode ? "true" : "false");
+
+            function fallback(message) {
+              document.getElementById('root').innerHTML = '<div class="fallback">' + message + '</div>';
+            }
+
+            function base64ToBytes(value) {
+              const binary = atob(value);
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+              return bytes;
+            }
+
+            function adaptSVG(svg) {
+              if (!darkMode) return svg;
+              return svg
+                .replace(/stroke:#000000/gi, 'stroke:#F5F5F7')
+                .replace(/stroke:#000/gi, 'stroke:#F5F5F7')
+                .replace(/fill:#000000/gi, 'fill:#F5F5F7')
+                .replace(/fill:#000/gi, 'fill:#F5F5F7');
+            }
+
+            async function render() {
+              if (!window.initRDKitModule) {
+                fallback('RDKit unavailable');
+                return;
+              }
+              const options = { locateFile: () => '../assets/rdkit/RDKit_minimal.wasm' };
+              if (window.BuretteRDKitWasmBase64) {
+                options.wasmBinary = base64ToBytes(window.BuretteRDKitWasmBase64);
+                window.BuretteRDKitWasmBase64 = '';
+              }
+              const RDKit = await window.initRDKitModule(options);
+              const mol = RDKit.get_mol(molblock || '');
+              if (!mol || (typeof mol.is_valid === 'function' && !mol.is_valid())) {
+                fallback('No molecule');
+                return;
+              }
+              try {
+                if (typeof mol.set_new_coords === 'function') mol.set_new_coords();
+                document.getElementById('root').innerHTML = adaptSVG(mol.get_svg(260, 190));
+              } finally {
+                if (mol && typeof mol.delete === 'function') mol.delete();
+              }
+            }
+
+            render().catch(() => fallback('RDKit failed'));
+          </script>
+        </body>
+        </html>
+        """
     }
 
     static func escapeHTML(_ value: String) -> String {
@@ -950,12 +1126,11 @@ struct MobilePreviewRuntime {
             window.BuretteDebug = false;
             window.BurettePanelControlsVisible = false;
             window.BuretteCacheBuster = String(Date.now());
+            window.BuretteRDKitWasmDataURL = '../assets/rdkit/rdkit-wasm.js';
           </script>
           <script src="../assets/molstar.js"></script>
           <script src="preview-config.js"></script>
-          <script src="../assets/burette-agent.js"></script>
-          <script src="../assets/svg-sanitizer.js"></script>
-          <script src="../assets/viewer.js"></script>
+        \(viewerScriptTags)
         </body>
         </html>
         """

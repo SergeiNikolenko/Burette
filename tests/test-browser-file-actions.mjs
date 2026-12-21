@@ -14,6 +14,7 @@ const context = {
   window: {},
   useCallback: callback => callback,
   toast: { add: notice => notices.push(notice) },
+  isMacPlatform: () => true,
   isTauriRuntime: () => native,
   invoke: async (...args) => calls.push(args),
   openPath: async (...args) => calls.push(["openPath", ...args]),
