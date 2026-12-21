@@ -686,6 +686,7 @@ struct MobilePreviewRuntime {
     static let preparationQueue = DispatchQueue(label: "BuretteMobile.preview-preparation", qos: .userInitiated)
     static let sessionID = UUID().uuidString
     static let maximumPreviewBytes = 32 * 1024 * 1024
+    private static let molstarRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob: https://data.rcsb.org; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'self' blob:;"
 
     static func readPreviewData(at url: URL) throws -> Data {
         let handle = try FileHandle(forReadingFrom: url)
@@ -855,6 +856,7 @@ struct MobilePreviewRuntime {
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+          <meta http-equiv="Content-Security-Policy" content="\(molstarRuntimeCSP)" />
           <title>Burette - \(safeTitle)</title>
           <link rel="stylesheet" href="../assets/molstar.css" />
           <link rel="stylesheet" href="../assets/viewer-runtime.css" />
@@ -967,6 +969,7 @@ struct MobilePreviewRuntime {
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+          <meta http-equiv="Content-Security-Policy" content="\(molstarRuntimeCSP)" />
           <title>Burette Mesoscale - \(safeTitle)</title>
           <link rel="stylesheet" href="../assets/mesoscale.css" />
           <style>html,body,#app{width:100%;height:100%;margin:0;overflow:hidden;background:\(theme.canvasBackground)}#status{position:fixed;left:16px;bottom:16px;z-index:10000;padding:10px 12px;border-radius:8px;background:#17191f;color:#fff;font:13px -apple-system,BlinkMacSystemFont,sans-serif}.hidden{display:none}</style>

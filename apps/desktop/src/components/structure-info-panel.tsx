@@ -65,6 +65,7 @@ import { ContextualGuideCard } from "./onboarding/contextual-guide-card";
 import { isTauriRuntime } from "../lib/tauri";
 import { isMacPlatform } from "../lib/platform";
 import { showMacAvailability } from "../lib/browser-availability";
+import { useHoveredGridRow, usePendingTrajectorySmoothingToggle, useViewerRuntimeStore } from "../stores/viewer-runtime-store";
 import type { ConformerSettings, TextFileDocument, ViewerDocument, XtbArtifact, XtbRunResult, XtbSettings, HoveredGridRow } from "../types";
 
 // The filter charts pull in recharts. This panel is the right dock's default tab
@@ -160,9 +161,11 @@ const TRAJECTORY_SMOOTHING_EXTENSIONS = new Set([
   "xyz", "pdb", "ent", "gro", "xtc", "trr", "dcd", "nctraj", "nc", "ncdf", "netcdf", "ncrst", "lammpstrj",
 ]);
 
-export function StructureInfoPanel({ gridFilterModel, document, textDocument, dockDrops, conformerStatus, conformerSettings, viewerLigandSelection, structureOverlayMode, xtbStatus, xtbSettings, xtbJobs, preferences, isBrowserDev, hoveredGridRow, actions }: StructureInfoPanelProps) {
+export function StructureInfoPanel({ gridFilterModel, document, textDocument, dockDrops, conformerStatus, conformerSettings, viewerLigandSelection, structureOverlayMode, xtbStatus, xtbSettings, xtbJobs, preferences, isBrowserDev, hoveredGridRow: hoveredGridRowProp, actions }: StructureInfoPanelProps) {
   const hostedMcpWidget = isHostedMcpWidget();
   const pluginSurface = hostedMcpWidget || (typeof window !== "undefined" && Boolean(window.BuretteMcpWorkspace));
+  const storeHoveredGridRow = useHoveredGridRow(document?.renderer === "grid2d" ? document.id : null);
+  const hoveredGridRow = hoveredGridRowProp !== undefined ? hoveredGridRowProp : storeHoveredGridRow;
   const composition = useStructureComposition(document);
   const [activeActionKey, setActiveActionKey] = useState<string | null>(null);
   const [gridFilterFocus, setGridFilterFocus] = useState<{ columnId: string; requestId: number } | null>(null);
@@ -1077,17 +1080,14 @@ function TrajectorySmoothingCard({
       index: (view === "smoothed" ? 0 : playback?.segmentStartFrame ?? 0) + index,
     });
   };
+  const pendingSmoothingToggle = usePendingTrajectorySmoothingToggle(document.id);
   useEffect(() => {
-    const toggle = (event: Event) => {
-      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
-      if (String(detail?.documentId || "") !== document.id) return;
-      openSettings();
-      if (!built) void build();
-      else changeView(view === "smoothed" ? "original" : "smoothed");
-    };
-    window.addEventListener("burette:trajectory-smoothing-toggle-requested", toggle);
-    return () => window.removeEventListener("burette:trajectory-smoothing-toggle-requested", toggle);
-  });
+    if (!pendingSmoothingToggle) return;
+    if (!useViewerRuntimeStore.getState().consumeTrajectorySmoothingToggle(document.id, pendingSmoothingToggle.requestId)) return;
+    openSettings();
+    if (!built) void build();
+    else void changeView(view === "smoothed" ? "original" : "smoothed");
+  }, [pendingSmoothingToggle, document.id, built, view, openSettings, build, changeView]);
   return (
     <TooltipProvider delayDuration={180}>
       <CollapsibleSection title="Smooth motion" open={open} onOpenChange={next => {

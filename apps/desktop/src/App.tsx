@@ -17,7 +17,6 @@ import { AppLayout } from "./components/app-layout";
 import { DatabaseQueryDialog } from "./components/database-query-dialog";
 import { StatusDetailsDialog } from "./components/status-details-dialog";
 import type { StructureOverlayMode, ViewerLigandSelection } from "./components/types";
-import type { HoveredGridRow } from "./types";
 import { Toaster } from "./components/ui/toast";
 import { WindowTitle } from "./components/window-title";
 import {
@@ -445,10 +444,6 @@ export default function App() {
     documents,
     pushStatus,
   });
-  const [hoveredGridRows, setHoveredGridRows] = useState<Record<string, HoveredGridRow | null>>({});
-  const updateHoveredGridRow = useCallback((documentId: string, row: HoveredGridRow | null) => {
-    setHoveredGridRows((previous) => (previous[documentId] === row ? previous : { ...previous, [documentId]: row }));
-  }, []);
   const [calculatePropertiesRequest, setCalculatePropertiesRequest] = useState<CalculatePropertiesRequest | null>(null);
   const [correlationMatrixRequest, setCorrelationMatrixRequest] = useState<CorrelationMatrixRequest | null>(null);
   const [calculatedColumnRequest, setCalculatedColumnRequest] = useState<CalculatedColumnRequest | null>(null);
@@ -1068,7 +1063,6 @@ export default function App() {
     appendGridRecords,
     calculateGridDescriptors,
     deleteDuplicateGridRows,
-    updateHoveredGridRow,
     closeGridRuntime,
     documents,
     forgetDirtyGridDocument,
@@ -1238,7 +1232,6 @@ export default function App() {
     openTextDocuments,
     openUpdateRelease,
     openWorkspaceFolder,
-    pushErrorStatus,
     pushStatus,
     reloadXyzrenderDocument,
     removeProjectRoot,
@@ -1349,7 +1342,6 @@ export default function App() {
     xtbJobs,
     derivedColumnJobs,
     rgroupRuntimeAvailable,
-    hoveredGridRows,
     update,
     buildInfo,
   });

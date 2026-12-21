@@ -1,10 +1,14 @@
 use burette_compute_core::{
-    validate_etk_geometry_constraints, DistanceGeometryOptimizationOptions,
-    DistanceGeometryOptimizationStatus, EtkDistanceConstraint, EtkGeometryTerms,
-    EtkImproperConstraint, EtkTorsionConstraint,
+    validate_etk_geometry_constraints, DistanceGeometryOptimizationOptions, EtkDistanceConstraint,
+    EtkGeometryTerms, EtkImproperConstraint, EtkTorsionConstraint,
 };
 use burette_compute_metal::MetalDistanceOptimization;
 use burette_compute_protocol::MAX_PACK_BYTES;
+
+use super::binary_codec::{
+    checked_u32_count, dg_status, dg_status_tag, push_dg_options, push_f32, push_u32, push_u64,
+    Cursor,
+};
 
 const INPUT_MAGIC: &[u8; 4] = b"BEK1";
 const OUTPUT_MAGIC: &[u8; 4] = b"BEO1";
@@ -52,10 +56,10 @@ pub(super) fn encode_input(
         terms.distances,
     )
     .map_err(|error| error.to_string())?;
-    let position_count = count(positions.len(), "ETK positions")?;
-    let torsion_count = count(terms.torsions.len(), "ETK torsions")?;
-    let improper_count = count(terms.impropers.len(), "ETK impropers")?;
-    let distance_count = count(terms.distances.len(), "ETK distances")?;
+    let position_count = checked_u32_count(positions.len(), "ETK positions")?;
+    let torsion_count = checked_u32_count(terms.torsions.len(), "ETK torsions")?;
+    let improper_count = checked_u32_count(terms.impropers.len(), "ETK impropers")?;
+    let distance_count = checked_u32_count(terms.distances.len(), "ETK distances")?;
     let bytes = input_bound(
         positions.len(),
         terms.torsions.len(),
@@ -70,7 +74,7 @@ pub(super) fn encode_input(
     push_u32(&mut output, improper_count);
     push_u32(&mut output, distance_count);
     push_u32(&mut output, 0);
-    push_options(&mut output, options);
+    push_dg_options(&mut output, options);
     push_u64(&mut output, max_memory_bytes);
     for position in positions {
         for value in position {
@@ -107,18 +111,18 @@ pub(super) fn encode_input(
 }
 
 pub(super) fn decode_input(input: &[u8]) -> Result<OwnedInput, String> {
-    let mut cursor = Cursor::new(input);
-    cursor.magic(INPUT_MAGIC)?;
-    let atom_count = cursor.u32()?;
-    let position_count = cursor.u32()? as usize;
-    let torsion_count = cursor.u32()? as usize;
-    let improper_count = cursor.u32()? as usize;
-    let distance_count = cursor.u32()? as usize;
-    if cursor.u32()? != 0 {
+    let mut cursor = Cursor::new(input, "ETK");
+    cursor.check_magic(INPUT_MAGIC)?;
+    let atom_count = cursor.read_u32()?;
+    let position_count = cursor.read_u32()? as usize;
+    let torsion_count = cursor.read_u32()? as usize;
+    let improper_count = cursor.read_u32()? as usize;
+    let distance_count = cursor.read_u32()? as usize;
+    if cursor.read_u32()? != 0 {
         return Err("ETK input header is invalid".into());
     }
-    let options = cursor.options()?;
-    let max_memory_bytes = cursor.u64()?;
+    let options = cursor.read_dg_options()?;
+    let max_memory_bytes = cursor.read_u64()?;
     validate_input_length(
         input,
         position_count,
@@ -128,14 +132,14 @@ pub(super) fn decode_input(input: &[u8]) -> Result<OwnedInput, String> {
     )?;
     let mut positions = Vec::with_capacity(position_count);
     for _ in 0..position_count {
-        positions.push(cursor.position()?);
+        positions.push(cursor.read_position()?);
     }
     let mut torsions = Vec::with_capacity(torsion_count);
     for _ in 0..torsion_count {
-        let atoms = cursor.u32_array()?;
-        let coefficients = cursor.f32_array()?;
-        let signs = cursor.i8_array()?;
-        if cursor.array::<2>()? != [0; 2] || signs.iter().any(|sign| !matches!(sign, -1..=1)) {
+        let atoms = cursor.read_u32_array()?;
+        let coefficients = cursor.read_finite_f32_array()?;
+        let signs = cursor.read_i8_array()?;
+        if cursor.read_array::<2>()? != [0; 2] || signs.iter().any(|sign| !matches!(sign, -1..=1)) {
             return Err("ETK torsion encoding is invalid".into());
         }
         torsions.push(EtkTorsionConstraint {
@@ -147,17 +151,17 @@ pub(super) fn decode_input(input: &[u8]) -> Result<OwnedInput, String> {
     let mut impropers = Vec::with_capacity(improper_count);
     for _ in 0..improper_count {
         impropers.push(EtkImproperConstraint {
-            atoms: cursor.u32_array()?,
-            weight: cursor.f32()?,
+            atoms: cursor.read_u32_array()?,
+            weight: cursor.read_finite_f32()?,
         });
     }
     let mut distances = Vec::with_capacity(distance_count);
     for _ in 0..distance_count {
         distances.push(EtkDistanceConstraint {
-            atoms: [cursor.u32()?, cursor.u32()?],
-            lower: cursor.f32()?,
-            upper: cursor.f32()?,
-            weight: cursor.f32()?,
+            atoms: [cursor.read_u32()?, cursor.read_u32()?],
+            lower: cursor.read_finite_f32()?,
+            upper: cursor.read_finite_f32()?,
+            weight: cursor.read_finite_f32()?,
         });
     }
     validate_shape(&positions, atom_count)?;
@@ -205,7 +209,10 @@ pub(super) fn encode_output(
         Vec::with_capacity(output_bound(result.positions.len(), conformer_count)? as usize);
     output.extend_from_slice(OUTPUT_MAGIC);
     push_u32(&mut output, atom_count);
-    push_u32(&mut output, count(conformer_count, "ETK conformers")?);
+    push_u32(
+        &mut output,
+        checked_u32_count(conformer_count, "ETK conformers")?,
+    );
     push_u32(&mut output, 0);
     for position in &result.positions {
         for value in position {
@@ -216,7 +223,7 @@ pub(super) fn encode_output(
         push_f32(&mut output, result.energies[index]);
         push_f32(&mut output, result.scaled_gradient_maxima[index]);
         push_u32(&mut output, result.iterations[index]);
-        push_u32(&mut output, status_tag(result.statuses[index]));
+        push_u32(&mut output, dg_status_tag(result.statuses[index]));
     }
     Ok(output)
 }
@@ -225,11 +232,11 @@ pub(super) fn decode_output(
     output: &[u8],
     gpu_time_ms: u64,
 ) -> Result<MetalDistanceOptimization, String> {
-    let mut cursor = Cursor::new(output);
-    cursor.magic(OUTPUT_MAGIC)?;
-    let atom_count = cursor.u32()? as usize;
-    let conformer_count = cursor.u32()? as usize;
-    if cursor.u32()? != 0 || atom_count == 0 || conformer_count == 0 {
+    let mut cursor = Cursor::new(output, "ETK");
+    cursor.check_magic(OUTPUT_MAGIC)?;
+    let atom_count = cursor.read_u32()? as usize;
+    let conformer_count = cursor.read_u32()? as usize;
+    if cursor.read_u32()? != 0 || atom_count == 0 || conformer_count == 0 {
         return Err("ETK output header is invalid".into());
     }
     let position_count = atom_count
@@ -240,17 +247,17 @@ pub(super) fn decode_output(
     }
     let mut positions = Vec::with_capacity(position_count);
     for _ in 0..position_count {
-        positions.push(cursor.position()?);
+        positions.push(cursor.read_position()?);
     }
     let mut energies = Vec::with_capacity(conformer_count);
     let mut scaled_gradient_maxima = Vec::with_capacity(conformer_count);
     let mut iterations = Vec::with_capacity(conformer_count);
     let mut statuses = Vec::with_capacity(conformer_count);
     for _ in 0..conformer_count {
-        energies.push(cursor.f32()?);
-        scaled_gradient_maxima.push(cursor.f32()?);
-        iterations.push(cursor.u32()?);
-        statuses.push(status(cursor.u32()?)?);
+        energies.push(cursor.read_finite_f32()?);
+        scaled_gradient_maxima.push(cursor.read_finite_f32()?);
+        iterations.push(cursor.read_u32()?);
+        statuses.push(dg_status(cursor.read_u32()?, "ETK")?);
     }
     Ok(MetalDistanceOptimization {
         positions,
@@ -306,123 +313,11 @@ fn input_bound(p: usize, t: usize, i: usize, d: usize) -> Result<u64, String> {
         .then_some(bytes)
         .ok_or_else(|| "ETK input exceeds the compute exchange bound".into())
 }
-fn count(value: usize, label: &str) -> Result<u32, String> {
-    u32::try_from(value).map_err(|_| format!("too many {label}"))
-}
-fn push_options(o: &mut Vec<u8>, v: DistanceGeometryOptimizationOptions) {
-    push_u32(o, v.max_iterations);
-    push_u32(o, v.history_size.into());
-    push_u32(o, v.max_line_search_steps.into());
-    push_f32(o, v.gradient_tolerance);
-    push_f32(o, v.relative_step_tolerance);
-    push_f32(o, v.armijo_coefficient);
-    push_f32(o, v.max_step_factor);
-}
-fn push_u32(o: &mut Vec<u8>, v: u32) {
-    o.extend_from_slice(&v.to_le_bytes());
-}
-fn push_u64(o: &mut Vec<u8>, v: u64) {
-    o.extend_from_slice(&v.to_le_bytes());
-}
-fn push_f32(o: &mut Vec<u8>, v: f32) {
-    o.extend_from_slice(&v.to_le_bytes());
-}
-fn status_tag(v: DistanceGeometryOptimizationStatus) -> u32 {
-    match v {
-        DistanceGeometryOptimizationStatus::ConvergedGradient => 0,
-        DistanceGeometryOptimizationStatus::ConvergedStep => 1,
-        DistanceGeometryOptimizationStatus::LineSearchExhausted => 2,
-        DistanceGeometryOptimizationStatus::MaxIterations => 3,
-    }
-}
-fn status(v: u32) -> Result<DistanceGeometryOptimizationStatus, String> {
-    match v {
-        0 => Ok(DistanceGeometryOptimizationStatus::ConvergedGradient),
-        1 => Ok(DistanceGeometryOptimizationStatus::ConvergedStep),
-        2 => Ok(DistanceGeometryOptimizationStatus::LineSearchExhausted),
-        3 => Ok(DistanceGeometryOptimizationStatus::MaxIterations),
-        _ => Err("ETK status is invalid".into()),
-    }
-}
-
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    offset: usize,
-}
-impl<'a> Cursor<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, offset: 0 }
-    }
-    fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
-        let end = self
-            .offset
-            .checked_add(N)
-            .filter(|v| *v <= self.bytes.len())
-            .ok_or("ETK payload is truncated")?;
-        let value = self.bytes[self.offset..end]
-            .try_into()
-            .expect("fixed slice");
-        self.offset = end;
-        Ok(value)
-    }
-    fn magic(&mut self, v: &[u8; 4]) -> Result<(), String> {
-        if self.array::<4>()? == *v {
-            Ok(())
-        } else {
-            Err("ETK operation magic is invalid".into())
-        }
-    }
-    fn u32(&mut self) -> Result<u32, String> {
-        Ok(u32::from_le_bytes(self.array()?))
-    }
-    fn u64(&mut self) -> Result<u64, String> {
-        Ok(u64::from_le_bytes(self.array()?))
-    }
-    fn f32(&mut self) -> Result<f32, String> {
-        let v = f32::from_le_bytes(self.array()?);
-        v.is_finite()
-            .then_some(v)
-            .ok_or_else(|| "ETK payload contains a non-finite float".into())
-    }
-    fn position(&mut self) -> Result<[f32; 4], String> {
-        Ok([self.f32()?, self.f32()?, self.f32()?, self.f32()?])
-    }
-    fn u32_array<const N: usize>(&mut self) -> Result<[u32; N], String> {
-        let mut v = [0; N];
-        for item in &mut v {
-            *item = self.u32()?;
-        }
-        Ok(v)
-    }
-    fn f32_array<const N: usize>(&mut self) -> Result<[f32; N], String> {
-        let mut v = [0.0; N];
-        for item in &mut v {
-            *item = self.f32()?;
-        }
-        Ok(v)
-    }
-    fn i8_array<const N: usize>(&mut self) -> Result<[i8; N], String> {
-        Ok(self.array::<N>()?.map(|v| v as i8))
-    }
-    fn options(&mut self) -> Result<DistanceGeometryOptimizationOptions, String> {
-        let v = DistanceGeometryOptimizationOptions {
-            max_iterations: self.u32()?,
-            history_size: u8::try_from(self.u32()?).map_err(|_| "ETK history is invalid")?,
-            max_line_search_steps: u8::try_from(self.u32()?)
-                .map_err(|_| "ETK line search is invalid")?,
-            gradient_tolerance: self.f32()?,
-            relative_step_tolerance: self.f32()?,
-            armijo_coefficient: self.f32()?,
-            max_step_factor: self.f32()?,
-        };
-        v.validate().map_err(|e| e.to_string())?;
-        Ok(v)
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use burette_compute_core::DistanceGeometryOptimizationStatus;
     #[test]
     fn exchange_round_trips() {
         let positions = vec![[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]];

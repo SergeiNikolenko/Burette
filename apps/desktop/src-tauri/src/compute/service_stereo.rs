@@ -4,6 +4,8 @@ use burette_compute_core::{
 use burette_compute_metal::MetalStereoValidation;
 use burette_compute_protocol::MAX_PACK_BYTES;
 
+use super::binary_codec::{checked_u32_count, push_f32, push_u32, push_u64, Cursor};
+
 const INPUT_MAGIC: &[u8; 4] = b"BST1";
 const OUTPUT_MAGIC: &[u8; 4] = b"BSV1";
 const INPUT_HEADER_BYTES: u64 = 32;
@@ -34,11 +36,17 @@ pub(super) fn encode_input(
     let mut output = Vec::with_capacity(bytes as usize);
     output.extend_from_slice(INPUT_MAGIC);
     push_u32(&mut output, atom_count);
-    push_u32(&mut output, count(positions.len(), "stereo positions")?);
-    push_u32(&mut output, count(chiral.len(), "chiral constraints")?);
     push_u32(
         &mut output,
-        count(tetrahedral.len(), "tetrahedral constraints")?,
+        checked_u32_count(positions.len(), "stereo positions")?,
+    );
+    push_u32(
+        &mut output,
+        checked_u32_count(chiral.len(), "chiral constraints")?,
+    );
+    push_u32(
+        &mut output,
+        checked_u32_count(tetrahedral.len(), "tetrahedral constraints")?,
     );
     push_u32(&mut output, 0);
     push_u64(&mut output, max_memory_bytes);
@@ -64,34 +72,34 @@ pub(super) fn encode_input(
 }
 
 pub(super) fn decode_input(input: &[u8]) -> Result<OwnedInput, String> {
-    let mut cursor = Cursor::new(input);
-    cursor.magic(INPUT_MAGIC)?;
-    let atom_count = cursor.u32()?;
-    let position_count = cursor.u32()? as usize;
-    let chiral_count = cursor.u32()? as usize;
-    let tetrahedral_count = cursor.u32()? as usize;
-    if cursor.u32()? != 0
+    let mut cursor = Cursor::new(input, "stereo");
+    cursor.check_magic(INPUT_MAGIC)?;
+    let atom_count = cursor.read_u32()?;
+    let position_count = cursor.read_u32()? as usize;
+    let chiral_count = cursor.read_u32()? as usize;
+    let tetrahedral_count = cursor.read_u32()? as usize;
+    if cursor.read_u32()? != 0
         || input.len() as u64 != input_bound(position_count, chiral_count, tetrahedral_count)?
     {
         return Err("stereo input header is invalid".into());
     }
-    let max_memory_bytes = cursor.u64()?;
+    let max_memory_bytes = cursor.read_u64()?;
     let mut positions = Vec::with_capacity(position_count);
     for _ in 0..position_count {
-        positions.push(cursor.position()?);
+        positions.push(cursor.read_position()?);
     }
     let mut chiral = Vec::with_capacity(chiral_count);
     for _ in 0..chiral_count {
         chiral.push(ChiralVolumeConstraint {
-            atoms: cursor.u32_array()?,
-            lower: cursor.f32()?,
-            upper: cursor.f32()?,
+            atoms: cursor.read_u32_array()?,
+            lower: cursor.read_finite_f32()?,
+            upper: cursor.read_finite_f32()?,
         });
     }
     let mut tetrahedral = Vec::with_capacity(tetrahedral_count);
     for _ in 0..tetrahedral_count {
-        let atoms = cursor.u32_array()?;
-        let in_fused_small_ring = match cursor.u32()? {
+        let atoms = cursor.read_u32_array()?;
+        let in_fused_small_ring = match cursor.read_u32()? {
             0 => false,
             1 => true,
             _ => return Err("tetrahedral flag is invalid".into()),
@@ -129,7 +137,7 @@ pub(super) fn encode_output(result: &MetalStereoValidation) -> Result<Vec<u8>, S
     output.extend_from_slice(OUTPUT_MAGIC);
     push_u32(
         &mut output,
-        count(result.failure_flags.len(), "stereo results")?,
+        checked_u32_count(result.failure_flags.len(), "stereo results")?,
     );
     push_u32(&mut output, 0);
     for flag in &result.failure_flags {
@@ -142,10 +150,10 @@ pub(super) fn decode_output(
     output: &[u8],
     gpu_time_ms: u64,
 ) -> Result<MetalStereoValidation, String> {
-    let mut cursor = Cursor::new(output);
-    cursor.magic(OUTPUT_MAGIC)?;
-    let conformer_count = cursor.u32()? as usize;
-    if cursor.u32()? != 0 || conformer_count == 0 {
+    let mut cursor = Cursor::new(output, "stereo");
+    cursor.check_magic(OUTPUT_MAGIC)?;
+    let conformer_count = cursor.read_u32()? as usize;
+    if cursor.read_u32()? != 0 || conformer_count == 0 {
         return Err("stereo output header is invalid".into());
     }
     if output.len() as u64 != output_bound(conformer_count)? {
@@ -153,7 +161,7 @@ pub(super) fn decode_output(
     }
     let mut failure_flags = Vec::with_capacity(conformer_count);
     for _ in 0..conformer_count {
-        failure_flags.push(cursor.u32()?);
+        failure_flags.push(cursor.read_u32()?);
     }
     Ok(MetalStereoValidation {
         failure_flags,
@@ -191,71 +199,6 @@ fn input_bound(positions: usize, chiral: usize, tetrahedral: usize) -> Result<u6
     (bytes <= MAX_PACK_BYTES)
         .then_some(bytes)
         .ok_or_else(|| "stereo input exceeds the compute exchange bound".into())
-}
-
-fn count(value: usize, label: &str) -> Result<u32, String> {
-    u32::try_from(value).map_err(|_| format!("too many {label}"))
-}
-fn push_u32(output: &mut Vec<u8>, value: u32) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-fn push_u64(output: &mut Vec<u8>, value: u64) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-fn push_f32(output: &mut Vec<u8>, value: f32) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    offset: usize,
-}
-impl<'a> Cursor<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, offset: 0 }
-    }
-    fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
-        let end = self
-            .offset
-            .checked_add(N)
-            .filter(|end| *end <= self.bytes.len())
-            .ok_or("stereo payload is truncated")?;
-        let value = self.bytes[self.offset..end]
-            .try_into()
-            .expect("fixed slice");
-        self.offset = end;
-        Ok(value)
-    }
-    fn magic(&mut self, expected: &[u8; 4]) -> Result<(), String> {
-        if self.array::<4>()? == *expected {
-            Ok(())
-        } else {
-            Err("stereo operation magic is invalid".into())
-        }
-    }
-    fn u32(&mut self) -> Result<u32, String> {
-        Ok(u32::from_le_bytes(self.array()?))
-    }
-    fn u64(&mut self) -> Result<u64, String> {
-        Ok(u64::from_le_bytes(self.array()?))
-    }
-    fn f32(&mut self) -> Result<f32, String> {
-        let value = f32::from_le_bytes(self.array()?);
-        value
-            .is_finite()
-            .then_some(value)
-            .ok_or_else(|| "stereo payload contains a non-finite float".into())
-    }
-    fn position(&mut self) -> Result<[f32; 4], String> {
-        Ok([self.f32()?, self.f32()?, self.f32()?, self.f32()?])
-    }
-    fn u32_array<const N: usize>(&mut self) -> Result<[u32; N], String> {
-        let mut values = [0; N];
-        for value in &mut values {
-            *value = self.u32()?;
-        }
-        Ok(values)
-    }
 }
 
 #[cfg(test)]

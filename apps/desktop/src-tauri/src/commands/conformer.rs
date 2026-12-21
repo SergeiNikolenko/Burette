@@ -762,11 +762,9 @@ fn write_conformer_run_metadata(
         "title": format!("{operation_label} · {input_label}"),
         "createdAtMs": started_at_ms,
     });
-    fs::write(
-        &path,
-        format!("{}\n", serde_json::to_string_pretty(&metadata).unwrap()),
-    )
-    .map_err(|err| format!("{}: {err}", path.display()))
+    let serialized = serde_json::to_string_pretty(&metadata)
+        .map_err(|err| format!("Failed to serialize conformer metadata: {err}"))?;
+    fs::write(&path, format!("{serialized}\n")).map_err(|err| format!("{}: {err}", path.display()))
 }
 
 fn conformer_input_path(

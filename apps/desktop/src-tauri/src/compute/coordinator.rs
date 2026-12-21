@@ -155,10 +155,6 @@ struct PendingConformerSubmission {
 }
 
 #[derive(Debug)]
-#[allow(
-    dead_code,
-    reason = "prepared conformer arrays are consumed by the staged adaptive executor"
-)]
 struct PreparedConformerBatch {
     arrays: ConformerEnginePackArrays,
     identities: Vec<ConformerMoleculeIdentity>,
@@ -169,7 +165,6 @@ struct PreparedConformerBatch {
 }
 
 #[derive(Debug)]
-#[allow(dead_code, reason = "consumed by the next ETK/stereo execution stage")]
 struct ComputedConformerBatch {
     engine_arrays: ConformerEnginePackArrays,
     distance: ConformerDistanceComputation,
@@ -3636,6 +3631,13 @@ fn conformer_admission_error(error: ConformerV1AdmissionError) -> ComputeCoordin
 }
 
 fn available_report(runtime: &MetalTanimotoRuntime) -> ComputeCapabilityReport {
+    available_capability_report(runtime, vec![capability_entry(true, None)])
+}
+
+pub(super) fn available_capability_report(
+    runtime: &MetalTanimotoRuntime,
+    capabilities: Vec<CapabilityEntry>,
+) -> ComputeCapabilityReport {
     ComputeCapabilityReport {
         schema_version: CapabilityReportSchemaVersion::V1,
         report_revision: 1,
@@ -3644,7 +3646,7 @@ fn available_report(runtime: &MetalTanimotoRuntime) -> ComputeCapabilityReport {
         platform: platform_identity(),
         runtime: Some(runtime.runtime_identity().clone()),
         device: Some(runtime.device_identity().clone()),
-        capabilities: vec![capability_entry(true, None)],
+        capabilities,
         limits: runtime.limits().clone(),
         reasons: Vec::new(),
         generated_at_ms: now_ms(),
@@ -3655,6 +3657,18 @@ fn unavailable_report(
     reason_code: CapabilityReasonCode,
     reason_message: String,
 ) -> ComputeCapabilityReport {
+    unavailable_capability_report(
+        reason_code,
+        reason_message,
+        vec![capability_entry(false, Some(reason_code))],
+    )
+}
+
+pub(super) fn unavailable_capability_report(
+    reason_code: CapabilityReasonCode,
+    reason_message: String,
+    capabilities: Vec<CapabilityEntry>,
+) -> ComputeCapabilityReport {
     ComputeCapabilityReport {
         schema_version: CapabilityReportSchemaVersion::V1,
         report_revision: 1,
@@ -3663,7 +3677,7 @@ fn unavailable_report(
         platform: platform_identity(),
         runtime: None,
         device: None,
-        capabilities: vec![capability_entry(false, Some(reason_code))],
+        capabilities,
         limits: CapabilityLimits {
             max_control_frame_bytes: MAX_CONTROL_FRAME_BYTES as u64,
             max_edges: 0,
@@ -3691,14 +3705,14 @@ fn capability_entry(available: bool, reason_code: Option<CapabilityReasonCode>) 
     }
 }
 
-fn protocol_range() -> ProtocolRange {
+pub(super) fn protocol_range() -> ProtocolRange {
     ProtocolRange {
         min: PROTOCOL_VERSION,
         max: PROTOCOL_VERSION,
     }
 }
 
-fn platform_identity() -> PlatformIdentity {
+pub(super) fn platform_identity() -> PlatformIdentity {
     PlatformIdentity {
         architecture: std::env::consts::ARCH.into(),
         os_name: if std::env::consts::OS == "macos" {
@@ -3710,7 +3724,7 @@ fn platform_identity() -> PlatformIdentity {
     }
 }
 
-fn reason_code_for_runtime_error(error: &MetalRuntimeError) -> CapabilityReasonCode {
+pub(super) fn reason_code_for_runtime_error(error: &MetalRuntimeError) -> CapabilityReasonCode {
     match error {
         MetalRuntimeError::RuntimeMissing(_) => CapabilityReasonCode::RuntimeMissing,
         MetalRuntimeError::Integrity(_) => CapabilityReasonCode::RuntimeIntegrityError,
@@ -3730,7 +3744,7 @@ fn reason_code_for_runtime_error(error: &MetalRuntimeError) -> CapabilityReasonC
     }
 }
 
-fn current_executable_sha256() -> Result<String, String> {
+pub(super) fn current_executable_sha256() -> Result<String, String> {
     let path = std::env::current_exe()
         .map_err(|error| format!("The Burette executable path is unavailable: {error}"))?;
     let mut file = File::open(&path).map_err(|error| {
@@ -3762,7 +3776,7 @@ fn current_executable_sha256() -> Result<String, String> {
 #[path = "coordinator_tests.rs"]
 mod tests;
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -3771,23 +3785,33 @@ fn now_ms() -> u64 {
 
 #[cfg(target_os = "macos")]
 fn os_version() -> String {
-    std::process::Command::new("/usr/bin/sw_vers")
-        .arg("-productVersion")
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|version| version.trim().to_owned())
-        .filter(|version| !version.is_empty())
-        .unwrap_or_else(|| "unknown".into())
+    static CACHED: OnceLock<String> = OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            std::process::Command::new("/usr/bin/sw_vers")
+                .arg("-productVersion")
+                .output()
+                .ok()
+                .filter(|output| output.status.success())
+                .and_then(|output| String::from_utf8(output.stdout).ok())
+                .map(|version| version.trim().to_owned())
+                .filter(|version| !version.is_empty())
+                .unwrap_or_else(|| "unknown".into())
+        })
+        .clone()
 }
 
 /// The kernel release; distribution names are not needed by any consumer.
 #[cfg(not(target_os = "macos"))]
 fn os_version() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/osrelease")
-        .ok()
-        .map(|version| version.trim().chars().take(160).collect::<String>())
-        .filter(|version| !version.is_empty())
-        .unwrap_or_else(|| "unknown".into())
+    static CACHED: OnceLock<String> = OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            std::fs::read_to_string("/proc/sys/kernel/osrelease")
+                .ok()
+                .map(|version| version.trim().chars().take(160).collect::<String>())
+                .filter(|version| !version.is_empty())
+                .unwrap_or_else(|| "unknown".into())
+        })
+        .clone()
 }

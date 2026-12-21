@@ -641,6 +641,6 @@ identifier:                 com.local.BuretteV10
 
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
-pub(crate) fn reset_quick_look() -> Result<(), String> {
+pub(crate) async fn reset_quick_look() -> Result<(), String> {
     Err("Quick Look reset is only available on macOS".into())
 }

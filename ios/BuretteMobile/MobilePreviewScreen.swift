@@ -1978,6 +1978,7 @@ private struct MobileSDFMoleculeThumbnail: View {
 }
 
 private struct MobileRDKitMoleculeView: UIViewRepresentable {
+    private static let rdkitRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'none';"
     let molblock: String
     let darkMode: Bool
 
@@ -2026,6 +2027,7 @@ private struct MobileRDKitMoleculeView: UIViewRepresentable {
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+          <meta http-equiv="Content-Security-Policy" content="\(rdkitRuntimeCSP)" />
           <style>
             html, body, #root {
               width: 100%;

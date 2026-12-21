@@ -46,7 +46,7 @@
   ],
   "packagePatch": {
     "path": "patches/react-resizable-panels@4.14.8.patch",
-    "sha256": "aa3e04307ddeb1b31866e701623f1a673ff635f657ee8b56bc86b0b19730bd72"
+    "sha256": "a9b8cb8f014e1461ca8cab72ff3ecf6f2bcf35ccc013e00bf23c7aa06873ec6b"
   },
   "upstreamRepository": "https://github.com/bvaughn/react-resizable-panels",
   "officialSynchronizationCommit": "625ef2d83a839eb6fb1a1c7e2703f27598136472",

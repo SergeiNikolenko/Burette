@@ -43,7 +43,7 @@ pub(crate) fn drain_deep_links<R: Runtime>(
     pending
         .targets
         .lock()
-        .unwrap()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(window.label())
         .unwrap_or_default()
 }
@@ -172,7 +172,10 @@ pub(crate) fn claim_agent_session<R: Runtime>(
 ) -> Result<bool, String> {
     let path = dunce::canonicalize(session_dir).map_err(|_| "Session directory is missing.")?;
     let key = path.to_string_lossy().to_string();
-    let mut owners = pending.owners.lock().unwrap();
+    let mut owners = pending
+        .owners
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     owners.retain(|_, label| window.app_handle().get_webview_window(label).is_some());
     if owners
         .get(&key)
@@ -203,7 +206,10 @@ pub(crate) fn receive<R: Runtime>(app: &tauri::AppHandle<R>, urls: Vec<String>) 
             let key = dunce::canonicalize(session_dir)
                 .ok()
                 .map(|p| p.to_string_lossy().to_string());
-            let owners = pending.owners.lock().unwrap();
+            let owners = pending
+                .owners
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             key.and_then(|key| owners.get(&key).cloned())
                 .filter(|label| app.get_webview_window(label).is_some())
         } else {
@@ -214,7 +220,10 @@ pub(crate) fn receive<R: Runtime>(app: &tauri::AppHandle<R>, urls: Vec<String>) 
         else {
             continue;
         };
-        let mut queues = pending.targets.lock().unwrap();
+        let mut queues = pending
+            .targets
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let queue = queues.entry(window.label().into()).or_default();
         if queue.len() < 32 && !queue.contains(&target) {
             queue.push(target);

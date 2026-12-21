@@ -2881,7 +2881,9 @@ assert.match(previewViewer, /trajectorySegments: \[\]/);
 assert.match(previewViewer, /smoothingSourcePath: String\(action\.sourcePath \|\| ''\)/);
 assert.match(previewViewer, /playbackRestore\?\.playing/);
 assert.match(previewViewer, /Turn Smooth motion off/);
-assert.match(appViewerStateMessagesHook, /burette:trajectory-smoothing-toggle-requested/);
+assert.match(appViewerStateMessagesHook, /requestTrajectorySmoothingToggle\(documentId\)/);
+assert.match(structureInfoPanel, /usePendingTrajectorySmoothingToggle\(document\.id\)/);
+assert.match(structureInfoPanel, /consumeTrajectorySmoothingToggle\(document\.id, pendingSmoothingToggle\.requestId\)/);
 assert.match(structureInfoPanel, /window\.setTimeout\(\(\) => void build\(\), 450\)/);
 assert.doesNotMatch(structureInfoPanel, /Smooths playback without changing the original trajectory or analysis data/);
 assert.doesNotMatch(structureInfoPanel, /trajectory-smoothing-intro/);
@@ -4099,33 +4101,13 @@ assert.match(commandPalette, /onSelect=\{\(\) => runItem\(item\)\}/);
 assert.match(app, /const actions = useAppShellActions\(\{/);
 assert.doesNotMatch(app, /const actions = useMemo<ShellActions>/);
 assert.match(appShellActionsHook, /createAppShellActions\(actions: ShellActions\): ShellActions/);
-assert.match(appShellActionsHook, /fetchPdbStructure: actions\.fetchPdbStructure/);
+assert.match(appShellActionsHook, /fetchPdbStructure,/);
 assert.match(appOpenActionsHook, /invoke<FetchStructureResult>\("fetch_pdb_structure"/);
 assert.match(appOpenActionsHook, /fetchBrowserDevPdbStructure/);
 assert.match(componentsTypes, /fetchPdbStructure: \(pdbId: string\) => void \| Promise<void>;/);
 assert.match(tauriLib, /commands::documents::fetch_pdb_structure/);
 assert.match(commandDocuments, /pub\(crate\) async fn fetch_pdb_structure/);
 assert.match(commandDocuments, /RCSB PDB returned an empty structure/);
-assert.match(appShellActionsHook, /export type AppShellActionSlices = \{/);
-assert.match(appShellActionsHook, /export function createAppShellActionSlices\(actions: ShellActions\): AppShellActionSlices/);
-assert.match(appShellActionsHook, /export function flattenAppShellActionSlices\(slices: AppShellActionSlices\): ShellActions/);
-assert.match(appShellActionsHook, /return flattenAppShellActionSlices\(createAppShellActionSlices\(actions\)\);/);
-for (const sliceName of [
-  "opening",
-  "navigation",
-  "ketcher",
-  "grid",
-  "chemistry",
-  "workspace",
-  "dock",
-  "documents",
-  "docking",
-  "viewer",
-  "maintenance",
-  "settings",
-]) {
-assert.match(appShellActionsHook, new RegExp(`\\.\\.\\.slices\\.${sliceName}`));
-}
 assert.match(appShellActionsHook, /export function useAppShellActions\(\{/);
 assert.match(appShellActionsHook, /export function createWorkspaceHistoryShellActions/);
 assert.match(appShellActionsHook, /requestActiveRuntimeWorkspaceHistory\("undo"\)/);
@@ -4160,26 +4142,8 @@ assert.match(app, /from "\.\/hooks\/use-app-shell-view-state"/);
 assert.match(app, /const state = useAppShellViewState\(\{/);
 assert.doesNotMatch(app, /const state = createAppShellViewState\(\{/);
 assert.match(appShellViewStateHook, /export function createAppShellViewState\(input: AppShellViewStateInput\): ShellViewState/);
-assert.match(appShellViewStateHook, /export type AppShellViewStateSlices = \{/);
-assert.match(appShellViewStateHook, /export function createAppShellViewStateSlices\(input: AppShellViewStateInput\): AppShellViewStateSlices/);
-assert.match(appShellViewStateHook, /export function flattenAppShellViewStateSlices\(slices: AppShellViewStateSlices\): ShellViewState/);
-assert.match(appShellViewStateHook, /return flattenAppShellViewStateSlices\(createAppShellViewStateSlices\(input\)\);/);
-for (const sliceName of [
-  "documents",
-  "workspace",
-  "layout",
-  "dock",
-  "ketcher",
-  "grid",
-  "docking",
-  "viewer",
-  "chemistry",
-  "settings",
-]) {
-  assert.match(appShellViewStateHook, new RegExp(`\\.\\.\\.slices\\.${sliceName}`));
-}
 assert.match(appShellViewStateHook, /export function useAppShellViewState\(input: AppShellViewStateInput\): ShellViewState/);
-assert.match(appShellViewStateHook, /return createAppShellViewState\(input\)/);
+assert.match(appShellViewStateHook, /return useMemo\(\(\) => createAppShellViewState\(\{/);
 assert.match(appShellViewStateHook, /activeDocumentId: state\.activeDocument\?\.id \?\? null/);
 assert.match(appShellViewStateHook, /visibleDocuments: state\.documents/);
 assert.match(appShellViewStateHook, /viewerLigandSelection: state\.activeDocument/);

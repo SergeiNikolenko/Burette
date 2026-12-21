@@ -26,7 +26,6 @@ const MEMORY_HEADROOM_BYTES: u64 = 64 * 1024;
 #[derive(Debug)]
 pub(crate) struct ConformerDistanceComputation {
     pub(crate) distance_engine: ConformerDistanceEngine,
-    #[allow(dead_code, reason = "consumed by the next ETK/stereo execution stage")]
     pub(crate) deferred: ConformerDeferredConstraints,
     pub(crate) conformer_atom_starts: Vec<u64>,
     pub(crate) conformer_molecule_indices: Vec<u32>,
@@ -47,7 +46,6 @@ pub(crate) struct ConformerDistanceComputation {
 }
 
 #[derive(Debug)]
-#[allow(dead_code, reason = "consumed by the next ETK/stereo execution stage")]
 pub(crate) struct ConformerDeferredConstraints {
     pub(crate) molecule_atom_starts: Vec<u64>,
     pub(crate) chiral_atom_quads: Vec<[u32; 4]>,

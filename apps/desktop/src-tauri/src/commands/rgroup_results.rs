@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
-use tauri::{Runtime, State};
+use tauri::{Manager, Runtime};
 
 use crate::preview::grid_store::{
     descriptor_source_row_batch, open_descriptor_source, GridRuntimeRegistry,
@@ -110,21 +110,27 @@ fn replace_results(connection: &mut Connection, request: &StoreRequest) -> Resul
 }
 
 #[tauri::command]
-pub(crate) fn rgroup_store_results<R: Runtime>(
+pub(crate) async fn rgroup_store_results<R: Runtime>(
     window: tauri::WebviewWindow<R>,
-    registry: State<'_, GridRuntimeRegistry>,
     request: StoreRequest,
 ) -> Result<(), String> {
-    if serde_json::to_vec(&request)
-        .map_err(|e| e.to_string())?
-        .len()
-        > 16 * 1024 * 1024
-    {
-        return Err("R-group results exceed the 16 MiB storage limit".into());
-    }
-    let document_id = crate::windows::runtime_document_id(window.label(), &request.document_id);
-    let path = registry.descriptor_database_path(&document_id)?;
-    replace_results(&mut open_descriptor_source(&path)?, &request)
+    let app = window.app_handle().clone();
+    let window_label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        if serde_json::to_vec(&request)
+            .map_err(|e| e.to_string())?
+            .len()
+            > 16 * 1024 * 1024
+        {
+            return Err("R-group results exceed the 16 MiB storage limit".into());
+        }
+        let registry = app.state::<GridRuntimeRegistry>();
+        let document_id = crate::windows::runtime_document_id(&window_label, &request.document_id);
+        let path = registry.descriptor_database_path(&document_id)?;
+        replace_results(&mut open_descriptor_source(&path)?, &request)
+    })
+    .await
+    .map_err(|err| format!("R-group result storage task failed: {err}"))?
 }
 
 #[cfg(test)]

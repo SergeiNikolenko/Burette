@@ -115,7 +115,12 @@ export function XyzrenderAnimationDialog() {
       setAnimationSources(current => current.filter(item => item.itemId !== itemId));
       setSource(current => current?.itemId === itemId ? retainedSources.current.find(item => item.itemId !== itemId) || null : current);
     };
-    const selected = (event: Event) => setSelection((event as CustomEvent<{ documentId?: string; items: AnimationSource[] }>).detail);
+    const selected = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (detail && typeof detail === "object" && !Array.isArray(detail) && Array.isArray((detail as { items?: unknown }).items)) {
+        setSelection(detail as { documentId?: string; items: AnimationSource[] });
+      }
+    };
     window.addEventListener("burette:xyzrender-selection", selected);
     window.addEventListener("burette:xyzrender-item-removed", remove);
     window.addEventListener("burette:xyzrender-active-item", select);

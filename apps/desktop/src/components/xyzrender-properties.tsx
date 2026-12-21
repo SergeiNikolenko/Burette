@@ -17,9 +17,12 @@ export function XyzrenderProperties({ controls, onChange }: {
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState<{ label: string; atoms: string }[]>([]);
   useEffect(() => {
-    const receive = (event: Event) => setSelection((event as CustomEvent).detail);
-    window.addEventListener('burette:xyzrender-selection', receive);
-    return () => window.removeEventListener('burette:xyzrender-selection', receive);
+    const receive = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (Array.isArray(detail)) setSelection(detail as { label: string; atoms: string }[]);
+    };
+    window.addEventListener("burette:xyzrender-atom-selection", receive);
+    return () => window.removeEventListener("burette:xyzrender-atom-selection", receive);
   }, []);
   return <TooltipProvider><div className="flex flex-col gap-2 text-(--color-text)">
     {selection.length > 0 && <p className="text-xs text-muted-foreground">{selection.length === 1 ? `Selected atoms: ${selection[0].atoms}` : `${selection.length} structures with selected atoms`}</p>}

@@ -19,7 +19,10 @@ struct ExternalOpenQueue {
 
 impl PendingOpenDocuments {
     fn take_external(&self, owners_ready: bool) -> Vec<String> {
-        let mut external = self.external.lock().unwrap();
+        let mut external = self
+            .external
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if !external.restoration_complete || !owners_ready {
             return Vec::new();
         }
@@ -27,14 +30,20 @@ impl PendingOpenDocuments {
     }
 
     pub(crate) fn take_session(&self, window_label: &str) -> Option<String> {
-        self.sessions_by_window.lock().unwrap().remove(window_label)
+        self.sessions_by_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(window_label)
     }
 
     pub(crate) fn push_for_window(&self, window_label: &str, paths: Vec<String>) {
         if paths.is_empty() {
             return;
         }
-        let mut pending = self.paths_by_window.lock().unwrap();
+        let mut pending = self
+            .paths_by_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         pending
             .entry(window_label.to_string())
             .or_default()
@@ -42,7 +51,10 @@ impl PendingOpenDocuments {
     }
 
     pub(crate) fn drain_for_window(&self, window_label: &str) -> Vec<String> {
-        let mut pending = self.paths_by_window.lock().unwrap();
+        let mut pending = self
+            .paths_by_window
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         pending.remove(window_label).unwrap_or_default()
     }
 }
@@ -180,7 +192,10 @@ pub(crate) fn route_external_open_documents<R: Runtime>(
     }
     {
         let pending = app.state::<PendingOpenDocuments>();
-        let mut external = pending.external.lock().unwrap();
+        let mut external = pending
+            .external
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         for path in paths {
             if !external.paths.contains(&path) {
                 external.paths.push(path);
@@ -194,7 +209,7 @@ pub(crate) fn finish_workspace_restoration<R: Runtime>(app: &tauri::AppHandle<R>
     app.state::<PendingOpenDocuments>()
         .external
         .lock()
-        .unwrap()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .restoration_complete = true;
     flush_external_open_documents(app);
 }
@@ -206,7 +221,10 @@ pub(crate) fn flush_external_open_documents<R: Runtime>(app: &tauri::AppHandle<R
     }
     let pending = app.state::<PendingOpenDocuments>();
     {
-        let external = pending.external.lock().unwrap();
+        let external = pending
+            .external
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if !external.restoration_complete || external.paths.is_empty() {
             return;
         }
@@ -269,7 +287,7 @@ pub(crate) fn emit_agent_session<R: Runtime>(
         app.state::<PendingOpenDocuments>()
             .sessions_by_window
             .lock()
-            .unwrap()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .insert(window_label.to_string(), session_dir);
         let _ = app.emit_to(window_label, "agent-session", ());
     }

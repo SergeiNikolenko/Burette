@@ -552,10 +552,6 @@ fn validate_record(record: &SnapshotIntentRecord) -> ComputeResult<()> {
     Ok(())
 }
 
-#[allow(
-    dead_code,
-    reason = "the snapshot publisher uses conditional transitions after submit wiring"
-)]
 fn require_transition_identity(
     current: &SnapshotIntentRecord,
     attempt_id: Uuid,

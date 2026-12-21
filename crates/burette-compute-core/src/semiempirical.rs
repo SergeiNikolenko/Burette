@@ -121,6 +121,40 @@ fn method_valence_electrons(method: SemiempiricalMethod, atomic_number: u8) -> O
     semiempirical_parameters(method, atomic_number).map(|parameters| parameters.valence_electrons)
 }
 
+fn require_method_valence_electrons(
+    method: SemiempiricalMethod,
+    atomic_number: u8,
+) -> Result<u8, SemiempiricalError> {
+    method_valence_electrons(method, atomic_number).ok_or_else(|| {
+        SemiempiricalError::InvalidInput(format!(
+            "atomic number {atomic_number} is not parameterized for {}",
+            method.wire_id()
+        ))
+    })
+}
+
+fn require_semiempirical_parameters(
+    method: SemiempiricalMethod,
+    atomic_number: u8,
+) -> Result<&'static SemiempiricalElementParameters, SemiempiricalError> {
+    semiempirical_parameters(method, atomic_number).ok_or_else(|| {
+        SemiempiricalError::InvalidInput(format!(
+            "atomic number {atomic_number} is not parameterized for {}",
+            method.wire_id()
+        ))
+    })
+}
+
+fn require_pm6_full_parameters(
+    atomic_number: u8,
+) -> Result<&'static Pm6FullElementParameters, SemiempiricalError> {
+    pm6_full_parameters(atomic_number).ok_or_else(|| {
+        SemiempiricalError::InvalidInput(format!(
+            "atomic number {atomic_number} is not parameterized for pm6"
+        ))
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SemiempiricalScfOptions {
     pub max_iterations: usize,
@@ -214,7 +248,8 @@ impl SemiempiricalMolecule {
         }
 
         let mut orbital_offsets = Vec::with_capacity(atoms.len() + 1);
-        orbital_offsets.push(0);
+        let mut orbital_count = 0_usize;
+        orbital_offsets.push(orbital_count);
         let mut valence_electrons = 0_usize;
         for atom in &atoms {
             if atom
@@ -226,7 +261,7 @@ impl SemiempiricalMolecule {
                     "atom coordinates must be finite".into(),
                 ));
             }
-            let orbital_count =
+            let atom_orbitals =
                 method_orbital_count(method, atom.atomic_number).ok_or_else(|| {
                     SemiempiricalError::InvalidInput(format!(
                         "atomic number {} is not parameterized for {}",
@@ -234,22 +269,34 @@ impl SemiempiricalMolecule {
                         method.wire_id()
                     ))
                 })?;
-            valence_electrons +=
-                usize::from(method_valence_electrons(method, atom.atomic_number).unwrap());
-            orbital_offsets
-                .push(orbital_offsets.last().copied().unwrap() + usize::from(orbital_count));
+            let atom_valence = require_method_valence_electrons(method, atom.atomic_number)?;
+            valence_electrons = valence_electrons
+                .checked_add(usize::from(atom_valence))
+                .ok_or_else(|| {
+                    SemiempiricalError::InvalidInput("valence electron count overflowed".into())
+                })?;
+            orbital_count = orbital_count
+                .checked_add(usize::from(atom_orbitals))
+                .ok_or_else(|| {
+                    SemiempiricalError::InvalidInput("orbital count overflowed".into())
+                })?;
+            orbital_offsets.push(orbital_count);
         }
-        let electron_count = i64::try_from(valence_electrons).unwrap() - i64::from(charge);
-        let orbital_count = *orbital_offsets.last().unwrap();
-        if electron_count <= 0
-            || electron_count & 1 != 0
-            || usize::try_from(electron_count).unwrap() > orbital_count * 2
-        {
-            return Err(SemiempiricalError::InvalidInput(format!(
-                "{} currently requires a non-empty closed-shell electron configuration",
-                method.wire_id()
-            )));
-        }
+        let valence_i64 = i64::try_from(valence_electrons).map_err(|_| {
+            SemiempiricalError::InvalidInput("valence electron count overflowed".into())
+        })?;
+        let electron_count = valence_i64
+            .checked_sub(i64::from(charge))
+            .and_then(|count| usize::try_from(count).ok())
+            .filter(|&count| {
+                count > 0 && count.is_multiple_of(2) && count <= orbital_count.saturating_mul(2)
+            })
+            .ok_or_else(|| {
+                SemiempiricalError::InvalidInput(format!(
+                    "{} currently requires a non-empty closed-shell electron configuration",
+                    method.wire_id()
+                ))
+            })?;
         if orbital_count > MAX_ORBITALS {
             return Err(SemiempiricalError::InvalidInput(format!(
                 "molecule requires {orbital_count} orbitals, maximum is {MAX_ORBITALS}"
@@ -262,7 +309,7 @@ impl SemiempiricalMolecule {
             charge,
             orbital_offsets,
             orbital_count,
-            electron_count: usize::try_from(electron_count).unwrap(),
+            electron_count,
         })
     }
 
@@ -274,8 +321,7 @@ impl SemiempiricalMolecule {
                 "density matrix must contain {matrix_len} finite values"
             )));
         }
-        Ok(self
-            .atoms
+        self.atoms
             .iter()
             .enumerate()
             .map(|(atom_index, atom)| {
@@ -283,10 +329,10 @@ impl SemiempiricalMolecule {
                     ..self.orbital_offsets[atom_index + 1])
                     .map(|orbital| density[orbital * self.orbital_count + orbital])
                     .sum();
-                f64::from(method_valence_electrons(self.method, atom.atomic_number).unwrap())
-                    - population
+                let valence = require_method_valence_electrons(self.method, atom.atomic_number)?;
+                Ok(f64::from(valence) - population)
             })
-            .collect())
+            .collect()
     }
 }
 
@@ -311,9 +357,9 @@ pub fn semiempirical_nuclear_repulsion_energy(
         for right_index in (left_index + 1)..molecule.atoms.len() {
             let left_atom = &molecule.atoms[left_index];
             let right_atom = &molecule.atoms[right_index];
-            let left = semiempirical_parameters(molecule.method, left_atom.atomic_number).unwrap();
+            let left = require_semiempirical_parameters(molecule.method, left_atom.atomic_number)?;
             let right =
-                semiempirical_parameters(molecule.method, right_atom.atomic_number).unwrap();
+                require_semiempirical_parameters(molecule.method, right_atom.atomic_number)?;
             let displacement = [
                 left_atom.position_angstrom[0] - right_atom.position_angstrom[0],
                 left_atom.position_angstrom[1] - right_atom.position_angstrom[1],
@@ -409,8 +455,8 @@ fn pm6_full_nuclear_repulsion_energy(
         for right_index in (left_index + 1)..molecule.atoms.len() {
             let left_atom = &molecule.atoms[left_index];
             let right_atom = &molecule.atoms[right_index];
-            let left = pm6_full_parameters(left_atom.atomic_number).unwrap();
-            let right = pm6_full_parameters(right_atom.atomic_number).unwrap();
+            let left = require_pm6_full_parameters(left_atom.atomic_number)?;
+            let right = require_pm6_full_parameters(right_atom.atomic_number)?;
             let distance = (0..3)
                 .map(|axis| {
                     (left_atom.position_angstrom[axis] - right_atom.position_angstrom[axis]).powi(2)

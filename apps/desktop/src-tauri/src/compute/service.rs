@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fs::{File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
     mem,
@@ -9,7 +9,7 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
-    sync::{mpsc, Mutex},
+    sync::{mpsc, Mutex, RwLock},
     thread,
     time::{Duration, Instant},
 };
@@ -28,16 +28,19 @@ use burette_compute_metal::{
     MetalMmffOptimization, MetalRuntimeError, MetalStereoValidation, MetalTanimotoRuntime,
 };
 use burette_compute_protocol::{
-    read_frame, write_frame, Backend, CapabilityEntry, CapabilityLimits, CapabilityMaturity,
-    CapabilityReason, CapabilityReasonCode, CapabilityReportSchemaVersion, ComputeAvailability,
-    ComputeCapabilityReport, ControlErrorCode, JobCapabilityToken, PlatformIdentity, Precision,
-    ProtocolRange, SessionToken, SimilarityCutoff, WorkerCommand, WorkerControlRequest,
-    WorkerControlResponse, WorkerExchange, WorkerOperation, WorkerResult, WorkflowTemplateId,
-    MAX_CONTROL_FRAME_BYTES, MAX_PACK_BYTES, PROTOCOL_VERSION,
+    read_frame, write_frame, Backend, CapabilityEntry, CapabilityMaturity, CapabilityReasonCode,
+    ComputeCapabilityReport, ControlErrorCode, JobCapabilityToken, Precision, SessionToken,
+    SimilarityCutoff, WorkerCommand, WorkerControlRequest, WorkerControlResponse, WorkerExchange,
+    WorkerOperation, WorkerResult, WorkflowTemplateId, MAX_PACK_BYTES,
 };
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use super::binary_codec::{push_f32, push_f64, push_i32, push_u32, push_u64, Cursor};
+use super::coordinator::{
+    available_capability_report, current_executable_sha256, reason_code_for_runtime_error,
+    unavailable_capability_report,
+};
 use super::semiempirical_workflow::evaluate_semiempirical_molecule;
 use super::service_conformer;
 use super::service_etk;
@@ -71,11 +74,14 @@ const SEMIEMPIRICAL_OUTPUT_MAGIC: &[u8; 4] = b"BSO1";
 const SEMIEMPIRICAL_INPUT_HEADER_BYTES: u64 = 32;
 const SEMIEMPIRICAL_ATOM_BYTES: u64 = 32;
 const SEMIEMPIRICAL_OUTPUT_HEADER_BYTES: u64 = 72;
+const MAX_SEEN_REQUEST_IDS: usize = 4_096;
+const MAX_AUTHORIZED_JOBS: usize = 1_024;
 
 pub(crate) struct ComputeServiceClient {
     executable: PathBuf,
     runtime_root: PathBuf,
-    connection: Mutex<ComputeServiceConnection>,
+    connection: Mutex<Option<ComputeServiceConnection>>,
+    cached_capabilities: RwLock<Option<ComputeCapabilityReport>>,
 }
 
 impl std::fmt::Debug for ComputeServiceClient {
@@ -89,12 +95,11 @@ impl std::fmt::Debug for ComputeServiceClient {
 }
 
 struct ComputeServiceConnection {
-    child: Mutex<Child>,
-    stdin: Mutex<ChildStdin>,
-    responses: Mutex<mpsc::Receiver<Result<WorkerControlResponse, String>>>,
-    exchange_socket: Mutex<UnixStream>,
-    request_lock: Mutex<()>,
-    conformer_started_at: Mutex<BTreeMap<Uuid, Instant>>,
+    child: Child,
+    stdin: ChildStdin,
+    responses: mpsc::Receiver<Result<WorkerControlResponse, String>>,
+    exchange_socket: UnixStream,
+    conformer_started_at: BTreeMap<Uuid, Instant>,
     session_token: SessionToken,
     worker_id: Uuid,
 }
@@ -110,11 +115,11 @@ impl std::fmt::Debug for ComputeServiceConnection {
 
 impl ComputeServiceClient {
     pub(crate) fn shutdown(&self) {
-        if let Ok(connection) = self.connection.lock() {
-            if let Ok(mut child) = connection.child.lock() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+        if let Ok(mut cached) = self.cached_capabilities.write() {
+            *cached = None;
+        }
+        if let Ok(mut guard) = self.connection.lock() {
+            drop(guard.take());
         }
     }
 
@@ -122,12 +127,25 @@ impl ComputeServiceClient {
         Ok(Self {
             executable: executable.to_path_buf(),
             runtime_root: runtime_root.to_path_buf(),
-            connection: Mutex::new(ComputeServiceConnection::launch(executable, runtime_root)?),
+            connection: Mutex::new(Some(ComputeServiceConnection::launch(
+                executable,
+                runtime_root,
+            )?)),
+            cached_capabilities: RwLock::new(None),
         })
     }
 
     pub(crate) fn capabilities(&self) -> Result<ComputeCapabilityReport, String> {
-        self.with_transport_restart(|connection| connection.capabilities())
+        if let Ok(cached) = self.cached_capabilities.read() {
+            if let Some(report) = cached.as_ref() {
+                return Ok(report.clone());
+            }
+        }
+        let report = self.with_transport_restart(|connection| connection.capabilities())?;
+        if let Ok(mut cached) = self.cached_capabilities.write() {
+            *cached = Some(report.clone());
+        }
+        Ok(report)
     }
 
     pub(crate) fn build_tanimoto_graph(
@@ -246,28 +264,41 @@ impl ComputeServiceClient {
 
     fn with_transport_restart<T>(
         &self,
-        operation: impl Fn(&ComputeServiceConnection) -> Result<T, String>,
+        operation: impl Fn(&mut ComputeServiceConnection) -> Result<T, String>,
     ) -> Result<T, String> {
-        let mut connection = self
+        let mut guard = self
             .connection
             .lock()
             .map_err(|_| "compute service supervisor lock is poisoned".to_string())?;
-        match operation(&connection) {
+        let connection = match guard.as_mut() {
+            Some(connection) => connection,
+            None => {
+                let launched =
+                    ComputeServiceConnection::launch(&self.executable, &self.runtime_root)
+                        .map_err(|launch_error| {
+                            format!("compute service is not running; launch failed: {launch_error}")
+                        })?;
+                guard.insert(launched)
+            }
+        };
+        match operation(connection) {
             Ok(result) => Ok(result),
             Err(first_error) if is_transport_failure(&first_error) => {
-                *connection =
+                drop(guard.take());
+                let replacement =
                     ComputeServiceConnection::launch(&self.executable, &self.runtime_root)
                         .map_err(|restart_error| {
                             format!(
                                 "compute service transport failed ({first_error}); restart failed: {restart_error}"
                             )
                         })?;
+                let connection = guard.insert(replacement);
                 if !should_retry_transport_failure(&first_error) {
                     return Err(format!(
                         "{first_error}; compute service restarted without replaying the timed-out operation"
                     ));
                 }
-                operation(&connection).map_err(|retry_error| {
+                operation(connection).map_err(|retry_error| {
                     format!(
                         "compute service transport failed ({first_error}); retry failed: {retry_error}"
                     )
@@ -279,21 +310,22 @@ impl ComputeServiceClient {
 
     #[cfg(test)]
     fn terminate_for_restart_test(&self) {
-        let connection = self.connection.lock().expect("service supervisor lock");
-        let mut child = connection.child.lock().expect("service child lock");
-        child.kill().expect("terminate helper");
-        child.wait().expect("wait for helper");
+        if let Ok(mut cached) = self.cached_capabilities.write() {
+            *cached = None;
+        }
+        let mut guard = self.connection.lock().expect("service supervisor lock");
+        if let Some(connection) = guard.as_mut() {
+            connection.child.kill().expect("terminate helper");
+            connection.child.wait().expect("wait for helper");
+        }
     }
 }
 
 fn is_transport_failure(message: &str) -> bool {
     message.starts_with("compute service response timed out:")
         || message.starts_with("compute service response request ID differs")
-        || message.starts_with("compute service response lock is poisoned")
-        || message.starts_with("compute service stdin lock is poisoned")
-        || message.starts_with("compute service request lock is poisoned")
-        || message.starts_with("compute exchange socket lock is poisoned")
         || message.starts_with("cannot send compute exchange descriptor")
+        || message.starts_with("cannot transfer compute exchange descriptor")
         || message.contains("failed to write frame")
         || message.contains("Broken pipe")
         || message.contains("receiving on a closed channel")
@@ -386,12 +418,11 @@ impl ComputeServiceConnection {
             })
             .map_err(|error| format!("cannot start compute service reader: {error}"))?;
         let mut client = Self {
-            child: Mutex::new(child),
-            stdin: Mutex::new(stdin),
-            responses: Mutex::new(receiver),
-            exchange_socket: Mutex::new(exchange_socket),
-            request_lock: Mutex::new(()),
-            conformer_started_at: Mutex::new(BTreeMap::new()),
+            child,
+            stdin,
+            responses: receiver,
+            exchange_socket,
+            conformer_started_at: BTreeMap::new(),
             session_token,
             worker_id: Uuid::nil(),
         };
@@ -412,7 +443,7 @@ impl ComputeServiceConnection {
         Ok(client)
     }
 
-    pub(crate) fn capabilities(&self) -> Result<ComputeCapabilityReport, String> {
+    pub(crate) fn capabilities(&mut self) -> Result<ComputeCapabilityReport, String> {
         match self.request(WorkerCommand::Capabilities {
             session_token: self.session_token.clone(),
         })? {
@@ -423,7 +454,7 @@ impl ComputeServiceConnection {
     }
 
     pub(crate) fn build_tanimoto_graph(
-        &self,
+        &mut self,
         job_id: Uuid,
         fingerprints: &[Fingerprint2048],
         cutoff: SimilarityCutoff,
@@ -441,7 +472,7 @@ impl ComputeServiceConnection {
     }
 
     pub(crate) fn align_and_score(
-        &self,
+        &mut self,
         job_id: Uuid,
         batch: MetalAlignmentBatch<'_>,
         max_memory_bytes: u64,
@@ -460,7 +491,7 @@ impl ComputeServiceConnection {
     }
 
     pub(crate) fn evaluate_semiempirical(
-        &self,
+        &mut self,
         job_id: Uuid,
         molecule: &SemiempiricalMolecule,
         max_memory_bytes: u64,
@@ -477,7 +508,7 @@ impl ComputeServiceConnection {
     }
 
     pub(crate) fn optimize_mmff(
-        &self,
+        &mut self,
         job_id: Uuid,
         positions: &[[f32; 4]],
         parameters: &MmffParameters,
@@ -497,7 +528,7 @@ impl ComputeServiceConnection {
     }
 
     pub(crate) fn embed_distance_bounds(
-        &self,
+        &mut self,
         job_id: Uuid,
         seeds: &[[u32; 4]],
         atom_count: u32,
@@ -524,7 +555,7 @@ impl ComputeServiceConnection {
     }
 
     pub(crate) fn optimize_etk(
-        &self,
+        &mut self,
         job_id: Uuid,
         positions: &[[f32; 4]],
         atom_count: u32,
@@ -546,7 +577,7 @@ impl ComputeServiceConnection {
     }
 
     pub(crate) fn validate_stereo(
-        &self,
+        &mut self,
         job_id: Uuid,
         positions: &[[f32; 4]],
         atom_count: u32,
@@ -572,7 +603,7 @@ impl ComputeServiceConnection {
     }
 
     fn execute_exchange(
-        &self,
+        &mut self,
         job_id: Uuid,
         operation: WorkerOperation,
         input: &[u8],
@@ -607,11 +638,7 @@ impl ComputeServiceConnection {
             input_sha256,
             max_output_bytes,
         };
-        let exchange_socket = self
-            .exchange_socket
-            .lock()
-            .map_err(|_| "compute exchange socket lock is poisoned".to_string())?;
-        send_exchange_fd(&exchange_socket, exchange_id, file.as_raw_fd())?;
+        send_exchange_fd(&self.exchange_socket, exchange_id, file.as_raw_fd())?;
         let result = self.request_with_timeout(
             WorkerCommand::ExecuteKernel {
                 session_token: self.session_token.clone(),
@@ -651,12 +678,12 @@ impl ComputeServiceConnection {
         Ok((output, gpu_time_ms))
     }
 
-    fn request(&self, command: WorkerCommand) -> Result<WorkerResult, String> {
+    fn request(&mut self, command: WorkerCommand) -> Result<WorkerResult, String> {
         self.request_with_timeout(command, REQUEST_TIMEOUT)
     }
 
     fn kernel_request_timeout(
-        &self,
+        &mut self,
         job_id: Uuid,
         operation: WorkerOperation,
     ) -> Result<Duration, String> {
@@ -669,35 +696,22 @@ impl ComputeServiceConnection {
         if !is_conformer_operation(operation) {
             return Ok(KERNEL_REQUEST_TIMEOUT);
         }
-        let mut started_at = self
-            .conformer_started_at
-            .lock()
-            .map_err(|_| "compute service conformer deadline lock is poisoned".to_string())?;
-        conformer_request_timeout(&mut started_at, job_id, Instant::now())
+        conformer_request_timeout(&mut self.conformer_started_at, job_id, Instant::now())
     }
 
     fn request_with_timeout(
-        &self,
+        &mut self,
         command: WorkerCommand,
         timeout: Duration,
     ) -> Result<WorkerResult, String> {
-        let _request_guard = self
-            .request_lock
-            .lock()
-            .map_err(|_| "compute service request lock is poisoned".to_string())?;
         let request_id = Uuid::new_v4();
-        {
-            let mut stdin = self
-                .stdin
-                .lock()
-                .map_err(|_| "compute service stdin lock is poisoned".to_string())?;
-            write_frame(&mut *stdin, &WorkerControlRequest::new(request_id, command))
-                .map_err(|error| error.to_string())?;
-        }
+        write_frame(
+            &mut self.stdin,
+            &WorkerControlRequest::new(request_id, command),
+        )
+        .map_err(|error| error.to_string())?;
         let response = self
             .responses
-            .lock()
-            .map_err(|_| "compute service response lock is poisoned".to_string())?
             .recv_timeout(timeout)
             .map_err(|error| format!("compute service response timed out: {error}"))??;
         if response.request_id != request_id {
@@ -709,10 +723,79 @@ impl ComputeServiceConnection {
 
 impl Drop for ComputeServiceConnection {
     fn drop(&mut self) {
-        if let Ok(child) = self.child.get_mut() {
-            let _ = child.kill();
-            let _ = child.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+struct BoundedRequestIdSet {
+    set: BTreeSet<Uuid>,
+    order: VecDeque<Uuid>,
+    capacity: usize,
+}
+
+impl BoundedRequestIdSet {
+    fn new(capacity: usize) -> Self {
+        let capacity = capacity.max(1);
+        Self {
+            set: BTreeSet::new(),
+            order: VecDeque::with_capacity(capacity),
+            capacity,
         }
+    }
+
+    fn insert(&mut self, request_id: Uuid) -> bool {
+        if !self.set.insert(request_id) {
+            return false;
+        }
+        self.order.push_back(request_id);
+        while self.set.len() > self.capacity {
+            let Some(evicted) = self.order.pop_front() else {
+                break;
+            };
+            self.set.remove(&evicted);
+        }
+        true
+    }
+}
+
+struct BoundedAuthorizedJobs {
+    jobs: BTreeMap<Uuid, JobCapabilityToken>,
+    order: VecDeque<Uuid>,
+    capacity: usize,
+}
+
+impl BoundedAuthorizedJobs {
+    fn new(capacity: usize) -> Self {
+        let capacity = capacity.max(1);
+        Self {
+            jobs: BTreeMap::new(),
+            order: VecDeque::with_capacity(capacity),
+            capacity,
+        }
+    }
+
+    fn authorize(&mut self, job_id: Uuid, capability: JobCapabilityToken) {
+        if self.jobs.insert(job_id, capability).is_none() {
+            self.order.push_back(job_id);
+        }
+        while self.jobs.len() > self.capacity {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            self.jobs.remove(&oldest);
+        }
+        if self.order.len() > self.capacity.saturating_mul(2) {
+            self.order.retain(|id| self.jobs.contains_key(id));
+        }
+    }
+
+    fn matches(&self, job_id: &Uuid, capability: &JobCapabilityToken) -> bool {
+        self.jobs.get(job_id) == Some(capability)
+    }
+
+    fn remove(&mut self, job_id: &Uuid) {
+        self.jobs.remove(job_id);
     }
 }
 
@@ -723,15 +806,15 @@ pub fn run_compute_service() -> Result<(), String> {
     )
     .map_err(|error| error.to_string())?;
     std::env::remove_var(SESSION_ENV);
-    let helper_sha256 = executable_sha256()?;
+    let helper_sha256 = current_executable_sha256()?;
     let runtime_result = MetalTanimotoRuntime::load(&runtime_root, &helper_sha256);
     let report = capability_report(runtime_result.as_ref());
     let runtime = runtime_result.ok();
     let mut exchange_socket = inherited_exchange_socket().ok();
     let worker_id = Uuid::new_v4();
     let worker_nonce = random_base64url()?;
-    let mut seen = BTreeSet::new();
-    let mut authorized_jobs = BTreeMap::new();
+    let mut seen = BoundedRequestIdSet::new(MAX_SEEN_REQUEST_IDS);
+    let mut authorized_jobs = BoundedAuthorizedJobs::new(MAX_AUTHORIZED_JOBS);
     let mut authenticated = false;
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
@@ -782,7 +865,7 @@ pub fn run_compute_service() -> Result<(), String> {
                 job_id,
                 capability,
             } if authenticated && observed == session_token => {
-                authorized_jobs.insert(job_id, capability);
+                authorized_jobs.authorize(job_id, capability);
                 WorkerResult::JobAuthorized { job_id }
             }
             WorkerCommand::ExecuteKernel {
@@ -793,8 +876,9 @@ pub fn run_compute_service() -> Result<(), String> {
                 operation,
             } if authenticated
                 && observed == session_token
-                && authorized_jobs.get(&job_id) == Some(&capability) =>
+                && authorized_jobs.matches(&job_id, &capability) =>
             {
+                authorized_jobs.remove(&job_id);
                 match execute_kernel(
                     runtime.as_ref(),
                     exchange_socket.as_mut(),
@@ -864,42 +948,14 @@ fn capability_report(
     runtime: Result<&MetalTanimotoRuntime, &MetalRuntimeError>,
 ) -> ComputeCapabilityReport {
     match runtime {
-        Ok(runtime) => ComputeCapabilityReport {
-            schema_version: CapabilityReportSchemaVersion::V1,
-            report_revision: 1,
-            protocol: protocol_range(),
-            availability: ComputeAvailability::Available,
-            platform: platform_identity(),
-            runtime: Some(runtime.runtime_identity().clone()),
-            device: Some(runtime.device_identity().clone()),
-            capabilities: capability_entries(true, None),
-            limits: runtime.limits().clone(),
-            reasons: Vec::new(),
-            generated_at_ms: now_ms(),
-        },
+        Ok(runtime) => available_capability_report(runtime, capability_entries(true, None)),
         Err(error) => {
-            let code = reason_code(error);
-            ComputeCapabilityReport {
-                schema_version: CapabilityReportSchemaVersion::V1,
-                report_revision: 1,
-                protocol: protocol_range(),
-                availability: ComputeAvailability::Unavailable,
-                platform: platform_identity(),
-                runtime: None,
-                device: None,
-                capabilities: capability_entries(false, Some(code)),
-                limits: CapabilityLimits {
-                    max_control_frame_bytes: MAX_CONTROL_FRAME_BYTES as u64,
-                    max_edges: 0,
-                    max_memory_bytes: 0,
-                    max_dispatch_ms: 0,
-                },
-                reasons: vec![CapabilityReason {
-                    code,
-                    message: error.to_string(),
-                }],
-                generated_at_ms: now_ms(),
-            }
+            let code = reason_code_for_runtime_error(error);
+            unavailable_capability_report(
+                code,
+                error.to_string(),
+                capability_entries(false, Some(code)),
+            )
         }
     }
 }
@@ -1107,8 +1163,8 @@ fn encode_alignment_input(
 }
 
 fn decode_alignment_input(input: &[u8]) -> Result<OwnedAlignmentInput, String> {
-    let mut cursor = ByteCursor::new(input);
-    cursor.expect_magic(ALIGNMENT_INPUT_MAGIC)?;
+    let mut cursor = Cursor::new(input, "compute exchange");
+    cursor.check_magic(ALIGNMENT_INPUT_MAGIC)?;
     let probe_count = cursor.read_count("probe atom")?;
     let reference_count = cursor.read_count("reference atom")?;
     let mapping_count = cursor.read_count("atom mapping")?;
@@ -1217,8 +1273,8 @@ fn encode_alignment_output(execution: &MetalAlignmentExecution) -> Result<Vec<u8
 }
 
 fn decode_alignment_output(output: &[u8]) -> Result<MetalAlignmentExecution, String> {
-    let mut cursor = ByteCursor::new(output);
-    cursor.expect_magic(ALIGNMENT_OUTPUT_MAGIC)?;
+    let mut cursor = Cursor::new(output, "compute exchange");
+    cursor.check_magic(ALIGNMENT_OUTPUT_MAGIC)?;
     let pair_count = cursor.read_count("alignment result")?;
     if output.len() as u64 != alignment_output_bound(pair_count)? {
         return Err("alignment output byte length is inconsistent".into());
@@ -1356,8 +1412,8 @@ fn encode_semiempirical_input(
 }
 
 fn decode_semiempirical_input(input: &[u8]) -> Result<(SemiempiricalMolecule, u64), String> {
-    let mut cursor = ByteCursor::new(input);
-    cursor.expect_magic(SEMIEMPIRICAL_INPUT_MAGIC)?;
+    let mut cursor = Cursor::new(input, "compute exchange");
+    cursor.check_magic(SEMIEMPIRICAL_INPUT_MAGIC)?;
     let method = semiempirical_method(cursor.read_u32()?)?;
     let charge = cursor.read_i32()?;
     if cursor.read_u32()? != 0 {
@@ -1429,8 +1485,8 @@ fn encode_semiempirical_output(evaluation: &Rm1Evaluation) -> Result<Vec<u8>, St
 }
 
 fn decode_semiempirical_output(output: &[u8]) -> Result<Rm1Evaluation, String> {
-    let mut cursor = ByteCursor::new(output);
-    cursor.expect_magic(SEMIEMPIRICAL_OUTPUT_MAGIC)?;
+    let mut cursor = Cursor::new(output, "compute exchange");
+    cursor.check_magic(SEMIEMPIRICAL_OUTPUT_MAGIC)?;
     let electronic_energy_ev = cursor.read_f64()?;
     let nuclear_energy_ev = cursor.read_f64()?;
     let total_energy_ev = cursor.read_f64()?;
@@ -1586,8 +1642,8 @@ fn encode_graph_input(
 fn decode_graph_input(
     input: &[u8],
 ) -> Result<(Vec<Fingerprint2048>, SimilarityCutoff, GraphBuildOptions), String> {
-    let mut cursor = ByteCursor::new(input);
-    cursor.expect_magic(GRAPH_INPUT_MAGIC)?;
+    let mut cursor = Cursor::new(input, "compute exchange");
+    cursor.check_magic(GRAPH_INPUT_MAGIC)?;
     let count = cursor.read_u64()?;
     let cutoff = SimilarityCutoff {
         numerator: cursor.read_u32()?,
@@ -1645,8 +1701,8 @@ fn encode_graph_output(graph: &SymmetricCsr) -> Result<Vec<u8>, String> {
 }
 
 fn decode_graph_output(output: &[u8]) -> Result<SymmetricCsr, String> {
-    let mut cursor = ByteCursor::new(output);
-    cursor.expect_magic(GRAPH_OUTPUT_MAGIC)?;
+    let mut cursor = Cursor::new(output, "compute exchange");
+    cursor.check_magic(GRAPH_OUTPUT_MAGIC)?;
     let vertex_count = usize::try_from(cursor.read_u64()?)
         .map_err(|_| "Tanimoto graph vertex count exceeds this process address space")?;
     let column_count = usize::try_from(cursor.read_u64()?)
@@ -1813,86 +1869,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn push_u32(output: &mut Vec<u8>, value: u32) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-
-fn push_i32(output: &mut Vec<u8>, value: i32) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-
-fn push_u64(output: &mut Vec<u8>, value: u64) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-
-fn push_f32(output: &mut Vec<u8>, value: f32) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-
-fn push_f64(output: &mut Vec<u8>, value: f64) {
-    output.extend_from_slice(&value.to_le_bytes());
-}
-
-struct ByteCursor<'a> {
-    bytes: &'a [u8],
-    offset: usize,
-}
-
-impl<'a> ByteCursor<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, offset: 0 }
-    }
-
-    fn remaining(&self) -> usize {
-        self.bytes.len().saturating_sub(self.offset)
-    }
-
-    fn expect_magic(&mut self, magic: &[u8; 4]) -> Result<(), String> {
-        if self.read_array::<4>()? != *magic {
-            return Err("compute exchange operation magic is invalid".into());
-        }
-        Ok(())
-    }
-
-    fn read_u32(&mut self) -> Result<u32, String> {
-        Ok(u32::from_le_bytes(self.read_array()?))
-    }
-
-    fn read_i32(&mut self) -> Result<i32, String> {
-        Ok(i32::from_le_bytes(self.read_array()?))
-    }
-
-    fn read_u64(&mut self) -> Result<u64, String> {
-        Ok(u64::from_le_bytes(self.read_array()?))
-    }
-
-    fn read_f32(&mut self) -> Result<f32, String> {
-        Ok(f32::from_le_bytes(self.read_array()?))
-    }
-
-    fn read_f64(&mut self) -> Result<f64, String> {
-        Ok(f64::from_le_bytes(self.read_array()?))
-    }
-
-    fn read_count(&mut self, label: &str) -> Result<usize, String> {
-        usize::try_from(self.read_u64()?)
-            .map_err(|_| format!("{label} count exceeds this process address space"))
-    }
-
-    fn read_array<const N: usize>(&mut self) -> Result<[u8; N], String> {
-        let end = self
-            .offset
-            .checked_add(N)
-            .filter(|end| *end <= self.bytes.len())
-            .ok_or("compute exchange payload is truncated")?;
-        let value = self.bytes[self.offset..end]
-            .try_into()
-            .expect("validated fixed-size slice");
-        self.offset = end;
-        Ok(value)
-    }
-}
-
 fn capability_entries(
     available: bool,
     reason_code: Option<CapabilityReasonCode>,
@@ -1939,40 +1915,6 @@ fn capability_entries(
     .collect()
 }
 
-fn reason_code(error: &MetalRuntimeError) -> CapabilityReasonCode {
-    match error {
-        MetalRuntimeError::RuntimeMissing(_) => CapabilityReasonCode::RuntimeMissing,
-        MetalRuntimeError::Integrity(_) => CapabilityReasonCode::RuntimeIntegrityError,
-        MetalRuntimeError::UnsupportedPlatform(_) => {
-            CapabilityReasonCode::UnsupportedOperatingSystem
-        }
-        MetalRuntimeError::MetalUnavailable(_) => CapabilityReasonCode::MetalUnavailable,
-        MetalRuntimeError::KernelUnavailable(_) => CapabilityReasonCode::KernelUnavailable,
-        MetalRuntimeError::Dispatch(_) | MetalRuntimeError::ResourceLimit(_) => {
-            CapabilityReasonCode::RuntimeIntegrityError
-        }
-    }
-}
-
-fn protocol_range() -> ProtocolRange {
-    ProtocolRange {
-        min: PROTOCOL_VERSION,
-        max: PROTOCOL_VERSION,
-    }
-}
-
-fn platform_identity() -> PlatformIdentity {
-    PlatformIdentity {
-        architecture: std::env::consts::ARCH.into(),
-        os_name: if std::env::consts::OS == "macos" {
-            "macOS".into()
-        } else {
-            std::env::consts::OS.into()
-        },
-        os_version: "unknown".into(),
-    }
-}
-
 fn require_regular_executable(path: &Path) -> Result<(), String> {
     let metadata = path.symlink_metadata().map_err(|error| {
         format!(
@@ -1986,25 +1928,6 @@ fn require_regular_executable(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn executable_sha256() -> Result<String, String> {
-    let path = std::env::current_exe().map_err(|error| error.to_string())?;
-    let mut file = File::open(path).map_err(|error| error.to_string())?;
-    let mut digest = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-    loop {
-        let read = file.read(&mut buffer).map_err(|error| error.to_string())?;
-        if read == 0 {
-            break;
-        }
-        digest.update(&buffer[..read]);
-    }
-    Ok(digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
-}
-
 fn random_base64url() -> Result<String, String> {
     let mut bytes = [0_u8; 32];
     File::open("/dev/urandom")
@@ -2013,18 +1936,12 @@ fn random_base64url() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroUsize;
 
     use burette_compute_core::{MmffBondTerm, MmffVariant};
+    use burette_compute_protocol::ComputeAvailability;
 
     use super::*;
 
@@ -2080,6 +1997,45 @@ mod tests {
         assert!(should_retry_transport_failure(
             "compute service failed to write frame: Broken pipe"
         ));
+    }
+
+    #[test]
+    fn bounded_request_id_set_evicts_oldest_and_blocks_recent_replays() {
+        let mut seen = BoundedRequestIdSet::new(2);
+        let first = Uuid::new_v4();
+        let second = Uuid::new_v4();
+        let third = Uuid::new_v4();
+        assert!(seen.insert(first));
+        assert!(!seen.insert(first));
+        assert!(seen.insert(second));
+        assert!(seen.insert(third));
+        assert_eq!(seen.set.len(), 2);
+        assert!(!seen.insert(second));
+        assert!(!seen.insert(third));
+        assert!(seen.insert(first));
+    }
+
+    #[test]
+    fn bounded_authorized_jobs_consumes_and_evicts_orphans() {
+        let mut jobs = BoundedAuthorizedJobs::new(2);
+        let cap1 = JobCapabilityToken::new(format!("job-capability.v1.{}", "a".repeat(32)))
+            .expect("valid capability token");
+        let cap2 = JobCapabilityToken::new(format!("job-capability.v1.{}", "b".repeat(32)))
+            .expect("valid capability token");
+        let cap3 = JobCapabilityToken::new(format!("job-capability.v1.{}", "c".repeat(32)))
+            .expect("valid capability token");
+        let job1 = Uuid::new_v4();
+        let job2 = Uuid::new_v4();
+        let job3 = Uuid::new_v4();
+        jobs.authorize(job1, cap1.clone());
+        jobs.authorize(job2, cap2.clone());
+        assert!(jobs.matches(&job1, &cap1));
+        jobs.authorize(job3, cap3.clone());
+        assert!(!jobs.matches(&job1, &cap1));
+        assert!(jobs.matches(&job2, &cap2));
+        assert!(jobs.matches(&job3, &cap3));
+        jobs.remove(&job2);
+        assert!(!jobs.matches(&job2, &cap2));
     }
 
     #[test]

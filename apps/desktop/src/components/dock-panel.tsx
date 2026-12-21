@@ -211,10 +211,20 @@ export function DockPanel({ area, state, actions, readOnly = false }: DockPanelP
   const activeTab = visibleTabs.find((tab) => tab.kind === activeTabKind) ?? visibleTabs[0] ?? tabs[0];
   // Keep visited panels (including local analysis results) alive on Hide, but
   // don't make them follow/read each new active file while they are closed.
-  const lastVisibleState = useRef<{ state: ShellViewState; kind: DockTabKind } | null>(null);
-  if (open || dockDocumentId || dockTool) lastVisibleState.current = { state, kind: activeTab.kind };
-  const contentSource = lastVisibleState.current?.state ?? null;
-  const contentKind = lastVisibleState.current?.kind ?? activeTab.kind;
+  const isLive = Boolean(open || dockDocumentId || dockTool);
+  const [frozenSnapshot, setFrozenSnapshot] = useState<{ state: ShellViewState; kind: DockTabKind } | null>(
+    () => (isLive ? { state, kind: activeTab.kind } : null),
+  );
+  useLayoutEffect(() => {
+    if (!isLive) return;
+    setFrozenSnapshot((current) => (
+      current && current.state === state && current.kind === activeTab.kind
+        ? current
+        : { state, kind: activeTab.kind }
+    ));
+  }, [isLive, state, activeTab.kind]);
+  const contentSource = isLive ? state : frozenSnapshot?.state ?? null;
+  const contentKind = isLive ? activeTab.kind : frozenSnapshot?.kind ?? activeTab.kind;
   const contentState = useMemo(() => contentSource && ({
     ...contentSource,
     [area === "right" ? "rightDockOpen" : "bottomDockOpen"]: open,
@@ -228,8 +238,12 @@ export function DockPanel({ area, state, actions, readOnly = false }: DockPanelP
     () => contentState?.dockDroppedStructures.filter((item) => item.area === area && item.tabKind === contentKind) ?? [],
     [contentKind, area, contentState],
   );
-  const filesVisited = useRef(false);
-  if (contentKind === "files" && contentState) filesVisited.current = true;
+  const filesActive = Boolean(contentState && contentKind === "files");
+  const [filesEverVisited, setFilesEverVisited] = useState(filesActive);
+  useLayoutEffect(() => {
+    if (filesActive && !filesEverVisited) setFilesEverVisited(true);
+  }, [filesActive, filesEverVisited]);
+  const filesVisited = filesActive || filesEverVisited;
   const autoOpenedXyzrenderDocumentId = useRef<string | null>(null);
   // Point at the Text tab once it exists; the add menu creates it on this action.
   const showDockTab = (kind: DockTabKind, open: () => void) => {
@@ -349,7 +363,7 @@ export function DockPanel({ area, state, actions, readOnly = false }: DockPanelP
           openScreenLabel={area === "right" && activeTab.kind === "files" && !dockTool ? "Open Files in Main Tabs" : undefined}
           onAdd={showAddMenu} onHide={() => actions.setDockOpen(area, false)} />
         <div className="dock-panel-body" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${activeTab.kind}`} tabIndex={0}>
-        {contentState && filesVisited.current && <div key={`files:${contentState.activeTab?.id}`} className="dock-files-view" hidden={contentKind !== "files"}
+        {contentState && filesVisited && <div key={`files:${contentState.activeTab?.id}`} className="dock-files-view" hidden={contentKind !== "files"}
           inert={contentKind !== "files"} style={contentKind === "files" ? undefined : { display: "none" }}>
           <DockPanelContent area={area} activeTabKind="files" state={contentState} actions={actions} filesVisible={open && contentKind === "files"}
             dockDrops={contentState.dockDroppedStructures.filter(item => item.area === area && item.tabKind === "files")} />
@@ -388,7 +402,7 @@ export function DockPanelContent({
   const dockDocument = dockDocumentId ? state.documents.find((document) => document.id === dockDocumentId) ?? null : null;
   const dockTextDocument = dockDocumentId ? state.textDocuments.find((document) => document.id === dockDocumentId) ?? null : null;
   const dockStructureDocument = dockDocument ?? activeDocument;
-  const hoveredGridRow = state.hoveredGridRows[(dockDocument ?? activeDocument)?.id ?? ""] ?? null;
+  const hoveredGridRow = state.hoveredGridRows?.[(dockDocument ?? activeDocument)?.id ?? ""];
   const chemicalSpaceDocument = resolveChemicalSpaceDocument(state, dockDocument);
   const activeTextDocument = activeTextDocumentFromState(state);
   const { document: effectiveDockDocument, textDocument: effectiveDockTextDocument } = dockFileDocuments(state, area);

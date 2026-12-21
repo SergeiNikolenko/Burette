@@ -429,7 +429,7 @@ export type ShellViewState = {
   xtbJobs: XtbJob[];
   derivedColumnJobs: DerivedColumnJob[];
   rgroupRuntimeAvailable: boolean;
-  hoveredGridRows: Record<string, HoveredGridRow | null>;
+  hoveredGridRows?: Record<string, HoveredGridRow | null>;
   update: UpdateState;
   gridFilterModel: GridFilterModel | null;
   buildInfo: BuildInfo;

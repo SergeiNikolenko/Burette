@@ -717,37 +717,43 @@ fn run_managed_descriptor_install() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn descriptor_calculate(request: DescriptorCalculateRequest) -> Result<Value, String> {
-    let text_len = request.source_payload.text.len();
-    if text_len == 0 {
-        return Err("Descriptor source is empty".into());
-    }
-    if text_len > DESCRIPTOR_INPUT_LIMIT_BYTES {
-        return Err(format!(
-            "Descriptor source is too large: {} bytes, limit is {} bytes",
-            text_len, DESCRIPTOR_INPUT_LIMIT_BYTES
-        ));
-    }
-    let python_path = resolve_python_executable()?;
-    let payload = json!({
-        "mode": "calculate",
-        "sourceKind": request.source_kind,
-        "sourceLabel": request.source_label,
-        "format": request.source_payload.format,
-        "text": request.source_payload.text,
-        "label": request.source_payload.label,
-        "descriptorSet": request.descriptor_set.unwrap_or_else(|| "all-2d".to_string()),
-    });
-    let result = run_descriptor_runner(&python_path, payload, DESCRIPTOR_RUN_TIMEOUT)?;
-    if result.get("ok").and_then(Value::as_bool) == Some(true) {
-        Ok(result)
-    } else {
-        Err(result
-            .get("error")
-            .and_then(Value::as_str)
-            .unwrap_or("Descriptor calculation failed")
-            .to_string())
-    }
+pub(crate) async fn descriptor_calculate(
+    request: DescriptorCalculateRequest,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text_len = request.source_payload.text.len();
+        if text_len == 0 {
+            return Err("Descriptor source is empty".into());
+        }
+        if text_len > DESCRIPTOR_INPUT_LIMIT_BYTES {
+            return Err(format!(
+                "Descriptor source is too large: {} bytes, limit is {} bytes",
+                text_len, DESCRIPTOR_INPUT_LIMIT_BYTES
+            ));
+        }
+        let python_path = resolve_python_executable()?;
+        let payload = json!({
+            "mode": "calculate",
+            "sourceKind": request.source_kind,
+            "sourceLabel": request.source_label,
+            "format": request.source_payload.format,
+            "text": request.source_payload.text,
+            "label": request.source_payload.label,
+            "descriptorSet": request.descriptor_set.unwrap_or_else(|| "all-2d".to_string()),
+        });
+        let result = run_descriptor_runner(&python_path, payload, DESCRIPTOR_RUN_TIMEOUT)?;
+        if result.get("ok").and_then(Value::as_bool) == Some(true) {
+            Ok(result)
+        } else {
+            Err(result
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("Descriptor calculation failed")
+                .to_string())
+        }
+    })
+    .await
+    .map_err(|err| format!("Descriptor calculation task failed: {err}"))?
 }
 
 #[tauri::command]

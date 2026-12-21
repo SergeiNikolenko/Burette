@@ -18,6 +18,7 @@ import { rendererViewReloadOptions } from "../lib/renderer-view-state";
 import { dockCameraRestore } from "../lib/dock-camera-transfer";
 import { postMessageToViewerSource } from "../lib/viewer-bridge";
 import { openSmartsSelect } from "../lib/workbench/select-commands";
+import { useViewerRuntimeStore } from "../stores/viewer-runtime-store";
 
 type ViewerStateMessageBody = Record<string, unknown> | null | undefined;
 type SetViewerLigandSelections = (
@@ -165,7 +166,7 @@ export function useAppViewerStateMessages({
     }
 
     if (sourceName === "burette-viewer" && body?.type === "xyzrenderAtomSelection") {
-      if (Array.isArray(body.selections) && body.selections.length <= 32) window.dispatchEvent(new CustomEvent("burette:xyzrender-selection", { detail: body.selections }));
+      if (Array.isArray(body.selections) && body.selections.length <= 32) window.dispatchEvent(new CustomEvent("burette:xyzrender-atom-selection", { detail: body.selections }));
       return true;
     }
 
@@ -223,10 +224,9 @@ export function useAppViewerStateMessages({
     }
 
     if (sourceName === "burette-viewer" && body?.type === "openTrajectorySmoothing") {
+      const documentId = bodyString(body.documentId);
+      if (documentId) useViewerRuntimeStore.getState().requestTrajectorySmoothingToggle(documentId);
       openDockTab("right", "inspector");
-      window.setTimeout(() => {
-        window.dispatchEvent(new CustomEvent("burette:trajectory-smoothing-toggle-requested", { detail: body }));
-      }, 0);
       return true;
     }
 
