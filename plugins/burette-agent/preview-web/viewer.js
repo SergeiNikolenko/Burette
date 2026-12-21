@@ -12130,7 +12130,7 @@ SOFTWARE.
         : bounds.right + 6;
       menu.style.left = `${Math.round(Math.max(6, Math.min(beside, window.innerWidth - rect.width - 6)))}px`;
       menu.style.top = `${Math.round(Math.max(6, Math.min(anchor.top - 4, window.innerHeight - rect.height - 6)))}px`;
-      menu.querySelector('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
+      menu.querySelector?.('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
       return;
     }
     const preferredLeft = rail.dataset.horizontalPlacement === 'right'
@@ -12141,7 +12141,7 @@ SOFTWARE.
       : anchor.bottom + 4;
     menu.style.left = `${Math.round(Math.max(6, Math.min(preferredLeft, window.innerWidth - rect.width - 6)))}px`;
     menu.style.top = `${Math.round(Math.max(6, Math.min(preferredTop, window.innerHeight - rect.height - 6)))}px`;
-    menu.querySelector('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
+    menu.querySelector?.('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
   }
 
   function openViewportMenu(trigger, label, build) {
