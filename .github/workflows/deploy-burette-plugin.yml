@@ -7,7 +7,7 @@ on:
     paths:
       - "apps/burette-public-plugin/**"
       - "PreviewExtension/Web/**"
-      - "apps/desktop/**"
+      - "apps/desktop/src/preview-controls/**"
       - ".github/workflows/deploy-burette-plugin.yml"
   workflow_dispatch:
     inputs:
@@ -63,19 +63,6 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.2"
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v5
-
       - name: Install Vercel CLI
         run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
 
@@ -84,22 +71,14 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: vercel pull --yes --environment="${{ steps.config.outputs.target }}"
 
-      - name: Build project artifacts
-        run: |
-          if [ "${{ steps.config.outputs.target }}" = "production" ]; then
-            vercel build --prod
-          else
-            vercel build
-          fi
-
-      - name: Deploy prebuilt artifacts to Vercel
+      - name: Deploy to Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           if [ "${{ steps.config.outputs.target }}" = "production" ]; then
-            url="$(vercel deploy --prebuilt --prod)"
+            url="$(vercel deploy --yes --prod)"
           else
-            url="$(vercel deploy --prebuilt)"
+            url="$(vercel deploy --yes)"
           fi
           url="$(echo "$url" | tail -n 1 | tr -d "\r")"
           {
