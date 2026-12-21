@@ -1,27 +1,29 @@
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
-    io::Read,
+    fs,
     path::PathBuf,
     sync::{Arc, Mutex, OnceLock},
     thread,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::Instant,
 };
 
 use burette_compute_core::{
     build_tanimoto_graph, ConformerEnginePackArrays, NativeMmffParameters, SymmetricCsr,
 };
 use burette_compute_metal::{MetalRuntimeError, MetalTanimotoKnnExecution, MetalTanimotoRuntime};
+#[cfg(test)]
+use burette_compute_protocol::CapabilityReportSchemaVersion;
 use burette_compute_protocol::{
-    Backend, BackendPolicy, CapabilityEntry, CapabilityLimits, CapabilityMaturity,
-    CapabilityReason, CapabilityReasonCode, CapabilityReportSchemaVersion, ClusterV1SubmitRequest,
-    ComputeAvailability, ComputeCapabilityReport, ComputeErrorCode, ComputeFailure,
-    ComputeSubmitRequest, ConformerV1SubmitRequest, EngineIdentity, FallbackDecision,
-    FallbackReasonCode, JobOutcomeSummary, JobRevisionEvent, JobSnapshot, JobState, OwnerSurface,
-    PlatformIdentity, Precision, ProtocolRange, RuntimeIdentity, WorkflowTemplateId,
-    MAX_CONTROL_FRAME_BYTES, PROTOCOL_VERSION,
+    Backend, BackendPolicy, CapabilityEntry, CapabilityMaturity, CapabilityReason,
+    CapabilityReasonCode, ClusterV1SubmitRequest, ComputeAvailability, ComputeCapabilityReport,
+    ComputeErrorCode, ComputeFailure, ComputeSubmitRequest, ConformerV1SubmitRequest,
+    EngineIdentity, FallbackDecision, FallbackReasonCode, JobOutcomeSummary, JobRevisionEvent,
+    JobSnapshot, JobState, OwnerSurface, Precision, RuntimeIdentity, WorkflowTemplateId,
 };
-use sha2::{Digest, Sha256};
+use burette_compute_service::{
+    available_capability_report, current_executable_sha256, now_ms, reason_code_for_runtime_error,
+    unavailable_capability_report,
+};
 use uuid::Uuid;
 
 use crate::compute::{
@@ -3634,25 +3636,6 @@ fn available_report(runtime: &MetalTanimotoRuntime) -> ComputeCapabilityReport {
     available_capability_report(runtime, vec![capability_entry(true, None)])
 }
 
-pub(super) fn available_capability_report(
-    runtime: &MetalTanimotoRuntime,
-    capabilities: Vec<CapabilityEntry>,
-) -> ComputeCapabilityReport {
-    ComputeCapabilityReport {
-        schema_version: CapabilityReportSchemaVersion::V1,
-        report_revision: 1,
-        protocol: protocol_range(),
-        availability: ComputeAvailability::Available,
-        platform: platform_identity(),
-        runtime: Some(runtime.runtime_identity().clone()),
-        device: Some(runtime.device_identity().clone()),
-        capabilities,
-        limits: runtime.limits().clone(),
-        reasons: Vec::new(),
-        generated_at_ms: now_ms(),
-    }
-}
-
 fn unavailable_report(
     reason_code: CapabilityReasonCode,
     reason_message: String,
@@ -3662,34 +3645,6 @@ fn unavailable_report(
         reason_message,
         vec![capability_entry(false, Some(reason_code))],
     )
-}
-
-pub(super) fn unavailable_capability_report(
-    reason_code: CapabilityReasonCode,
-    reason_message: String,
-    capabilities: Vec<CapabilityEntry>,
-) -> ComputeCapabilityReport {
-    ComputeCapabilityReport {
-        schema_version: CapabilityReportSchemaVersion::V1,
-        report_revision: 1,
-        protocol: protocol_range(),
-        availability: ComputeAvailability::Unavailable,
-        platform: platform_identity(),
-        runtime: None,
-        device: None,
-        capabilities,
-        limits: CapabilityLimits {
-            max_control_frame_bytes: MAX_CONTROL_FRAME_BYTES as u64,
-            max_edges: 0,
-            max_memory_bytes: 0,
-            max_dispatch_ms: 0,
-        },
-        reasons: vec![CapabilityReason {
-            code: reason_code,
-            message: reason_message,
-        }],
-        generated_at_ms: now_ms(),
-    }
 }
 
 fn capability_entry(available: bool, reason_code: Option<CapabilityReasonCode>) -> CapabilityEntry {
@@ -3705,113 +3660,6 @@ fn capability_entry(available: bool, reason_code: Option<CapabilityReasonCode>) 
     }
 }
 
-pub(super) fn protocol_range() -> ProtocolRange {
-    ProtocolRange {
-        min: PROTOCOL_VERSION,
-        max: PROTOCOL_VERSION,
-    }
-}
-
-pub(super) fn platform_identity() -> PlatformIdentity {
-    PlatformIdentity {
-        architecture: std::env::consts::ARCH.into(),
-        os_name: if std::env::consts::OS == "macos" {
-            "macOS".into()
-        } else {
-            std::env::consts::OS.into()
-        },
-        os_version: os_version(),
-    }
-}
-
-pub(super) fn reason_code_for_runtime_error(error: &MetalRuntimeError) -> CapabilityReasonCode {
-    match error {
-        MetalRuntimeError::RuntimeMissing(_) => CapabilityReasonCode::RuntimeMissing,
-        MetalRuntimeError::Integrity(_) => CapabilityReasonCode::RuntimeIntegrityError,
-        MetalRuntimeError::UnsupportedPlatform(_) => {
-            if std::env::consts::OS == "macos" {
-                CapabilityReasonCode::UnsupportedArchitecture
-            } else {
-                CapabilityReasonCode::UnsupportedOperatingSystem
-            }
-        }
-        MetalRuntimeError::MetalUnavailable(_) | MetalRuntimeError::ResourceLimit(_) => {
-            CapabilityReasonCode::MetalUnavailable
-        }
-        MetalRuntimeError::KernelUnavailable(_) | MetalRuntimeError::Dispatch(_) => {
-            CapabilityReasonCode::KernelUnavailable
-        }
-    }
-}
-
-pub(super) fn current_executable_sha256() -> Result<String, String> {
-    let path = std::env::current_exe()
-        .map_err(|error| format!("The Burette executable path is unavailable: {error}"))?;
-    let mut file = File::open(&path).map_err(|error| {
-        format!(
-            "The Burette executable cannot be opened for runtime attestation at {}: {error}",
-            path.display()
-        )
-    })?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-    loop {
-        let read = file
-            .read(&mut buffer)
-            .map_err(|error| format!("The Burette executable cannot be hashed: {error}"))?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    let mut encoded = String::with_capacity(64);
-    use std::fmt::Write;
-    for byte in hasher.finalize() {
-        write!(encoded, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    Ok(encoded)
-}
-
 #[cfg(test)]
 #[path = "coordinator_tests.rs"]
 mod tests;
-
-pub(super) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
-#[cfg(target_os = "macos")]
-fn os_version() -> String {
-    static CACHED: OnceLock<String> = OnceLock::new();
-    CACHED
-        .get_or_init(|| {
-            std::process::Command::new("/usr/bin/sw_vers")
-                .arg("-productVersion")
-                .output()
-                .ok()
-                .filter(|output| output.status.success())
-                .and_then(|output| String::from_utf8(output.stdout).ok())
-                .map(|version| version.trim().to_owned())
-                .filter(|version| !version.is_empty())
-                .unwrap_or_else(|| "unknown".into())
-        })
-        .clone()
-}
-
-/// The kernel release; distribution names are not needed by any consumer.
-#[cfg(not(target_os = "macos"))]
-fn os_version() -> String {
-    static CACHED: OnceLock<String> = OnceLock::new();
-    CACHED
-        .get_or_init(|| {
-            std::fs::read_to_string("/proc/sys/kernel/osrelease")
-                .ok()
-                .map(|version| version.trim().chars().take(160).collect::<String>())
-                .filter(|version| !version.is_empty())
-                .unwrap_or_else(|| "unknown".into())
-        })
-        .clone()
-}

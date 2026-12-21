@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
@@ -15,10 +15,11 @@ function extensionForPath(filePath) {
 
 const registry = await json("config/preview-formats.json");
 const manifest = await json("tests/fixtures/quicklook-compatibility/manifest.json");
-const previewController = await readFile(
-  path.join(root, "PreviewExtension", "Platform", "PreviewViewController.swift"),
-  "utf8",
-);
+const platformDir = path.join(root, "PreviewExtension", "Platform");
+const platformFiles = (await readdir(platformDir)).filter((name) => name.endsWith(".swift")).sort();
+const previewController = (
+  await Promise.all(platformFiles.map((name) => readFile(path.join(platformDir, name), "utf8")))
+).join("\n");
 
 assert.equal(manifest.schemaVersion, 1);
 
@@ -55,7 +56,7 @@ assert.match(previewController, /"autoFocusStructure": true/);
 assert.match(previewController, /if Self\.deservesExplicitPreviewError\(error\) \{ throw error \}/);
 assert.match(
   previewController,
-  /private static func deservesExplicitPreviewError\(_ error: Error\) -> Bool \{[\s\S]*?case \.fileTooLarge, \.couldNotExtractBoundedMaestroPreview:[\s\S]*?return true/u,
+  /(?:private )?static func deservesExplicitPreviewError\(_ error: Error\) -> Bool \{[\s\S]*?case \.fileTooLarge, \.couldNotExtractBoundedMaestroPreview:[\s\S]*?return true/u,
 );
 
 // A collection too large to read in full is previewed from a bounded prefix cut

@@ -11,6 +11,16 @@
 		3F8B96A03E7544E6A395D202 /* MoleculeGridPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8B96A03E7544E6A395D200 /* MoleculeGridPreview.swift */; };
 		71B2D3E4F5A60718293A4B5D /* RendererPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B2D3E4F5A60718293A4B5B /* RendererPolicy.swift */; };
 		3C65656FB6FE8E52854AC3F4 /* PreviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02CDF88EC813372195D216 /* PreviewViewController.swift */; };
+		A8C0B0010000000000000001 /* PreviewWebViewBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0010000000000000002 /* PreviewWebViewBridge.swift */; };
+		A8C0B0020000000000000001 /* PreviewDocumentLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0020000000000000002 /* PreviewDocumentLoader.swift */; };
+		A8C0B0090000000000000001 /* PreviewRuntimeStaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0090000000000000002 /* PreviewRuntimeStaging.swift */; };
+		A8C0B00A0000000000000001 /* PreviewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B00A0000000000000002 /* PreviewModels.swift */; };
+		A8C0B0030000000000000001 /* PreviewHTMLBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0030000000000000002 /* PreviewHTMLBuilder.swift */; };
+		A8C0B0040000000000000001 /* PreviewFepGraphML.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0040000000000000002 /* PreviewFepGraphML.swift */; };
+		A8C0B0050000000000000001 /* PreviewSpectrumBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0050000000000000002 /* PreviewSpectrumBuilder.swift */; };
+		A8C0B0060000000000000001 /* PreviewMoleculeParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0060000000000000002 /* PreviewMoleculeParser.swift */; };
+		A8C0B0070000000000000001 /* PreviewQuantumMaterialsParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0070000000000000002 /* PreviewQuantumMaterialsParser.swift */; };
+		A8C0B0080000000000000001 /* PreviewXyzrenderBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C0B0080000000000000002 /* PreviewXyzrenderBridge.swift */; };
 		A11111111111111111111105 /* QuickLookPreviewSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111104 /* QuickLookPreviewSurface.swift */; };
 		E31816093C5AEC762F9638CB /* Web in Resources */ = {isa = PBXBuildFile; fileRef = 4ADF66CA120EDD24C9E3F203 /* Web */; };
 		C0F025400000000000000002 /* preview-formats.json in Resources */ = {isa = PBXBuildFile; fileRef = C0F025400000000000000001 /* preview-formats.json */; };
@@ -36,6 +46,16 @@
 		B15000000000000000000005 /* BuretteThumbnail.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BuretteThumbnail.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C20000000000000000000001 /* BuretteMobile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BuretteMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA02CDF88EC813372195D216 /* PreviewViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewViewController.swift; sourceTree = "<group>"; };
+		A8C0B0010000000000000002 /* PreviewWebViewBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewWebViewBridge.swift; sourceTree = "<group>"; };
+		A8C0B0020000000000000002 /* PreviewDocumentLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewDocumentLoader.swift; sourceTree = "<group>"; };
+		A8C0B0090000000000000002 /* PreviewRuntimeStaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewRuntimeStaging.swift; sourceTree = "<group>"; };
+		A8C0B00A0000000000000002 /* PreviewModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewModels.swift; sourceTree = "<group>"; };
+		A8C0B0030000000000000002 /* PreviewHTMLBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewHTMLBuilder.swift; sourceTree = "<group>"; };
+		A8C0B0040000000000000002 /* PreviewFepGraphML.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewFepGraphML.swift; sourceTree = "<group>"; };
+		A8C0B0050000000000000002 /* PreviewSpectrumBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewSpectrumBuilder.swift; sourceTree = "<group>"; };
+		A8C0B0060000000000000002 /* PreviewMoleculeParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewMoleculeParser.swift; sourceTree = "<group>"; };
+		A8C0B0070000000000000002 /* PreviewQuantumMaterialsParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewQuantumMaterialsParser.swift; sourceTree = "<group>"; };
+		A8C0B0080000000000000002 /* PreviewXyzrenderBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform/PreviewXyzrenderBridge.swift; sourceTree = "<group>"; };
 		A11111111111111111111104 /* QuickLookPreviewSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLookPreviewSurface.swift; sourceTree = "<group>"; };
 		3F8B96A03E7544E6A395D200 /* MoleculeGridPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleculeGridPreview.swift; sourceTree = "<group>"; };
 		71B2D3E4F5A60718293A4B5B /* RendererPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererPolicy.swift; sourceTree = "<group>"; };
@@ -92,6 +112,16 @@
 			isa = PBXGroup;
 			children = (
 				AA02CDF88EC813372195D216 /* PreviewViewController.swift */,
+				A8C0B0010000000000000002 /* PreviewWebViewBridge.swift */,
+				A8C0B0020000000000000002 /* PreviewDocumentLoader.swift */,
+				A8C0B0090000000000000002 /* PreviewRuntimeStaging.swift */,
+				A8C0B00A0000000000000002 /* PreviewModels.swift */,
+				A8C0B0030000000000000002 /* PreviewHTMLBuilder.swift */,
+				A8C0B0040000000000000002 /* PreviewFepGraphML.swift */,
+				A8C0B0050000000000000002 /* PreviewSpectrumBuilder.swift */,
+				A8C0B0060000000000000002 /* PreviewMoleculeParser.swift */,
+				A8C0B0070000000000000002 /* PreviewQuantumMaterialsParser.swift */,
+				A8C0B0080000000000000002 /* PreviewXyzrenderBridge.swift */,
 				A11111111111111111111104 /* QuickLookPreviewSurface.swift */,
 				3F8B96A03E7544E6A395D200 /* MoleculeGridPreview.swift */,
 				71B2D3E4F5A60718293A4B5B /* RendererPolicy.swift */,
@@ -338,6 +368,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				3C65656FB6FE8E52854AC3F4 /* PreviewViewController.swift in Sources */,
+				A8C0B0010000000000000001 /* PreviewWebViewBridge.swift in Sources */,
+				A8C0B0020000000000000001 /* PreviewDocumentLoader.swift in Sources */,
+				A8C0B0090000000000000001 /* PreviewRuntimeStaging.swift in Sources */,
+				A8C0B00A0000000000000001 /* PreviewModels.swift in Sources */,
+				A8C0B0030000000000000001 /* PreviewHTMLBuilder.swift in Sources */,
+				A8C0B0040000000000000001 /* PreviewFepGraphML.swift in Sources */,
+				A8C0B0050000000000000001 /* PreviewSpectrumBuilder.swift in Sources */,
+				A8C0B0060000000000000001 /* PreviewMoleculeParser.swift in Sources */,
+				A8C0B0070000000000000001 /* PreviewQuantumMaterialsParser.swift in Sources */,
+				A8C0B0080000000000000001 /* PreviewXyzrenderBridge.swift in Sources */,
 				A11111111111111111111105 /* QuickLookPreviewSurface.swift in Sources */,
 				3F8B96A03E7544E6A395D202 /* MoleculeGridPreview.swift in Sources */,
 				71B2D3E4F5A60718293A4B5D /* RendererPolicy.swift in Sources */,
@@ -455,7 +495,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.32;
+				MARKETING_VERSION = 2026.12.33;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Preview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -480,7 +520,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.32;
+				MARKETING_VERSION = 2026.12.33;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Preview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -505,7 +545,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/ThumbnailInfo.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.32;
+				MARKETING_VERSION = 2026.12.33;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Thumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -530,7 +570,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/ThumbnailInfo.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.32;
+				MARKETING_VERSION = 2026.12.33;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Thumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -551,7 +591,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ios/BuretteMobile/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2026.12.32;
+				MARKETING_VERSION = 2026.12.33;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Mobile;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -574,7 +614,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ios/BuretteMobile/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2026.12.32;
+				MARKETING_VERSION = 2026.12.33;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Mobile;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

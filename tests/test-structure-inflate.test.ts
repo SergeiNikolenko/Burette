@@ -2,20 +2,21 @@ import { describe, expect, test } from "bun:test";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { basename, extname } from "node:path";
+import { readableTextBytes } from "../apps/desktop/vite/browser-dev/file-helpers";
 
 // Browser reads of compressed files use the shared bounded decoder; see test-compressed-routes.test.tsx.
 describe("bounded structure decompression", () => {
   test("server and CLI entry points reject inflation before conversion", () => {
     const bomb = gzipSync(Buffer.alloc(64 * 1024 * 1024 + 1, 32));
-    for (const path of ["apps/desktop/vite.config.ts", "scripts/agent-shell-server.mjs"]) {
-      const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-      const start = source.indexOf("function readableTextBytes(");
-      const end = source.indexOf("\nfunction ", start + 1);
-      const code = new Bun.Transpiler({ loader: "ts" }).transformSync(source.slice(start, end));
-      const read = new Function("gunzipSync", `${code}\nreturn readableTextBytes;`)(gunzipSync);
-      expect(read(gzipSync(Buffer.from("ordinary")), "maegz").toString()).toBe("ordinary");
-      expect(() => read(bomb, "maegz")).toThrow();
-    }
+    expect(readableTextBytes(gzipSync(Buffer.from("ordinary")), "maegz").toString()).toBe("ordinary");
+    expect(() => readableTextBytes(bomb, "maegz")).toThrow();
+    const shellServerSource = readFileSync(new URL("../scripts/agent-shell-server.mjs", import.meta.url), "utf8");
+    const shellStart = shellServerSource.indexOf("function readableTextBytes(");
+    const shellEnd = shellServerSource.indexOf("\nfunction ", shellStart + 1);
+    const shellCode = new Bun.Transpiler({ loader: "ts" }).transformSync(shellServerSource.slice(shellStart, shellEnd));
+    const readShell = new Function("gunzipSync", `${shellCode}\nreturn readableTextBytes;`)(gunzipSync);
+    expect(readShell(gzipSync(Buffer.from("ordinary")), "maegz").toString()).toBe("ordinary");
+    expect(() => readShell(bomb, "maegz")).toThrow();
     const source = readFileSync(new URL("../scripts/agent-preview.mjs", import.meta.url), "utf8");
     const start = source.indexOf("function preparePreviewPayload(");
     const end = source.indexOf("\nfunction previewExtension(", start);

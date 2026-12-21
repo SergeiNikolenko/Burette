@@ -5,6 +5,23 @@
 These rules apply to `PreviewExtension/**`, `PreviewExtension/Web/**`, and
 changes that affect Finder Quick Look preview behavior.
 
+## Platform Swift Module Layout (`PreviewExtension/Platform/`)
+
+All files under `PreviewExtension/Platform/` compile into the `BurettePreview`
+Quick Look extension target (`Burette.xcodeproj`):
+
+- `PreviewViewController.swift`: `PreviewViewController` lifecycle, source-file monitoring, render timeout/reload, `WKNavigationDelegate`/`WKUIDelegate`, diagnostics, and preview traces.
+- `PreviewWebViewBridge.swift`: `WKScriptMessageHandler` dispatch, trusted-origin checks, JS exports (`NSSavePanel`), runtime file IPC, renderer overrides, and sandbox-safe `VestaLauncher` (`NSWorkspace`).
+- `PreviewDocumentLoader.swift`: Preview build pipeline, strategy selection, native trajectory pairing, bounded collection/Maestro prefix loading, and routing predicates.
+- `PreviewRuntimeStaging.swift`: Temporary runtime staging, manifest/cache pruning, asset copying and validation, and iCloud availability checks.
+- `PreviewModels.swift`: `StructureFormat`, `PreviewPreferences`, and `PreviewError`.
+- `PreviewHTMLBuilder.swift`: Viewer/grid/mesoscale/text HTML builders, config JSON, CSP policies, error HTML, debug probes, and HTML/script escaping.
+- `PreviewFepGraphML.swift`: FEP GraphML and edge-list parser, layout engine, V2000 molblock generator, and inline HTML.
+- `PreviewSpectrumBuilder.swift`: Spectrum format detection, parsers (MAGMa, MS, MGF, MSP, mzML, mzXML, Subformula JSON, CSV/TSV), and inline HTML.
+- `PreviewMoleculeParser.swift`: `PreviewStructureTextConverter` core dispatch, pharmacophore (Pharmit/MOE `.ph4`), PDB writer & bond inference, MOL2, GRO, Maestro, and shared text/gzip/element helpers.
+- `PreviewQuantumMaterialsParser.swift`: Quantum chemistry and materials coordinate parsers (`Cube`, `ABINIT`, `FDF`, `CIFCore`, `VASP`, `QE`, `QSite`, `ORCA`, `Gaussian`, `Amber`, `CHARMM`, `LAMMPS`, `AtomEye/MLIP CFG`, `XML/HOOMD`).
+- `PreviewXyzrenderBridge.swift`: Paired cube auto-detection and in-process `EmbeddedXyzrender` bridge (SVG cache, bundled Python runtime lookup, CLI control normalization; no `Process()` spawning).
+
 ## Stable Identifiers
 
 The release Quick Look extension identifier is:

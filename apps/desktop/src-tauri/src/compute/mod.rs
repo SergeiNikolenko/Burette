@@ -4,8 +4,6 @@ mod analysis_plan;
 mod analysis_snapshot;
 mod artifact_publisher;
 mod artifact_reader;
-#[cfg(target_os = "macos")]
-mod binary_codec;
 mod chemical_space;
 mod cluster_executor;
 mod cluster_plan;
@@ -32,19 +30,7 @@ mod representative_export;
 )]
 mod root_lease;
 mod semiempirical_workflow;
-#[cfg(target_os = "macos")]
-pub(crate) mod service;
-#[cfg(not(target_os = "macos"))]
-#[path = "service_unavailable.rs"]
-pub(crate) mod service;
-#[cfg(target_os = "macos")]
-mod service_conformer;
-#[cfg(target_os = "macos")]
-mod service_etk;
-#[cfg(target_os = "macos")]
-mod service_mmff;
-#[cfg(target_os = "macos")]
-mod service_stereo;
+pub(crate) use burette_compute_service as service;
 mod similarity_artifact;
 pub(crate) use root_lease::ComputeRootChildDirectory;
 mod similarity_search;

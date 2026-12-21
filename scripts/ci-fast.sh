@@ -36,6 +36,7 @@ if [[ "$SCOPE" == "all" || "$SCOPE" == "js" ]]; then
   bun tests/test-model-runtime-install.mjs
   bun tests/test-svg-artwork-safety.mjs
   bun run test:ui
+  bun run test:mdsmooth
   for workspace_test in \
     tests/test-workspace-split.test.tsx \
     tests/test-dock-screen.test.ts \

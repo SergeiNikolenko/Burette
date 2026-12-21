@@ -73,14 +73,14 @@ registration, cancellation, and cleanup stay auditable.
 
 Current Stage 2 progress:
 
-- browser-dev route registration has been split out of `vite.config.ts` by
-  endpoint group under `apps/desktop/vite/browser-dev/`;
-- file discovery/content, assets, xyzrender, descriptors, MSBuddy,
-  inline conformer generation, conformer job lifecycle, xTB job lifecycle, and
-  agent-session endpoints now live in dedicated modules;
-- route registration now delegates to `apps/desktop/vite/browser-dev/`, while
-  ~3,500 lines of runner, parser, and helper implementations still live in
-  `apps/desktop/vite.config.ts`.
+- **Complete.** `apps/desktop/vite.config.ts` is now a ~324-line Vite config
+  and browser-dev route composition root.
+- Route registration and all runner, parser, embedded Python script, job
+  process, file/bundle helper, and xyzrender control implementations now live
+  in dedicated modules under `apps/desktop/vite/browser-dev/`:
+  `job-processes.ts`, `file-helpers.ts`, `xyzrender-controls.ts`,
+  `descriptor-runner.ts`, `msbuddy-runner.ts`, `conformer-inline-runner.ts`,
+  `conformer-runner.ts`, and `xtb-runner.ts` alongside the endpoint modules.
 
 ## Stage 3: App Composition Refactor
 
@@ -286,7 +286,7 @@ the high-risk runtime boundaries intact.
 | Epic area | Status | Notes |
 | --- | --- | --- |
 | Contract safety net | Partial | Existing contract tests were strengthened as modules moved, but the full named test matrix from the epic is not complete yet. |
-| Dev-server extraction | Partial | Route registration moved to `apps/desktop/vite/browser-dev/`, while ~3,500 lines of runner/parser helpers still live in `apps/desktop/vite.config.ts`. |
+| Dev-server extraction | Complete | `apps/desktop/vite.config.ts` reduced to ~324 lines; route handlers, runners, embedded Python scripts, job lifecycle, file/bundle helpers, and xyzrender controls live in cohesive modules under `apps/desktop/vite/browser-dev/`. |
 | App shell extraction | Partial | Several app hooks, pure chemistry libs, file-routing helpers, shared file-export/clipboard/preview-image helpers, host runtime operation helpers, preference effects, shell navigation callbacks, viewer reload actions, browser-dev bundle helpers, content spectrum detection, the core file-open hook, file picker/recent-open actions, the dock payload-open hook, dock panel tab toggle actions, browser-dev startup URL helpers/effects, pure Ketcher workflow helpers, Ketcher action callbacks, docking/collection action callbacks, grid append/xyzrender sheet callbacks, grid save/export/runtime/control/conformer message handling, viewer export/runtime/runtime-file/state/renderer/Ketcher/host/conformer/Molstar-context message handling, top-level viewer/grid dispatch, viewer runtime refs, xTB/CREST status/settings/cancel state, CREST/PRISM workflow runners, 3D conformer generation/Molstar replacement sender, Molstar text-selection/action senders, Molstar xTB context request handling, xTB workflow runners, shared xyzrender sheet message handling, SDF open message handling, docking pose-change message handling, FEP setup/network callbacks, drop action callbacks, open-drop collection merge fallback, open/drop/clipboard controller composition, workspace/project-folder callbacks, agent-session tab action assembly, ShellViewState assembly, and ShellActions assembly are extracted. Remaining app-shell work is smaller composition cleanup plus runtime hardening boundaries. |
 | Opening workflow | Partial | `openDocuments`, `openPaths`, text/spectrum opening, path classification, pasted-structure opening, file picker/recent-open actions, dock payload opening, open/drop event composition, open-from-clipboard wiring, Quick Look browser-dev document opening, browser-dev startup URL parsing, and browser-dev startup orchestration effects are in dedicated modules/hooks. |
 | Ketcher workflow | Partial | Ketcher import queueing, draft/source helpers, import state, import/export/sketch/grid-row action callbacks, grid-origin `openInKetcher` message routing, and viewer-origin Ketcher handoff messages are extracted; broader Ketcher sketch state still flows through `App.tsx`. |

@@ -35,7 +35,7 @@ static XYZRENDER_WARMUP_ARMED: AtomicBool = AtomicBool::new(false);
 static XYZRENDER_STARTUP_WARMUP: Once = Once::new();
 
 pub fn run_compute_service() -> Result<(), String> {
-    compute::service::run_compute_service()
+    burette_compute_service::run_compute_service()
 }
 
 pub fn run_compute_dev_backend() -> Result<(), String> {

@@ -11,14 +11,23 @@ route modules, but route bodies belong under `apps/desktop/vite/`.
 | --- | --- |
 | `build-plugins.ts` | Ketcher/Raphael shims, manual chunks, module preload filtering, and build-time plugin helpers. |
 | `browser-dev/http.ts` | Shared request parsing and JSON response helpers for local dev endpoints. |
+| `browser-dev/job-processes.ts` | Shared process execution, executable resolution, direct chemistry atom limits, and xTB/conformer job cancellation registry. |
+| `browser-dev/file-discovery.ts` | Bounded development folder discovery and canonical allowed-path checks. |
+| `browser-dev/file-helpers.ts` | Dev file extensions, size limits, bounded text decompression, binary artifact summaries, and Desmond/MD structure bundle resolution. |
 | `browser-dev/files.ts` | File discovery, text reads, file bundles, and browser-dev structure serving. |
 | `browser-dev/assets.ts` | RDKit WASM and app icon endpoints. |
-| `browser-dev/desmond.ts` | Desmond preview extraction endpoint. |
+| `browser-dev/xyzrender-controls.ts` | xyzrender preset/control normalization, CLI argument builder, orientation ref validation, and executable status. |
 | `browser-dev/xyzrender.ts` | xyzrender preview endpoint. |
+| `browser-dev/descriptor-runner.ts` | Embedded Mordred/RDKit descriptor runner, managed Python install/cancel lifecycle, and grid batch execution. |
 | `browser-dev/descriptors.ts` | Descriptor calculation endpoint. |
+| `browser-dev/msbuddy-runner.ts` | Embedded MSBuddy runner, Python discovery, spectrum annotation, and fallback formula extraction. |
 | `browser-dev/msbuddy.ts` | MSBuddy endpoint integration. |
+| `browser-dev/conformer-inline-runner.ts` | Inline RDKit Python 3D conformer generation and conformer Python status probing. |
 | `browser-dev/conformer-inline.ts` | Inline 3D conformer generation endpoint. |
+| `browser-dev/conformer-runner.ts` | CREST/PRISM conformer job preparation, CCD/Open Babel/RDKit prep, retry recovery, artifact validation, and reports. |
 | `browser-dev/conformer-jobs.ts` | Conformer job prepare/run/status/cancel lifecycle. |
+| `browser-dev/xtb-runtime.ts` | Managed Pixi xTB installation and executable selection/validation. |
+| `browser-dev/xtb-runner.ts` | xTB status, Open Babel hydrogen preparation, argument builders, job execution, log/WBO/Fukui parsers, and reports. |
 | `browser-dev/xtb.ts` | xTB/CREST job status, install, run, and cancel lifecycle. |
 | `browser-dev/agent-session.ts` | Browser agent shell observe/action session endpoints. |
 | `browser-dev/runtime-doctor.ts` | Read-only runtime doctor report endpoints. |

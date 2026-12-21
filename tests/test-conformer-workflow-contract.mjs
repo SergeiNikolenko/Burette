@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const viteConfig = source("apps/desktop/vite.config.ts");
+const browserDevConformerRunner = source("apps/desktop/vite/browser-dev/conformer-runner.ts");
+const browserDevJobProcesses = source("apps/desktop/vite/browser-dev/job-processes.ts");
 const conformerCommand = source("apps/desktop/src-tauri/src/commands/conformer.rs");
 const chemistrySettings = source("apps/desktop/src/lib/chemistry-settings.ts");
 const chemistryTypes = source("apps/desktop/src/types.ts");
@@ -19,18 +21,18 @@ const artifactPublisher = source("apps/desktop/src-tauri/src/compute/artifact_pu
 assert.match(structureInfoPanel, /document\.renderer !== "grid2d" && canUseConformerWorkflow/);
 assert.match(conformerWorkflow, /Open one molecule from the collection before running CREST/);
 
-for (const text of [chemistrySettings, chemistryTypes, structureInfoPanel, conformerWorkflow, conformerCommand, viteConfig]) {
+for (const text of [chemistrySettings, chemistryTypes, structureInfoPanel, conformerWorkflow, conformerCommand, viteConfig, browserDevConformerRunner]) {
   assert.doesNotMatch(text, /prismRotamerPruning|prism_rotamer_pruning/u);
 }
 
 assert.match(conformerCommand, /Unsupported conformer operation: \{operation\}/);
-assert.match(viteConfig, /Unsupported conformer operation: \$\{String\(value \|\| "missing"\)\}/);
-assert.match(viteConfig, /runBrowserDevConformerJobImpl\(request, jobKey\)[\s\S]*finally \{\s*finishBrowserDevJob\(jobKey\);/);
+assert.match(browserDevConformerRunner, /Unsupported conformer operation: \$\{String\(value \|\| "missing"\)\}/);
+assert.match(browserDevConformerRunner, /runBrowserDevConformerJobImpl\(request, jobKey, context\)[\s\S]*finally \{\s*finishBrowserDevJob\(jobKey\);/);
 assert.match(conformerCommand, /Conformer job cancelled before the process started/);
-assert.match(viteConfig, /browserDevJobWasCancelled\(jobKey\)[\s\S]*status: 130/);
+assert.match(browserDevJobProcesses, /browserDevJobWasCancelled\(jobKey\)[\s\S]*status: 130/);
 assert.match(chemistryJobsHook, /cancelledConformerJobIdsRef\.current\.delete\(jobId\)[\s\S]*status: "running"/);
 assert.match(conformerCommand, /Primary output: \{\}/);
-assert.match(viteConfig, /Primary output: \$\{result\.primaryOpenPath \?\? "None"\}/);
+assert.match(browserDevConformerRunner, /Primary output: \$\{result\.primaryOpenPath \?\? "None"\}/);
 assert.match(gridViewer, /sourceIndexes: \[\.\.\.state\.selected\]/);
 assert.match(gridViewer, /CONFORMER_VARIANTS = \['DG', 'KDG', 'ETDG', 'ETDGv2', 'ETKDG', 'ETKDGv2', 'ETKDGv3', 'srETKDGv3'\]/);
 assert.match(gridViewer, /MMFF_VARIANTS = \['MMFF94', 'MMFF94s'\]/);

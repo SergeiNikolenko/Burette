@@ -3,8 +3,9 @@
 // XML parsing and, where installed, VTK's VRML importer and POV-Ray itself.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Window } from 'happy-dom';
 import { PluginContext } from '@molstar/plugin';
@@ -39,17 +40,47 @@ const view = { mode: 'perspective', position: [target[0], target[1], target[2] +
 const directory = await mkdtemp(join(tmpdir(), 'burette-scene-export-'));
 for (const format of Object.keys(BuretteSceneExport.formats)) {
   const { blob } = await BuretteSceneExport.task(objects, { format, view }).run();
-  await writeFile(join(directory, `scene.${BuretteSceneExport.formats[format].extension}`), new Uint8Array(await blob.arrayBuffer()));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  assert.ok(bytes.byteLength > 0, `${format} export must be non-empty`);
+  await writeFile(join(directory, `scene.${BuretteSceneExport.formats[format].extension}`), bytes);
 }
 for (const format of ['x3d', 'pov']) {
   const { blob } = await BuretteSceneExport.task(objects, { format, view: { ...view, mode: 'orthographic' } }).run();
-  await writeFile(join(directory, `scene-orthographic.${format}`), new Uint8Array(await blob.arrayBuffer()));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  assert.ok(bytes.byteLength > 0, `orthographic ${format} export must be non-empty`);
+  await writeFile(join(directory, `scene-orthographic.${format}`), bytes);
 }
 plugin.dispose();
 
+function findUvBinary() {
+  const candidates = [
+    'uv',
+    join(homedir(), '.local', 'bin', 'uv'),
+    '/opt/homebrew/bin/uv',
+    '/usr/local/bin/uv',
+  ];
+  for (const candidate of candidates) {
+    if (candidate.includes('/') && !existsSync(candidate)) continue;
+    const probe = spawnSync(candidate, ['--version'], { stdio: 'ignore' });
+    if (!probe.error && probe.status === 0) return candidate;
+  }
+  return null;
+}
+
+const uvBin = findUvBinary();
+if (!uvBin) {
+  const message = 'SKIP scene export external Python readers: uv is not installed (set BURETTE_REQUIRE_SCENE_EXPORT_READERS=1 to fail).';
+  if (process.env.BURETTE_REQUIRE_SCENE_EXPORT_READERS === '1') {
+    assert.fail(message);
+  }
+  console.log(message);
+  console.log(`scene exports in ${directory}`);
+  process.exit(0);
+}
+
 const reader = new URL('./fixtures/scene-export/read-exports.py', import.meta.url).pathname;
-const result = spawnSync('uv', ['run', '--quiet', '--with', 'numpy', '--with', 'plyfile', '--with', 'trimesh', '--with', 'pillow', 'python', reader, directory, fixture.pathname], { encoding: 'utf8' });
-process.stdout.write(result.stdout);
-process.stderr.write(result.stderr);
-assert.equal(result.status, 0, 'every export reads back as the visible scene');
+const result = spawnSync(uvBin, ['run', '--quiet', '--with', 'numpy', '--with', 'plyfile', '--with', 'trimesh', '--with', 'pillow', 'python', reader, directory, fixture.pathname], { encoding: 'utf8' });
+if (result.stdout) process.stdout.write(result.stdout);
+if (result.stderr) process.stderr.write(result.stderr);
+assert.equal(result.status, 0, result.error?.message || 'every export reads back as the visible scene');
 console.log(`scene exports in ${directory}`);

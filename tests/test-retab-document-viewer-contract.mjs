@@ -12,7 +12,7 @@ const fileRouting = source('apps/desktop/src/lib/file-routing.ts');
 const fileOpen = source('apps/desktop/src/hooks/use-app-file-open.ts');
 const dockOpen = source('apps/desktop/src/hooks/use-app-dock-payload-open.ts');
 const store = source('apps/desktop/src/stores/molecule-store.ts');
-const viteConfig = source('apps/desktop/vite.config.ts');
+const browserDevFileHelpers = source('apps/desktop/vite/browser-dev/file-helpers.ts');
 const components = JSON.parse(source('apps/desktop/components.json'));
 
 // Office documents render through the vendored Retab viewer, never through the
@@ -84,7 +84,7 @@ assert.match(store, /tab\.location\.kind === "document" && tab\.location\.path =
 
 // Browser dev serves the same files over its read-file bridge.
 for (const extension of ['pdf', 'docx', 'xlsx', 'pptx']) {
-  assert.match(viteConfig, new RegExp(`DEV_FILE_EXTENSIONS = new Set\\(\\[[\\s\\S]*"${extension}"`));
+  assert.match(browserDevFileHelpers, new RegExp(`loadDevFileExtensions\\([\\s\\S]*"${extension}"`));
 }
 
 // Vendored registry components are only reproducible while the registry stays declared.

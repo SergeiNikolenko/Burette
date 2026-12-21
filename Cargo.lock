@@ -397,7 +397,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
 name = "burette"
-version = "2026.12.32"
+version = "2026.12.33"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -405,6 +405,7 @@ dependencies = [
  "burette-compute-core",
  "burette-compute-metal",
  "burette-compute-protocol",
+ "burette-compute-service",
  "burette-core",
  "burette-mdsmooth",
  "cc",
@@ -473,6 +474,19 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_json_canonicalizer",
+ "sha2 0.11.0",
+ "uuid",
+]
+
+[[package]]
+name = "burette-compute-service"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "burette-compute-core",
+ "burette-compute-metal",
+ "burette-compute-protocol",
+ "libc",
  "sha2 0.11.0",
  "uuid",
 ]

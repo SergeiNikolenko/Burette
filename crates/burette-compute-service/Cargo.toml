@@ -1,0 +1,19 @@
+[package]
+name = "burette-compute-service"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "burette-compute-service"
+path = "src/main.rs"
+
+[dependencies]
+burette-compute-core = { path = "../burette-compute-core" }
+burette-compute-metal = { path = "../burette-compute-metal" }
+burette-compute-protocol = { path = "../burette-compute-protocol" }
+sha2 = "0.11"
+uuid = { version = "1", features = ["v4", "fast-rng"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+base64 = "0.23"
+libc = "0.2"
