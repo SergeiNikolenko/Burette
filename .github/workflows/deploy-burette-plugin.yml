@@ -30,7 +30,7 @@ concurrency:
 env:
   VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
   VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-  VERCEL_CLI_VERSION: "62.1.0"
+  VERCEL_CLI_VERSION: "69.6.1"
 
 jobs:
   deploy:
