@@ -6,7 +6,7 @@ if (process.platform !== 'darwin') {
   console.log('SKIP Quick Look style runtime: requires Swift on macOS.');
   process.exit(0);
 }
-const source = readFileSync(new URL('../PreviewExtension/Platform/PreviewViewController.swift', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../PreviewExtension/Platform/PreviewModels.swift', import.meta.url), 'utf8');
 const property = source.match(/    var resolvedMolstarStyle: String \{[\s\S]*?\n    \}/u)?.[0];
 assert.ok(property);
 const result = spawnSync('xcrun', ['swift', '-'], {

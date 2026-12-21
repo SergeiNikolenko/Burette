@@ -12,7 +12,7 @@ below and in [Burette on Linux](linux.md) and [Burette on Windows](windows.md).
 - `apps/desktop/src-tauri/` owns the Tauri app, IPC commands, preview service,
   menu events, update checks, native window integration, and the native
   compute service (`src/compute/`, helper binaries
-  `src/bin/burette-compute-service.rs` and
+  `crates/burette-compute-service/src/main.rs` and
   `src/bin/burette-compute-dev-backend.rs`).
 - `apps/burette-public-plugin/` owns the hosted public plugin: the Next.js
   app, public MCP endpoint, and submission metadata deployed to Vercel.

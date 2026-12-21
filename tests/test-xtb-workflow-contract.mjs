@@ -5,6 +5,9 @@ import { xtbStructureMenuItems } from "../apps/desktop/src/components/xtb-contex
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const viteConfig = source("apps/desktop/vite.config.ts");
+const browserDevXtbRunner = source("apps/desktop/vite/browser-dev/xtb-runner.ts");
+const browserDevConformerRunner = source("apps/desktop/vite/browser-dev/conformer-runner.ts");
+const browserDevJobProcesses = source("apps/desktop/vite/browser-dev/job-processes.ts");
 const xtbCommand = source("apps/desktop/src-tauri/src/commands/xtb.rs");
 const xtbRuntime = source("apps/desktop/src-tauri/src/commands/xtb_runtime.rs");
 const conformerCommand = source("apps/desktop/src-tauri/src/commands/conformer.rs");
@@ -37,19 +40,19 @@ assert.doesNotMatch(chemistryTypes, /\| "dock"/u);
 assert.doesNotMatch(chemistrySettings, /xTB Dock/u);
 assert.doesNotMatch(xtbWorkflow, /operation === "dock"/u);
 assert.doesNotMatch(xtbCommand, /args\.push\("dock"\.into\(\)\)/u);
-assert.doesNotMatch(viteConfig, /args\.push\("dock", inputPath/u);
-for (const text of [chemistryTypes, componentTypes, app, shellActionsHook, xtbWorkflow, xtbCommand, viteConfig]) {
+assert.doesNotMatch(browserDevXtbRunner, /args\.push\("dock", inputPath/u);
+for (const text of [chemistryTypes, componentTypes, app, shellActionsHook, xtbWorkflow, xtbCommand, viteConfig, browserDevXtbRunner]) {
   assert.doesNotMatch(text, /runXtbPoseRefinement|runXtbFepPreflight|pose-refine|fep-preflight|secondaryPaths|secondary_paths/u);
 }
 
-assert.match(viteConfig, /runBrowserDevXtbJobImpl\(request, jobKey\)[\s\S]*finally \{\s*finishBrowserDevJob\(jobKey\);/);
+assert.match(browserDevXtbRunner, /runBrowserDevXtbJobImpl\(request, jobKey, context\)[\s\S]*finally \{\s*finishBrowserDevJob\(jobKey\);/);
 assert.match(xtbCommand, /xTB job cancelled before the process started/);
-assert.match(viteConfig, /function execBrowserDevJobFile[\s\S]*browserDevJobWasCancelled\(jobKey\)[\s\S]*code: 130/);
+assert.match(browserDevJobProcesses, /function execBrowserDevJobFile[\s\S]*browserDevJobWasCancelled\(jobKey\)[\s\S]*code: 130/);
 assert.match(xtbCommand, /fn assert_supported_xtb_operation[\s\S]*grid-properties/);
-assert.match(viteConfig, /function assertBrowserDevXtbOperation[\s\S]*grid-properties/);
-assert.match(viteConfig, /child\.exitCode === null && child\.signalCode === null/);
-assert.match(viteConfig, /function browserDevCommandTimedOut[\s\S]*value\?\.killed === true/);
-assert.match(viteConfig, /exitCode: cancelled \? 130 : timedOut \? 124/);
+assert.match(browserDevXtbRunner, /function assertBrowserDevXtbOperation[\s\S]*grid-properties/);
+assert.match(browserDevJobProcesses, /child\.exitCode === null && child\.signalCode === null/);
+assert.match(browserDevXtbRunner, /function browserDevCommandTimedOut[\s\S]*value\?\.killed === true/);
+assert.match(browserDevXtbRunner, /exitCode: cancelled \? 130 : timedOut \? 124/);
 assert.match(chemistryJobsHook, /cancelledXtbJobIdsRef\.current\.delete\(jobId\)[\s\S]*status: "running"/);
 
 assert.match(xtbRuntime, /Managed xTB installation requires Pixi to install the bundled lockfile/);
@@ -61,7 +64,7 @@ assert.match(browserDevXtbRuntime, /isAbsolute\(path\) && isExecutableFile\(path
 assert.doesNotMatch(xtbRuntime, /global["']?,\s*["']install/);
 assert.doesNotMatch(browserDevXtbRuntime, /global["']?,\s*["']install/);
 assert.doesNotMatch(xtbCommand, /uv tool install xtb/);
-assert.doesNotMatch(viteConfig, /\["tool", "install", "xtb"\]/);
+assert.doesNotMatch(browserDevXtbRunner, /\["tool", "install", "xtb"\]/);
 assert.match(xtbRuntime, /MANAGED_INSTALL_TIMEOUT/);
 assert.match(xtbRuntime, /if validate_xtb\(&managed\)\.is_ok\(\)[\s\S]*return resolve_from_root\(&root\)/);
 assert.match(xtbRuntime, /clear_selection_if_unchanged/);
@@ -71,10 +74,10 @@ assert.match(xtbRuntime, /dunce::canonicalize\(&path\)/);
 assert.match(xtbRuntime, /symlink\(target, &next\)/);
 assert.match(xtbCommand, /started\.elapsed\(\) < Duration::from_secs\(5\)/);
 assert.match(xtbCommand, /\.clamp\(1, 86_400\)/);
-assert.match(viteConfig, /Math\.min\(86_400, Math\.max\(1, Number\(request\.timeoutSeconds\)/);
+assert.match(browserDevXtbRunner, /Math\.min\(86_400, Math\.max\(1, Number\(request\.timeoutSeconds\)/);
 assert.match(conformerCommand, /xtb_runtime::resolve\(&app\)/);
 assert.doesNotMatch(conformerCommand, /resolve_executable\("xtb"\)/);
-assert.match(viteConfig, /xtb = resolveBrowserDevXtb\(\)\.executablePath/);
+assert.match(browserDevConformerRunner, /xtb = resolveBrowserDevXtb\(\)\.executablePath/);
 assert.match(browserDevXtbRuntime, /realpathSync\(path\)/);
 assert.match(browserDevXtbRuntime, /spawnSync\(path, \["--version"\]/);
 assert.match(browserDevXtbRuntime, /if \(isValidXtbExecutable\(managed\)\)[\s\S]*return resolveBrowserDevXtb\(\)/);
@@ -83,6 +86,6 @@ assert.match(browserDevXtbRuntime, /selectionRevision/);
 assert.match(browserDevXtbRuntime, /cleanupInactiveManagedRuntimes/);
 
 assert.match(xtbCommand, /fn primary_open_path_for[\s\S]*\n\s*None\n\}/);
-assert.match(viteConfig, /function primaryBrowserDevXtbOpenPath[\s\S]*\n\s*return null;\n\}/);
+assert.match(browserDevXtbRunner, /function primaryBrowserDevXtbOpenPath[\s\S]*\n\s*return null;\n\}/);
 
 console.log("xTB workflow contract tests passed");

@@ -4,6 +4,7 @@ members = [
   "crates/burette-compute-core",
   "crates/burette-compute-metal",
   "crates/burette-compute-protocol",
+  "crates/burette-compute-service",
   "crates/burette-core",
   "crates/burette-mdsmooth",
 ]

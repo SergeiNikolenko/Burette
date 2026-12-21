@@ -35,7 +35,7 @@ const [
   textFilesCommand,
   permissions,
   tauriConfig,
-  viteConfig,
+  browserDevFileHelpers,
   packageJson,
 ] = await Promise.all([
   source("apps/desktop/src/App.tsx"),
@@ -66,7 +66,7 @@ const [
   source("apps/desktop/src-tauri/src/commands/text_files.rs"),
   source("apps/desktop/src-tauri/permissions/burette.toml"),
   source("apps/desktop/src-tauri/tauri.conf.json"),
-  source("apps/desktop/vite.config.ts"),
+  source("apps/desktop/vite/browser-dev/file-helpers.ts"),
   source("package.json"),
 ]);
 
@@ -203,7 +203,7 @@ assert.match(browserDevTextFiles, /INLINE_IMAGE_BATCH_LIMIT/);
 assert.match(browserDevTextFiles, /maxImageBytes=\$\{maxImageBytes\}/);
 assert.match(browserDevFiles, /info\.size > maxImageBytes/);
 for (const extension of ["inpcrd", "rst7", "crd", "rst", "state", "xml", "png", "jpg", "jpeg", "gif", "webp", "bmp"]) {
-  assert.match(viteConfig, new RegExp(`"${extension}"`), `${extension} should be allowed by browser-dev read-file`);
+  assert.match(browserDevFileHelpers, new RegExp(`"${extension}"`), `${extension} should be allowed by browser-dev read-file`);
 }
 
 assert.match(appFileOpen, /const openTextDocuments = useCallback/);

@@ -661,9 +661,7 @@ pushd apps/desktop >/dev/null
 popd >/dev/null
 bun run build:tauri ${TAURI_BUILD_ARGS[@]+"${TAURI_BUILD_ARGS[@]}"}
 cargo build --release --bin burette-core-bridge ${BUILD_TARGET:+--target "$BUILD_TARGET"}
-# `tauri build` runs `cargo build --bins`, so burette-compute-service is already
-# built with Tauri's features and MACOSX_DEPLOYMENT_TARGET. A separate cargo
-# call would recompile tauri and the burette crate with a different environment.
+cargo build --release --bin burette-compute-service ${BUILD_TARGET:+--target "$BUILD_TARGET"}
 XCODE_SIGN_ARGS=(CODE_SIGN_IDENTITY="$SIGN_IDENTITY" CODE_SIGNING_ALLOWED=YES)
 if [[ -n "$DEVELOPMENT_TEAM" ]]; then
   XCODE_SIGN_ARGS+=(CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM")

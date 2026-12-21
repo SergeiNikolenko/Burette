@@ -33,6 +33,7 @@ assert.match(textFiles, /numpy_artifact_text_summary/);
 assert.match(textFiles, /renders_numpy_arrays_as_text_summary/);
 
 const viteConfig = source("apps/desktop/vite.config.ts");
+const browserDevFileHelpers = source("apps/desktop/vite/browser-dev/file-helpers.ts");
 const browserDevFoldingResults = source("apps/desktop/vite/browser-dev/folding-results.ts");
 const browserDevFiles = source("apps/desktop/vite/browser-dev/files.ts");
 const tauriFoldingResults = source("apps/desktop/src-tauri/src/commands/folding_results.rs");
@@ -49,7 +50,7 @@ assert.doesNotMatch(browserDevFoldingResults, /fallback \|\| emptyBrowserDevFold
 assert.doesNotMatch(browserDevFoldingResults, /dirname\(artifact\.path\) === parent/);
 assert.match(browserDevFiles, /isNumpyArtifactExtension\(extension\)/);
 assert.match(browserDevFiles, /numpyArtifactTextSummary\(filePath, bytes, info\.size\)/);
-assert.match(viteConfig, /"npy"/);
-assert.match(viteConfig, /"npz"/);
+assert.match(browserDevFileHelpers, /"npy"/);
+assert.match(browserDevFileHelpers, /"npz"/);
 
 console.log("folding results contract tests passed");

@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { access, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 async function source(path) {
   return readFile(resolve(path), 'utf8');
+}
+async function sourceSwiftDirectory(dirPath) {
+  const resolved = resolve(dirPath);
+  const names = (await readdir(resolved)).filter((name) => name.endsWith('.swift')).sort();
+  return (await Promise.all(names.map((name) => readFile(resolve(resolved, name), 'utf8')))).join('\n');
 }
 
 function assertSourceIncludesAll(sourceText, values, surface) {
@@ -154,7 +159,7 @@ const [
   source('config/preview-formats.json'),
   source('apps/desktop/src-tauri/src/preview/xyzrender.rs'),
   source('apps/desktop/src-tauri/src/preview/xyzrender_pool.rs'),
-  source('PreviewExtension/Platform/PreviewViewController.swift'),
+  sourceSwiftDirectory('PreviewExtension/Platform'),
   source('PreviewExtension/MoleculeGridPreview.swift'),
   source('PreviewExtension/Web/viewer-runtime.css'),
   source('PreviewExtension/Web/viewer.js'),
@@ -1746,7 +1751,7 @@ assert.doesNotMatch(quickLookPreviewController, /window\.BuretteDataBase64 = \\"
 assert.doesNotMatch(quickLookPreviewController, /preview-data\.js"\), options: \[\.atomic\]/);
 assert.match(quickLookPreviewController, /renderTimeoutWorkItem\?\.cancel\(\)/);
 assert.match(quickLookPreviewController, /finishPreviewIfNeeded\(nil, requestID: requestID, cancelRenderTimeout: false\)/);
-assert.match(quickLookPreviewController, /private func finishPreviewIfNeeded\(_ error: Error\?, requestID: UUID\? = nil, cancelRenderTimeout: Bool = true\)/);
+assert.match(quickLookPreviewController, /(?:private )?func finishPreviewIfNeeded\(_ error: Error\?, requestID: UUID\? = nil, cancelRenderTimeout: Bool = true\)/);
 assert.match(quickLookPreviewController, /private var previewSourceMonitor: DispatchSourceTimer\?/);
 assert.match(quickLookPreviewController, /private var pendingPreviewSourceReloadWorkItem: DispatchWorkItem\?/);
 assert.match(quickLookPreviewController, /startPreviewSourceMonitoring\(for: url\)/);

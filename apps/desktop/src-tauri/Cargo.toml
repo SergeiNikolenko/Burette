@@ -1,6 +1,6 @@
 [package]
 name = "burette"
-version = "2026.12.32"
+version = "2026.12.33"
 description = "Tauri/Rust shell for local molecular previews"
 authors = ["Burette"]
 edition = "2021"
@@ -22,6 +22,7 @@ base64 = "0.23"
 burette-compute-metal = { path = "../../../crates/burette-compute-metal" }
 burette-compute-core = { path = "../../../crates/burette-compute-core" }
 burette-compute-protocol = { path = "../../../crates/burette-compute-protocol" }
+burette-compute-service = { path = "../../../crates/burette-compute-service" }
 burette-core = { path = "../../../crates/burette-core" }
 burette-mdsmooth = { path = "../../../crates/burette-mdsmooth" }
 dunce = "1"

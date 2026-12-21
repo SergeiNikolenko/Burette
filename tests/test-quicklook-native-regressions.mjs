@@ -11,16 +11,20 @@ if (process.platform !== "darwin") {
 }
 
 const source = await readFile(new URL("../PreviewExtension/Platform/PreviewViewController.swift", import.meta.url), "utf8");
-const parser = source.slice(source.indexOf("    private static func countXYZFrames("), source.indexOf("    private static func estimateTrajectoryFrameCount("));
-const cubeParser = source.slice(source.indexOf("    private static func parseCube("), source.indexOf("    private static func parseABINIT("));
-const abinitParser = source.slice(source.indexOf("    private static func parseABINIT("), source.indexOf("    private static func parseFDF("));
-const orientationParser = source.slice(source.indexOf("    private static func normalizedXyzrenderOrientationRef("), source.indexOf("    private func reloadCurrentPreview("));
+const documentLoaderSource = await readFile(new URL("../PreviewExtension/Platform/PreviewDocumentLoader.swift", import.meta.url), "utf8");
+const quantumParserSource = await readFile(new URL("../PreviewExtension/Platform/PreviewQuantumMaterialsParser.swift", import.meta.url), "utf8");
+const webViewBridgeSource = await readFile(new URL("../PreviewExtension/Platform/PreviewWebViewBridge.swift", import.meta.url), "utf8");
+const graphSource = await readFile(new URL("../PreviewExtension/Platform/PreviewFepGraphML.swift", import.meta.url), "utf8");
+const parser = documentLoaderSource.slice(documentLoaderSource.indexOf("    private static func countXYZFrames("), documentLoaderSource.indexOf("    private static func estimateTrajectoryFrameCount("));
+const cubeParser = quantumParserSource.slice(quantumParserSource.indexOf("    static func parseCube("), quantumParserSource.indexOf("    static func parseABINIT("));
+const abinitParser = quantumParserSource.slice(quantumParserSource.indexOf("    static func parseABINIT("), quantumParserSource.indexOf("    static func parseFDF("));
+const orientationParser = webViewBridgeSource.slice(webViewBridgeSource.indexOf("    private static func normalizedXyzrenderOrientationRef("), webViewBridgeSource.indexOf("\n}\n\n// MARK: - Sandbox-Safe VESTA Launcher"));
 const navigationFailures = source.slice(source.indexOf("func webView(_ webView: WKWebView, didFail navigation:"), source.indexOf("    func webViewWebContentProcessDidTerminate("));
-const timeout = source.slice(source.indexOf("private func scheduleRenderTimeout("), source.indexOf("    private func finishPreviewIfNeeded("));
+const timeout = source.slice(source.indexOf("    func scheduleRenderTimeout("), source.indexOf("    func finishPreviewIfNeeded("));
 const handler = source.slice(source.indexOf("fileprivate final class WeakPreviewScriptMessageHandler:"), source.indexOf("final class PreviewViewController:"));
-const graphTypes = source.slice(source.indexOf("    private struct FepGraphMLPreview {"), source.indexOf("    private static let defaultRenderTimeoutSeconds"));
-const graphFunctions = source.slice(source.indexOf("    private static func fepGraphMLPreview("), source.indexOf("    private static func fepGraphMLInlineHTML("));
-const decodeText = source.slice(source.indexOf("    private static func decodeText("), source.indexOf("    private static func textArtifactPreviewContent("));
+const graphTypes = graphSource.slice(graphSource.indexOf("    struct FepGraphMLPreview {"), graphSource.indexOf("    static func fepGraphMLPreview("));
+const graphFunctions = graphSource.slice(graphSource.indexOf("    static func fepGraphMLPreview("), graphSource.indexOf("    static func fepGraphMLInlineHTML("));
+const decodeText = documentLoaderSource.slice(documentLoaderSource.indexOf("    static func decodeText("), documentLoaderSource.indexOf("    private static func textArtifactPreviewContent("));
 assert.ok(parser && timeout, "native regression entrypoints must exist");
 assert.ok(graphTypes && graphFunctions && decodeText, "production GraphML helpers must exist");
 

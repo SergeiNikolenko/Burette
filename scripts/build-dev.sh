@@ -143,7 +143,7 @@ pushd apps/desktop >/dev/null
 popd >/dev/null
 
 bun run build:tauri
-cargo build --release --manifest-path apps/desktop/src-tauri/Cargo.toml --bin burette-compute-service
+cargo build --release -p burette-compute-service --bin burette-compute-service
 QUICKLOOK_APPEX_SOURCE="$QUICKLOOK_APPEX"
 if [[ "$REUSE_QUICKLOOK" == "1" ]]; then
   [[ -d "$EXISTING_PREVIEW_APPEX" ]] || {

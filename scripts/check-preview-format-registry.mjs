@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const registry = JSON.parse(readFileSync('config/preview-formats.json', 'utf8'));
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -160,7 +160,11 @@ assertExportedTypeDeclarations(
 );
 const graphmlFormat = registry.formats.find((format) => format.id === 'graphml');
 assert.ok(graphmlFormat, 'Registry must declare GraphML for FEP network files');
-const quickLookPreviewController = readFileSync('PreviewExtension/Platform/PreviewViewController.swift', 'utf8');
+const quickLookPreviewController = readdirSync('PreviewExtension/Platform')
+  .filter((name) => name.endsWith('.swift'))
+  .sort()
+  .map((name) => readFileSync(`PreviewExtension/Platform/${name}`, 'utf8'))
+  .join('\n');
 assert.match(quickLookPreviewController, /shouldUseFepGraphMLPreview\(fileExtension: pathExtension, previewPlan: previewPlan\)/);
 assert.match(quickLookPreviewController, /private static func shouldUseFepGraphMLPreview\(fileExtension: String, previewPlan: BurettePreviewPlan\?\) -> Bool/);
 assert.match(quickLookPreviewController, /detected\.previewMode=fep-graphml/);

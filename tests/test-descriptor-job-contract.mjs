@@ -127,14 +127,14 @@ console.log("descriptor job contract OK");
 
 // Exercise the real private runner with deterministic async boundaries, without
 // booting Vite or starting a Python/chemistry workload.
-const viteSource = source("apps/desktop/vite.config.ts");
+const descriptorRunnerSource = source("apps/desktop/vite/browser-dev/descriptor-runner.ts");
 const functions = new Set([
   "calculateBrowserDevGridDescriptors", "browserDevDescriptorJobStatus",
   "browserDevDescriptorValuesFromResult", "normalizeBrowserDevDescriptorRowIndexes", "chunkArray",
 ]);
-const declarations = [...viteSource.matchAll(/^(?:async )?function (\w+)/gm)];
+const declarations = [...descriptorRunnerSource.matchAll(/^(?:export )?(?:async )?function (\w+)/gm)];
 const runnerSource = declarations.flatMap((match, index) => functions.has(match[1])
-  ? [viteSource.slice(match.index, declarations[index + 1]?.index ?? viteSource.length)] : []).join("\n");
+  ? [descriptorRunnerSource.slice(match.index, declarations[index + 1]?.index ?? descriptorRunnerSource.length).replace(/^export /u, "")] : []).join("\n");
 const runnerJs = new Bun.Transpiler({ loader: "ts" }).transformSync(runnerSource);
 const deferred = () => {
   let resolve, reject;

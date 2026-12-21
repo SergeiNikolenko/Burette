@@ -40,8 +40,9 @@ const [
 
 // Quick Look constructs its own document and copies an explicit runtime subset.
 // A helper in the shared index alone is not available in Finder's temporary runtime.
-const quickLookRuntime = await source("PreviewExtension/Platform/PreviewViewController.swift");
-const runtimeAssets = quickLookRuntime.slice(quickLookRuntime.indexOf("    private static func runtimeAssets("), quickLookRuntime.indexOf("    private static func copyAssetIfNeeded("));
+const quickLookStaging = await source("PreviewExtension/Platform/PreviewRuntimeStaging.swift");
+const quickLookHtmlBuilder = await source("PreviewExtension/Platform/PreviewHTMLBuilder.swift");
+const runtimeAssets = quickLookStaging.slice(quickLookStaging.indexOf("    static func runtimeAssets("), quickLookStaging.indexOf("    private static func copyAssetIfNeeded("));
 const quickLookViewerScripts = [...runtimeAssets.match(/viewerScriptAssets = \[([^\]]+)\]/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
 const sharedIndexScripts = [...(await source("PreviewExtension/Web/index.html")).matchAll(/<script src="\.\/([^"]+)"/g)]
   .map(match => match[1])
@@ -51,7 +52,7 @@ for (const list of runtimeAssets.matchAll(/return \[([^\]]+)\]( \+ viewerScriptA
   if (list[1].includes('"mesoscale.js"')) continue;
   assert.ok(list[2], "Every Quick Look viewer runtime must copy the shared viewer helpers");
 }
-assert.match(quickLookRuntime, /\\\(viewerScriptTags\)/);
+assert.match(quickLookHtmlBuilder, /\\\(viewerScriptTags\)/);
 
 const matrix = JSON.parse(matrixSource);
 const surfaceDocs = `${testingSurfaces}\n${scriptsReadme}\n${mobileReadme}`;

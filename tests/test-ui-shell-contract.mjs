@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import ts from 'typescript-compiler-api';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 async function source(path) {
   return readFile(resolve(path), 'utf8');
+}
+async function sourceSwiftDirectory(dirPath) {
+  const resolved = resolve(dirPath);
+  const names = (await readdir(resolved)).filter((name) => name.endsWith('.swift')).sort();
+  return (await Promise.all(names.map((name) => readFile(resolve(resolved, name), 'utf8')))).join('\n');
 }
 const jobsPanel = await source("apps/desktop/src/components/jobs-panel.tsx");
 
@@ -213,6 +218,11 @@ const [
   browserDevRuntimeDoctor,
   browserDevXtb,
   browserDevXyzrender,
+  browserDevXyzrenderControls,
+  browserDevConformerInlineRunner,
+  browserDevFileHelpers,
+  browserDevDescriptorRunner,
+  browserDevConformerRunner,
   buretteAgentCli,
   agentPreviewScript,
   bundleReportScript,
@@ -436,6 +446,11 @@ const [
   source('apps/desktop/vite/browser-dev/runtime-doctor.ts'),
   source('apps/desktop/vite/browser-dev/xtb.ts'),
   source('apps/desktop/vite/browser-dev/xyzrender.ts'),
+  source('apps/desktop/vite/browser-dev/xyzrender-controls.ts'),
+  source('apps/desktop/vite/browser-dev/conformer-inline-runner.ts'),
+  source('apps/desktop/vite/browser-dev/file-helpers.ts'),
+  source('apps/desktop/vite/browser-dev/descriptor-runner.ts'),
+  source('apps/desktop/vite/browser-dev/conformer-runner.ts'),
   source('scripts/burette-agent.mjs'),
   source('scripts/agent-preview.mjs'),
   source('scripts/bundle-report.mjs'),
@@ -443,7 +458,7 @@ const [
   source('apps/desktop/src-tauri/src/preview/runtime.rs'),
   source('apps/desktop/src-tauri/src/preview/text_xyz.rs'),
   source('apps/desktop/src-tauri/src/preview/xyzrender.rs'),
-  source('PreviewExtension/Platform/PreviewViewController.swift'),
+  sourceSwiftDirectory('PreviewExtension/Platform'),
   source('docs/keyboard-shortcuts.md'),
   Promise.all([source('apps/desktop/src/styles.css'), source('apps/desktop/src/styles/drop-feedback.css')]).then(parts => parts.join('\n')),
   source('PreviewExtension/Web/grid.css'),
@@ -683,7 +698,7 @@ assert.match(browserDevDocuments, /const shouldOpenTrajectoryInMolstar = traject
 assert.match(browserDevDocuments, /function countXyzFrames\(text: string\)/);
 assert.match(browserDevDocuments, /function countPdbModels\(text: string\)/);
 assert.match(viewer, /window\.BuretteConfig\?\.hostedMcpWidgetBootstrap === true \|\| window\.BuretteConfig\?\.defaultToolbarCollapsed === true\) \{\s*setToolbarCollapsed\(toolbar, true, viewer, false\);\s*return;/);
-assert.match(viteConfig, /return Number\.isFinite\(number\) && number > 0 \? number : null;/);
+assert.match(browserDevXyzrenderControls, /return Number\.isFinite\(number\) && number > 0 \? number : null;/);
 assert.match(viteConfig, /base: "\.\/"/);
 assert.doesNotMatch(viteConfig, /const KETCHER_CHUNK_PACKAGES = \[/);
 assert.doesNotMatch(viteConfig, /onlyExplicitManualChunks/);
@@ -776,25 +791,25 @@ assert.match(browserDevFoldingResults, /server\.middlewares\.use\("\/__burette\/
 assert.match(browserDevFoldingResults, /readBrowserDevFoldingResultBundle/);
 assert.match(browserDevFoldingResults, /export function isNumpyArtifactExtension/);
 assert.match(browserDevFoldingResults, /export function numpyArtifactTextSummary/);
-assert.match(viteConfig, /"ms",\s*"msp",\s*"mzml",\s*"mzxml"/);
-assert.match(viteConfig, /"npy"/);
-assert.match(viteConfig, /"npz"/);
-assert.match(viteConfig, /"pkl"/);
+assert.match(browserDevFileHelpers, /"ms",\s*"msp",\s*"mzml",\s*"mzxml"/);
+assert.match(browserDevFileHelpers, /"npy"/);
+assert.match(browserDevFileHelpers, /"npz"/);
+assert.match(browserDevFileHelpers, /"pkl"/);
 assert.match(viteConfig, /const RDKIT_WASM_PATH = join\(repoRoot, "PreviewExtension", "Web", "rdkit", "RDKit_minimal\.wasm"\)/);
 assert.match(viteConfig, /registerBrowserDevRdkitWasmRoute\(server, RDKIT_WASM_PATH\)/);
 assert.match(browserDevAssets, /server\.middlewares\.use\("\/__burette\/rdkit-wasm"/);
 assert.match(browserDevAssets, /res\.setHeader\("Content-Type", "application\/wasm"\)/);
 assert.match(viteConfig, /const RDKIT_CONFORMER_SCRIPT_PATH = join\(repoRoot, "scripts", "rdkit_conformer\.py"\)/);
-assert.match(viteConfig, /type PythonCommand = \{/);
-assert.match(viteConfig, /function conformerPythonCandidates\(\)/);
-assert.match(viteConfig, /label: `\$\{uvx\} --from \$\{packageName\} python`/);
-assert.match(viteConfig, /args: \["--from", packageName, "python"\]/);
-assert.match(viteConfig, /function generatedConformerTitle\(title: string\)/);
-assert.match(viteConfig, /function generatedConformerSetTitle\(title: string\)/);
-assert.match(viteConfig, /const mode = String\(request\.mode \|\| "single"\).*"ensemble"/);
-assert.match(viteConfig, /const candidateCount = boundedNumber\(request\.candidateCount, 128, 1, 512\)/);
-assert.match(viteConfig, /const rmsdCutoff = boundedNumber\(request\.rmsdCutoff, 0\.75, 0, 5\)/);
-assert.match(viteConfig, /function boundedNumber\(value: unknown, fallback: number, min: number, max: number\)/);
+assert.match(browserDevConformerInlineRunner, /type PythonCommand = \{/);
+assert.match(browserDevConformerInlineRunner, /function conformerPythonCandidates\(\)/);
+assert.match(browserDevConformerInlineRunner, /label: `\$\{uvx\} --from \$\{packageName\} python`/);
+assert.match(browserDevConformerInlineRunner, /args: \["--from", packageName, "python"\]/);
+assert.match(browserDevConformerInlineRunner, /function generatedConformerTitle\(title: string\)/);
+assert.match(browserDevConformerInlineRunner, /function generatedConformerSetTitle\(title: string\)/);
+assert.match(browserDevConformerInlineRunner, /const mode = String\(request\.mode \|\| "single"\).*"ensemble"/);
+assert.match(browserDevConformerInlineRunner, /const candidateCount = boundedNumber\(request\.candidateCount, 128, 1, 512\)/);
+assert.match(browserDevConformerInlineRunner, /const rmsdCutoff = boundedNumber\(request\.rmsdCutoff, 0\.75, 0, 5\)/);
+assert.match(browserDevConformerInlineRunner, /function boundedNumber\(value: unknown, fallback: number, min: number, max: number\)/);
 assert.match(viteConfig, /registerBrowserDevInlineConformerRoute\(server, generate3DConformerForBrowserDev\)/);
 assert.match(browserDevConformerInline, /server\.middlewares\.use\("\/__burette\/generate-3d-conformer"/);
 assert.match(browserDevConformerInline, /await generate3DConformerForBrowserDev\(await readJsonBody\(req\)\)/);
@@ -810,7 +825,7 @@ assert.match(viteConfig, /registerBrowserDevConformerJobRoutes\(server,/);
 assert.match(browserDevConformerJobs, /server\.middlewares\.use\("\/__burette\/conformer-status"/);
 // Browser dev prepares CREST input with obabel, so its status payload reports on
 // it the same way the Tauri command does.
-assert.match(viteConfig, /const obabel = resolveExecutable\("obabel"\);\s*return \{\s*openbabel: obabel/);
+assert.match(browserDevConformerRunner, /const obabel = resolveExecutable\("obabel"\);\s*return \{\s*openbabel: obabel/);
 assert.match(browserDevConformerJobs, /server\.middlewares\.use\("\/__burette\/prepare-conformer-job"/);
 assert.match(viteConfig, /registerBrowserDevXtbRoutes\(server,/);
 assert.match(browserDevXtb, /server\.middlewares\.use\("\/__burette\/xtb-status"/);
@@ -834,14 +849,14 @@ assert.match(browserDevRuntimeDoctor, /runtime: "browser-dev"/);
 assert.match(browserDevRuntimeDoctor, /"rdkit-conformer-python"/);
 assert.match(browserDevRuntimeDoctor, /Promise\.all\(\[/);
 assert.doesNotMatch(browserDevRuntimeDoctor, /installBrowserDev|runBrowserDevXtbJob|runBrowserDevConformerJob|createXyzrender/);
-assert.match(viteConfig, /const CONFORMER_PYTHON_STATUS_TIMEOUT_MS = 10_000/);
-assert.match(viteConfig, /function browserDevConformerPythonStatus\(\)/);
-assert.match(viteConfig, /Set \$\{spec\.envName\} to a Python executable with \$\{spec\.packageName\} installed/);
-assert.match(viteConfig, /function conformerGenerationTimeoutMs\(candidateCount: number\)/);
-assert.match(viteConfig, /Math\.max\(30_000, candidateCount \* 1_000\)/);
-assert.match(viteConfig, /function runPythonWithStdin\(python: PythonCommand, script: string, input: string, timeoutMs = 30_000\): Promise<string>/);
-assert.match(viteConfig, /runPythonWithStdin\(python, script, input, conformerGenerationTimeoutMs\(request\.candidateCount\)\)/);
-assert.match(viteConfig, /spawn\(python\.command, \[\.\.\.python\.args, "-c", script\]/);
+assert.match(browserDevConformerInlineRunner, /const CONFORMER_PYTHON_STATUS_TIMEOUT_MS = 10_000/);
+assert.match(browserDevConformerInlineRunner, /function browserDevConformerPythonStatus\(\)/);
+assert.match(browserDevConformerInlineRunner, /Set \$\{spec\.envName\} to a Python executable with \$\{spec\.packageName\} installed/);
+assert.match(browserDevConformerInlineRunner, /function conformerGenerationTimeoutMs\(candidateCount: number\)/);
+assert.match(browserDevConformerInlineRunner, /Math\.max\(30_000, candidateCount \* 1_000\)/);
+assert.match(browserDevConformerInlineRunner, /function runPythonWithStdin\(python: PythonCommand, script: string, input: string, timeoutMs = 30_000\): Promise<string>/);
+assert.match(browserDevConformerInlineRunner, /runPythonWithStdin\(python, script, input, conformerGenerationTimeoutMs\(request\.candidateCount\)\)/);
+assert.match(browserDevConformerInlineRunner, /spawn\(python\.command, \[\.\.\.python\.args, "-c", script\]/);
 assert.match(rdkitConformer, /DEFAULT_ENSEMBLE_CANDIDATE_COUNT = 128/);
 assert.match(rdkitConformer, /DEFAULT_ENSEMBLE_RMSD_CUTOFF = 0\.75/);
 assert.doesNotMatch(rdkitConformer, /ENSEMBLE_OUTPUT_COUNT/);
@@ -859,22 +874,22 @@ assert.match(rdkitConformer, /method = "ETKDG\+" \+ family \+ \("\+fixed-core" i
 assert.match(viteConfig, /registerBrowserDevFileContentRoutes\(server, fileRoutes\)/);
 assert.match(browserDevFiles, /server\.middlewares\.use\("\/__burette\/read-file"/);
 assert.match(browserDevFiles, /server\.middlewares\.use\("\/__burette\/read-text-file"/);
-assert.match(viteConfig, /const TEXT_FILE_READ_LIMIT = 12 \* 1024 \* 1024/);
+assert.match(browserDevFileHelpers, /const TEXT_FILE_READ_LIMIT = 12 \* 1024 \* 1024/);
 assert.match(browserDevFiles, /const maxBytes = options\.textFileReadLimit\(url\.searchParams\.get\("maxBytes"\)\)/);
-assert.match(viteConfig, /function textFileReadLimit\(value: string \| null\)/);
-assert.match(viteConfig, /function languageForTextExtension/);
+assert.match(browserDevFileHelpers, /function textFileReadLimit\(value: string \| null\)/);
+assert.match(browserDevFileHelpers, /function languageForTextExtension/);
 assert.match(browserDevFiles, /server\.middlewares\.use\("\/__burette\/file-bundle"/);
 assert.match(viteConfig, /registerBrowserDevAppIconRoute\(server, BROWSER_DEV_APP_ICONS, execFileAsync\)/);
 assert.match(browserDevAssets, /server\.middlewares\.use\("\/__burette\/app-icon\/"/);
-assert.match(viteConfig, /function resolveStructureFileBundle\(path: string\): StructureFileBundle/);
-assert.match(viteConfig, /function resolveDesmondFileBundle\(path: string\): StructureFileBundle \| null/);
-assert.match(viteConfig, /function resolveMdFileBundle\(path: string\): StructureFileBundle \| null/);
-assert.match(viteConfig, /function candidateDesmondBaseNames\(stem: string\)/);
-assert.match(viteConfig, /for \(const suffix of \["-out", "_out", "-in", "_in"\]\)/);
-assert.match(viteConfig, /base\.replace\(\/_replica_\(\\d\+\)\$\/u, "_replica\$1"\)/);
-assert.match(viteConfig, /candidateDesmondBaseNames\(base\)\.flatMap/);
+assert.match(browserDevFileHelpers, /function resolveStructureFileBundle\(path: string\): StructureFileBundle/);
+assert.match(browserDevFileHelpers, /function resolveDesmondFileBundle\(path: string\): StructureFileBundle \| null/);
+assert.match(browserDevFileHelpers, /function resolveMdFileBundle\(path: string\): StructureFileBundle \| null/);
+assert.match(browserDevFileHelpers, /function candidateDesmondBaseNames\(stem: string\)/);
+assert.match(browserDevFileHelpers, /for \(const suffix of \["-out", "_out", "-in", "_in"\]\)/);
+assert.match(browserDevFileHelpers, /base\.replace\(\/_replica_\(\\d\+\)\$\/u, "_replica\$1"\)/);
+assert.match(browserDevFileHelpers, /candidateDesmondBaseNames\(base\)\.flatMap/);
 assert.doesNotMatch(viteConfig, /casebook|source_files|mnt__/);
-assert.match(viteConfig, /"dtr"/);
+assert.match(browserDevFileHelpers, /"dtr"/);
 // Desktop reads Desmond DTR frames natively. Burette never runs a Schrodinger
 // suite, so neither the app nor browser-dev reaches for its `run` launcher.
 assert.doesNotMatch(tauriConfig, /desmond_preview_extract\.py/);
@@ -892,10 +907,10 @@ assert.match(previewRuntimeSource, /for suffix in \["-out", "_out", "-in", "_in"
 assert.match(previewRuntimeSource, /base\.replace\("_replica_", "_replica"\)/);
 assert.match(previewRuntimeSource, /for candidate_base in candidate_desmond_base_names\(&base\)/);
 assert.doesNotMatch(previewRuntimeSource, /casebook|source_files|mnt__/);
-assert.match(viteConfig, /function isDevFileReadAllowed\(path: string\)/);
-assert.match(viteConfig, /async function collectDefaultDevFiles\(\)/);
+assert.match(browserDevFileHelpers, /function isDevFileReadAllowed\(path: string\)/);
+assert.match(browserDevFileHelpers, /async function collectDefaultDevFiles\(\)/);
 assert.doesNotMatch(viteConfig, /if \(path\.endsWith\("\/no-molecule-column\.csv"\)\) return;/);
-assert.match(viteConfig, /function normalizeXyzrenderInputExtension\(value: string \| null\)/);
+assert.match(browserDevXyzrenderControls, /function normalizeXyzrenderInputExtension\(value: string \| null\)/);
 assert.match(viteConfig, /registerBrowserDevXyzrenderRoute\(server,/);
 assert.match(browserDevXyzrender, /server\.middlewares\.use\("\/__burette\/xyzrender"/);
 assert.match(browserDevXyzrender, /const convertedInputPath = join\(tempDirectory, `xyzrender-input\.\$\{inputExtension\}`\);/);
@@ -4643,16 +4658,16 @@ assert.match(browserDevDocuments, /return \{ fieldMode: "density", fieldIso: 0\.
 assert.match(browserDevDocuments, /return \{ fieldMode: "density", fieldOpacity: 0\.45, fieldSurfaceStyle: "solid" \};/);
 assert.match(browserDevDocuments, /function pairedGradientCubeSurfaceArguments\(gradientPath: string\)/);
 assert.match(browserDevDocuments, /\["--nci-surf", quoteCommandToken\(gradientPath\), "--iso", "0\.3", "--opacity", "0\.45", "--surface-style", "solid"\]/);
-assert.match(viteConfig, /fieldMode: readFieldMode\(source\.fieldMode\)/);
-assert.match(viteConfig, /fieldIso: readOptionalNumber\(source\.fieldIso\)/);
-assert.match(viteConfig, /if \(controls\.fieldMode && controls\.fieldMode !== "auto"\)/);
-assert.match(viteConfig, /if \(controls\.fieldIso != null && controls\.fieldIso > 0\) args\.push\("--iso", String\(controls\.fieldIso\)\)/);
-assert.match(viteConfig, /if \(controls\.fieldOpacity != null && !args\.includes\("--opacity"\)\) args\.push\("--opacity", String\(controls\.fieldOpacity\)\)/);
-assert.match(viteConfig, /if \(controls\.fieldSurfaceStyle\) args\.push\("--surface-style", controls\.fieldSurfaceStyle\)/);
-assert.match(viteConfig, /if \(controls\.fieldMoPositiveColor && controls\.fieldMoNegativeColor\) args\.push\("--mo-colors", controls\.fieldMoPositiveColor, controls\.fieldMoNegativeColor\)/);
-assert.match(viteConfig, /if \(controls\.fieldDensityColor\) args\.push\("--dens-color", controls\.fieldDensityColor\)/);
-assert.match(viteConfig, /if \(controls\.fieldCmapPalette\) args\.push\("--cmap-palette", controls\.fieldCmapPalette\)/);
-assert.match(viteConfig, /if \(controls\.fieldCmapMin != null && controls\.fieldCmapMax != null\) args\.push\("--cmap-range", String\(controls\.fieldCmapMin\), String\(controls\.fieldCmapMax\)\)/);
+assert.match(browserDevXyzrenderControls, /fieldMode: readFieldMode\(source\.fieldMode\)/);
+assert.match(browserDevXyzrenderControls, /fieldIso: readOptionalNumber\(source\.fieldIso\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldMode && controls\.fieldMode !== "auto"\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldIso != null && controls\.fieldIso > 0\) args\.push\("--iso", String\(controls\.fieldIso\)\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldOpacity != null && !args\.includes\("--opacity"\)\) args\.push\("--opacity", String\(controls\.fieldOpacity\)\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldSurfaceStyle\) args\.push\("--surface-style", controls\.fieldSurfaceStyle\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldMoPositiveColor && controls\.fieldMoNegativeColor\) args\.push\("--mo-colors", controls\.fieldMoPositiveColor, controls\.fieldMoNegativeColor\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldDensityColor\) args\.push\("--dens-color", controls\.fieldDensityColor\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldCmapPalette\) args\.push\("--cmap-palette", controls\.fieldCmapPalette\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.fieldCmapMin != null && controls\.fieldCmapMax != null\) args\.push\("--cmap-range", String\(controls\.fieldCmapMin\), String\(controls\.fieldCmapMax\)\)/);
 assert.match(browserDevDocuments, /export async function openBrowserDevDockingDocument\(/);
 assert.match(browserDevDocuments, /const hasCoordinateTrajectory = ligands\.some\(isCoordinateTrajectoryPayload\)/);
 assert.match(browserDevDocuments, /const effectiveSceneMode = hasCoordinateTrajectory \? null : \(options\.sceneMode \?\? null\)/);
@@ -4798,13 +4813,13 @@ assert.match(previewViewController, /case "cms", "mae", "maegz":\s*return parseM
 assert.match(previewViewController, /case "abi":\s*return parseABINIT\(lines\)/);
 assert.match(previewViewController, /case "fdf":\s*return parseFDF\(lines\)/);
 assert.match(previewViewController, /private static func parseMaestroAtoms\(_ lines: \[String\], atomLimit: Int\) -> \[Atom\]\?/);
-assert.match(previewViewController, /private static func parseABINIT\(_ lines: \[String\]\) -> \[Atom\]\?/);
-assert.match(previewViewController, /private static func parseFDF\(_ lines: \[String\]\) -> \[Atom\]\?/);
-assert.match(previewViewController, /fileprivate static func shouldPreferConvertedMolstarData\(fileExtension: String\) -> Bool \{\s*\["ph4", "json"\]\.contains\(fileExtension\.lowercased\(\)\) \|\| isGROExtension\(fileExtension\) \|\| isMOL2Extension\(fileExtension\)\s*\}/);
+assert.match(previewViewController, /(?:private )?static func parseABINIT\(_ lines: \[String\]\) -> \[Atom\]\?/);
+assert.match(previewViewController, /(?:private )?static func parseFDF\(_ lines: \[String\]\) -> \[Atom\]\?/);
+assert.match(previewViewController, /(?:fileprivate )?static func shouldPreferConvertedMolstarData\(fileExtension: String\) -> Bool \{\s*\["ph4", "json"\]\.contains\(fileExtension\.lowercased\(\)\) \|\| isGROExtension\(fileExtension\) \|\| isMOL2Extension\(fileExtension\)\s*\}/);
 assert.match(previewViewController, /private static func parseGROAtoms\(_ lines: \[String\], atomLimit: Int\) -> \[MaestroAtom\]\?/);
 assert.match(previewViewController, /private static func mol2PDBData\(from data: Data, label: String\) -> Data\?/);
-assert.match(previewViewController, /private static func parseQSiteGeometry\(_ lines: \[String\]\) -> \[Atom\]\?/);
-assert.match(previewViewController, /private static func parseBestCoordinateBlock\(_ lines: \[String\]\) -> \[Atom\]\?/);
+assert.match(previewViewController, /(?:private )?static func parseQSiteGeometry\(_ lines: \[String\]\) -> \[Atom\]\?/);
+assert.match(previewViewController, /(?:private )?static func parseBestCoordinateBlock\(_ lines: \[String\]\) -> \[Atom\]\?/);
 assert.match(previewViewController, /private static func gzipInflatedDataIfNeeded\(_ data: Data\) -> Data\?/);
 assert.match(previewViewController, /inflateInit2_\(&stream, 15 \+ 32, ZLIB_VERSION,/);
 assert.match(previewViewController, /case \.couldNotExtractBoundedMaestroPreview\(let name, let limit\):/);
@@ -4832,11 +4847,11 @@ assert.match(browserDevDocuments, /function lammpsDataCoordinates\(parts: string
 assert.match(previewViewController, /case "data", "lammps", "lmp":[\s\S]*return parseLammpsData\(lines\)/);
 assert.match(previewViewController, /case "cfg":[\s\S]*return parseAtomeyeCFG\(lines\)/);
 assert.match(previewViewController, /case "cfg":[\s\S]*return parseAtomeyeCFG\(lines\) \?\? parseMLIPCFG\(lines\)/);
-assert.match(previewViewController, /private static func parseMLIPCFG\(_ lines: \[String\]\) -> \[Atom\]\?/);
+assert.match(previewViewController, /(?:private )?static func parseMLIPCFG\(_ lines: \[String\]\) -> \[Atom\]\?/);
 assert.match(previewViewController, /shouldUseTextArtifactPreview\(url: url, fileExtension: pathExtension, previewPlan: previewPlan\)/);
 assert.match(previewViewController, /private static func isPreferredTextArtifact\(url: URL\) -> Bool \{[\s\S]*url\.lastPathComponent\.lowercased\(\) == "log\.lammps"/);
-assert.match(previewViewController, /private static func parseLammpsData\(_ lines: \[String\]\) -> \[Atom\]\?/);
-assert.match(previewViewController, /private static func parseAtomeyeCFG\(_ lines: \[String\]\) -> \[Atom\]\?/);
+assert.match(previewViewController, /(?:private )?static func parseLammpsData\(_ lines: \[String\]\) -> \[Atom\]\?/);
+assert.match(previewViewController, /(?:private )?static func parseAtomeyeCFG\(_ lines: \[String\]\) -> \[Atom\]\?/);
 assert.match(previewViewController, /private static func lammpsDataCoordinates\(_ parts: \[String\], masses: \[String: String\]\) -> Vec3\?/);
 assert.match(browserDevDocuments, /extension === "abi"[\s\S]*parseAbinitAtoms\(lines\)/);
 assert.match(browserDevDocuments, /extension === "fdf"[\s\S]*parseFdfAtoms\(lines\)/);
@@ -4919,7 +4934,7 @@ assert.match(previewViewController, /"inlineSvg": externalArtifact\.inlineSvg/);
 assert.match(previewViewController, /"cacheKey": externalArtifact\.cacheKey/);
 assert.match(previewViewController, /"cacheHit": externalArtifact\.cacheHit/);
 assert.match(previewViewController, /"cacheMiss": !externalArtifact\.cacheHit/);
-assert.match(previewViewController, /private static func defaultCubeXyzrenderInput\(fileURL: URL, data: Data, fileExtension: String\) -> DefaultCubeXyzrenderInput\?/);
+assert.match(previewViewController, /(?:private )?static func defaultCubeXyzrenderInput\(fileURL: URL, data: Data, fileExtension: String\) -> DefaultCubeXyzrenderInput\?/);
 assert.match(previewViewController, /controls = \["fieldMode": "esp", "fieldOpacity": 0\.5, "fieldSurfaceStyle": "solid"\]/);
 assert.match(previewViewController, /controls = \["fieldMode": "mo", "fieldOpacity": 0\.62, "fieldSurfaceStyle": "solid"\]/);
 assert.match(previewViewController, /controls = \["fieldMode": "density", "fieldIso": 0\.3, "fieldOpacity": 0\.45, "fieldSurfaceStyle": "solid"\]/);
@@ -4972,32 +4987,29 @@ assert.doesNotMatch(previewViewController, /PreviewExternalXyzrenderWorker\.nati
 assert.doesNotMatch(previewViewController, /xyzrender\.fallback=native-coordinate-svg/);
 assert.doesNotMatch(previewViewController, /xyzrender\.fallback=built-in-text-parser/);
 assert.match(previewViewController, /catch \{\s*if rendererOverride == BuretteRendererMode\.xyzrenderExternal \{\s*throw error\s*\}\s*if state\.format\.isExternalXyzrenderOnly \{\s*throw error\s*\}/s);
-assert.match(previewViewController, /private struct PreviewXyzrenderLaunch/);
-assert.match(previewViewController, /let launch = launchConfiguration\(for: resolvedExecutablePath\)/);
+assert.match(previewViewController, /private struct BundledXyzrenderRuntime/);
+assert.match(previewViewController, /guard let runtime = bundledPythonRuntime\(diagnostics: &diagnostics\) else \{/);
 assert.match(previewViewController, /appendingPathComponent\("xyzrender-python", isDirectory: true\)/);
 assert.match(previewViewController, /appendingPathComponent\("bin", isDirectory: true\)/);
 assert.match(previewViewController, /appendingPathComponent\("python3", isDirectory: false\)/);
 assert.match(previewViewController, /appendingPathComponent\("xyzrender-python3", isDirectory: false\)/);
-assert.match(previewViewController, /process\.executableURL = URL\(fileURLWithPath: launch\.executablePath\)/);
-assert.match(previewViewController, /var arguments = launch\.argumentPrefix \+ \["-o", outputURL\.path, "--config", configArgument\]/);
+assert.doesNotMatch(previewViewController, /\bProcess\(\)/);
+assert.match(previewViewController, /var arguments = \["-o", outputURL\.path, "--config", configArgument\]/);
 assert.match(previewViewController, /arguments\.append\(inputURL\.path\)\s*arguments \+= cliArguments\(from: normalizedControls, inputPath: inputURL\.path, preset: safePreset\)/);
-assert.match(previewViewController, /process\.environment = mergedEnvironment\(overrides: launch\.environment\)/);
-assert.match(previewViewController, /private static func bundledPythonLaunch\(for executablePath: String\) -> PreviewXyzrenderLaunch\?/);
-assert.match(previewViewController, /"PYTHONHOME": paths\.pythonHome\.path/);
+assert.match(previewViewController, /EmbeddedXyzrender\.render\(/);
+assert.match(previewViewController, /private static func bundledPythonRuntime\(startingAt bundleURL: URL, diagnostics: inout \[String\]\) -> BundledXyzrenderRuntime\?/);
+assert.match(previewViewController, /pythonHome: runtime\.pythonHome\.path/);
 assert.match(previewViewController, /let wrapperExists = fileManager\.fileExists\(atPath: candidate\)/);
-assert.match(previewViewController, /if wrapperExists \{\s*if bundledPythonLaunch\(for: candidate\) != nil \{\s*return candidate\s*\}/s);
+assert.match(previewViewController, /if wrapperExists \{\s*if let paths = bundledPythonPaths\(for: candidate\) \{\s*return BundledXyzrenderRuntime\(/s);
 assert.match(previewViewController, /executableURL\.deletingLastPathComponent\(\)/);
 assert.match(previewViewController, /appendingPathComponent\("xyzrender-python", isDirectory: true\)/);
 assert.match(previewViewController, /private struct BundledXyzrenderPythonPaths/);
 assert.match(previewViewController, /private static func bundledSitePackages\(in runtimeRoot: URL\) -> URL\?/);
 assert.match(previewViewController, /for version in \["python3\.14", "python3\.13", "python3\.12", "python3\.11"\]/);
 assert.match(previewViewController, /let cacheKeyPath: String/);
-assert.match(previewViewController, /executablePath: launch\.cacheKeyPath/);
-assert.match(previewViewController, /executablePath: paths\.python\.path/);
-assert.match(previewViewController, /argumentPrefix: \["-m", "xyzrender\.cli"\]/);
-assert.match(previewViewController, /"PYTHONNOUSERSITE": "1"/);
-assert.match(previewViewController, /"PYTHONPATH": paths\.sitePackages\.path/);
-assert.match(previewViewController, /cacheKeyPath: executablePath/);
+assert.match(previewViewController, /executablePath: runtime\.cacheKeyPath/);
+assert.match(previewViewController, /sitePackages: runtime\.sitePackages\.path/);
+assert.match(previewViewController, /cacheKeyPath: candidate/);
 assert.match(browserDevDocuments, /defaultLayoutState: \{ left: "hidden", right: "hidden", top: "hidden", bottom: "hidden" \}/);
 assert.match(browserDevDocuments, /const runtimeAssetVersion = `\$\{VIEWER_ASSET_VERSION\}-\$\{RUNTIME_ASSET_SESSION\}`/);
 assert.match(browserDevDocuments, /viewerAsset\("viewer-runtime\.css"\)/);
@@ -7519,8 +7531,8 @@ assert.match(calculatePropertiesDialog, /<DescriptorRuntimeInstall open=/);
 assert.match(calculatePropertiesDialog, /from "\.\/ui\/dialog"/);
 assert.doesNotMatch(calculatePropertiesDialog, /\{status\.installLine\}/);
 assert.match(browserDevDescriptors, /endpoint === "cancel-install"/);
-assert.match(viteConfig, /browserDevDescriptorInstallState\.installPhase = "installing";/);
-assert.match(viteConfig, /browserDevDescriptorInstallChild\?\.kill\(\);/);
+assert.match(browserDevDescriptorRunner, /browserDevDescriptorInstallState\.installPhase = "installing";/);
+assert.match(browserDevDescriptorRunner, /browserDevDescriptorInstallChild\?\.kill\(\);/);
 // The corner activity spinner surfaces any running background computation in
 // the chrome and routes clicks to the Jobs tab of the bottom dock.
 assert.match(activityIndicator, /GRID_DESCRIPTOR_JOB_EVENT/);
@@ -8194,28 +8206,28 @@ assert.match(gridUi, /onXyzrenderPresetChange/);
 assert.match(gridViewer, /const DEFAULT_XYZRENDER_PRESETS = \[/);
 assert.match(gridViewer, /\{ value: 'vdw', label: 'vdW' \}/);
 assert.match(viewer, /\{ value: 'vdw', label: 'vdW' \}/);
-assert.match(viteConfig, /\{ value: "vdw", label: "vdW" \}/);
+assert.match(browserDevXyzrenderControls, /\{ value: "vdw", label: "vdW" \}/);
 assert.match(rendererPolicy, /\("vdw", "vdW"\)/);
-assert.match(viteConfig, /function resolveConfigArgument\(preset: string, controls: ReturnType<typeof normalizeXyzrenderControls>\) \{\s*if \(preset !== "custom"\) return preset;/);
+assert.match(browserDevXyzrenderControls, /function resolveConfigArgument\(preset: string, controls: ReturnType<typeof normalizeXyzrenderControls>\) \{\s*if \(preset !== "custom"\) return preset;/);
 assert.doesNotMatch(viteConfig, /if \(preset === "vdw"\) return "default"/);
-assert.match(viteConfig, /vdwAtoms: normalizeXyzrenderAtomSelector\(source\.vdwAtoms\)/);
-assert.match(viteConfig, /if \(preset !== "vdw" && controls\.showVdw === true\) \{\s*args\.push\("--vdw"\);\s*if \(controls\.vdwAtoms\) args\.push\(controls\.vdwAtoms\);\s*\}/);
-assert.match(viteConfig, /hullMode: readHullMode\(source\.hullMode\)/);
-assert.match(viteConfig, /hullAtoms: normalizeXyzrenderAtomSelector\(source\.hullAtoms\)/);
-assert.match(viteConfig, /function xyzrenderHullArgument\(mode: string \| null \| undefined\)/);
-assert.match(viteConfig, /if \(orientationRefPath\) args\.push\("--ref", orientationRefPath\);\s*args\.push\(inputPath\);/);
-assert.match(viteConfig, /const hullArgument = controls\.hullAtoms \|\| xyzrenderHullArgument\(controls\.hullMode\);\s*if \(hullArgument\) \{\s*args\.push\("--hull"\);\s*args\.push\(hullArgument\);/);
-assert.match(viteConfig, /function xyzrenderPoreEnabled\(mode: string \| null \| undefined\)/);
-assert.match(viteConfig, /if \(xyzrenderPoreEnabled\(controls\.hullMode\)\) args\.push\("--pore"\)/);
-assert.match(viteConfig, /displayHydrogens: readDisplayHydrogens\(source\.displayHydrogens\)/);
-assert.match(viteConfig, /bondNotation: readBondNotation\(source\.bondNotation\)/);
-assert.match(viteConfig, /if \(controls\.displayHydrogens === "all"\) args\.push\("--hy"\)/);
-assert.match(viteConfig, /if \(controls\.displayHydrogens === "none"\) args\.push\("--no-hy"\)/);
-assert.match(viteConfig, /if \(controls\.bondNotation === "aromatic"\) args\.push\("--bo"\)/);
-assert.match(viteConfig, /if \(controls\.bondNotation === "kekule"\) args\.push\("--bo", "-k"\)/);
-assert.match(viteConfig, /function normalizeXyzrenderRegions\(value: unknown\)/);
-assert.match(viteConfig, /regions: normalizeXyzrenderRegions\(source\.regions\)/);
-assert.match(viteConfig, /for \(const region of controls\.regions\) args\.push\("--region", region\.atoms, region\.preset\)/);
+assert.match(browserDevXyzrenderControls, /vdwAtoms: normalizeXyzrenderAtomSelector\(source\.vdwAtoms\)/);
+assert.match(browserDevXyzrenderControls, /if \(preset !== "vdw" && controls\.showVdw === true\) \{\s*args\.push\("--vdw"\);\s*if \(controls\.vdwAtoms\) args\.push\(controls\.vdwAtoms\);\s*\}/);
+assert.match(browserDevXyzrenderControls, /hullMode: readHullMode\(source\.hullMode\)/);
+assert.match(browserDevXyzrenderControls, /hullAtoms: normalizeXyzrenderAtomSelector\(source\.hullAtoms\)/);
+assert.match(browserDevXyzrenderControls, /function xyzrenderHullArgument\(mode: string \| null \| undefined\)/);
+assert.match(browserDevXyzrenderControls, /if \(orientationRefPath\) args\.push\("--ref", orientationRefPath\);\s*args\.push\(inputPath\);/);
+assert.match(browserDevXyzrenderControls, /const hullArgument = controls\.hullAtoms \|\| xyzrenderHullArgument\(controls\.hullMode\);\s*if \(hullArgument\) \{\s*args\.push\("--hull"\);\s*args\.push\(hullArgument\);/);
+assert.match(browserDevXyzrenderControls, /function xyzrenderPoreEnabled\(mode: string \| null \| undefined\)/);
+assert.match(browserDevXyzrenderControls, /if \(xyzrenderPoreEnabled\(controls\.hullMode\)\) args\.push\("--pore"\)/);
+assert.match(browserDevXyzrenderControls, /displayHydrogens: readDisplayHydrogens\(source\.displayHydrogens\)/);
+assert.match(browserDevXyzrenderControls, /bondNotation: readBondNotation\(source\.bondNotation\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.displayHydrogens === "all"\) args\.push\("--hy"\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.displayHydrogens === "none"\) args\.push\("--no-hy"\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.bondNotation === "aromatic"\) args\.push\("--bo"\)/);
+assert.match(browserDevXyzrenderControls, /if \(controls\.bondNotation === "kekule"\) args\.push\("--bo", "-k"\)/);
+assert.match(browserDevXyzrenderControls, /function normalizeXyzrenderRegions\(value: unknown\)/);
+assert.match(browserDevXyzrenderControls, /regions: normalizeXyzrenderRegions\(source\.regions\)/);
+assert.match(browserDevXyzrenderControls, /for \(const region of controls\.regions\) args\.push\("--region", region\.atoms, region\.preset\)/);
 assert.match(gridViewer, /function normalizeXyzrenderPreset\(value\)/);
 assert.match(gridViewer, /function setXyzrenderPreset\(value, cfg\)/);
 assert.match(gridViewer, /function refreshGridControls\(cfg\)/);

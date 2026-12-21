@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 
 const read = (path) => readFile(path, "utf8");
 const registry = JSON.parse(await read("config/preview-formats.json"));
@@ -136,7 +136,8 @@ assert.match(tauri, /AssetProfile::Mesoscale/);
 assert.match(tauri, /fn mesoscale_viewer_html/);
 assert.match(tauri, /config\["uiMode"\] = json!\("hosted"\)/);
 
-const quickLook = await read("PreviewExtension/Platform/PreviewViewController.swift");
+const quickLookFiles = (await readdir("PreviewExtension/Platform")).filter((name) => name.endsWith(".swift")).sort();
+const quickLook = (await Promise.all(quickLookFiles.map((name) => read(`PreviewExtension/Platform/${name}`)))).join("\n");
 assert.match(quickLook, /isMesoscalePreview/);
 assert.match(quickLook, /mesoscaleInlineHTML/);
 
