@@ -121,6 +121,7 @@ require_asset PreviewExtension/Web/molstar.css
 require_asset PreviewExtension/Web/molstar-preset-preview-controller.js
 require_asset PreviewExtension/Web/burette-agent.js
 require_asset PreviewExtension/Web/viewer.js
+require_asset PreviewExtension/Web/viewer-react.js
 require_asset PreviewExtension/Web/grid-ui.js
 require_asset PreviewExtension/Web/grid-viewer.js
 require_asset PreviewExtension/Web/grid.css
@@ -131,6 +132,7 @@ bun scripts/check-js-syntax.mjs \
   PreviewExtension/Web/viewer.js \
   PreviewExtension/Web/molstar-preset-preview-controller.js \
   PreviewExtension/Web/burette-agent.js \
+  PreviewExtension/Web/viewer-react.js \
   PreviewExtension/Web/grid-ui.js \
   PreviewExtension/Web/grid-viewer.js >/dev/null
 

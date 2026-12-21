@@ -234,6 +234,7 @@ fn grid_html(
     } else {
         String::new()
     };
+    let viewer_react_js = versioned_asset_url(&assets.join("viewer-react.js"));
     let native_menus_js = versioned_asset_url(&assets.join("native-viewer-menus.js"));
     let grid_ui_js = versioned_asset_url(&assets.join("grid-ui.js"));
     let grid_js = versioned_asset_url(&assets.join("grid-viewer.js"));
@@ -268,6 +269,7 @@ fn grid_html(
   <script src="{rdkit_wasm_js}"></script>
   {openchemlib_script}
   <script src="{rdkit_js}"></script>
+  <script src="{viewer_react_js}"></script>
   <script src="{native_menus_js}"></script>
   <script src="{grid_ui_js}"></script>
   <script src="{grid_js}"></script>

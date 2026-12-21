@@ -1740,6 +1740,7 @@ async function main() {
           .replaceAll('./molecule-preview-interactions.js"', `./molecule-preview-interactions.js?v=${assetVersion}"`)
           .replaceAll('./renderer-view-state.js"', `./renderer-view-state.js?v=${assetVersion}"`)
           .replaceAll('./color-picker.js"', `./color-picker.js?v=${assetVersion}"`)
+          .replaceAll('./viewer-react.js"', `./viewer-react.js?v=${assetVersion}"`)
           .replaceAll('./sequence-panel.js"', `./sequence-panel.js?v=${assetVersion}"`)
           .replaceAll('./scene-file-actions.js"', `./scene-file-actions.js?v=${assetVersion}"`)
           .replaceAll('./viewer.js"', `./viewer.js?v=${assetVersion}"`));

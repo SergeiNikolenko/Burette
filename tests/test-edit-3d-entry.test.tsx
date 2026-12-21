@@ -49,7 +49,9 @@ const readStructureTextMock = mock<(...args: unknown[]) => Promise<string>>(asyn
 const runChemistryTaskMock = mock<(...args: unknown[]) => Promise<{ molfile: string; atoms: unknown[] }>>(async () => ({ molfile: "", atoms: [] }));
 const runReaderTaskMock = mock<(...args: unknown[]) => Promise<unknown>>(async () => ({ atoms: [], frames: [] }));
 
+const structureText = await import("../apps/desktop/src/lib/structure-text");
 mock.module("../apps/desktop/src/lib/structure-text", () => ({
+  ...structureText,
   readStructureText: (...args: unknown[]) => readStructureTextMock(...args),
 }));
 

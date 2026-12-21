@@ -13,7 +13,7 @@ try {
   // asset imports and the Tauri logger for this standalone WKWebView host.
   const component = source.replace(/import bootstrapUrl[^\n]+/, "const bootstrapUrl='/apps/desktop/src/preview-grid/molecule-preview-bootstrap.js';")
     .replace(/import \{ logFrontendError \}[^\n]+/, 'const logFrontendError=console.error;')
-    .replace(/const assets = import.meta.glob[^\n]+/, `const assets = Object.fromEntries(${JSON.stringify(['molstar.js','molstar.css','viewer.js','viewer-shell.js','viewer-runtime.css','renderer-view-state.js','molstar-preset-preview-controller.js','color-picker.js','sequence-panel.js','native-viewer-menus.js','scene-file-actions.js'])}.map(name=>['../../../../PreviewExtension/Web/'+name,'/PreviewExtension/Web/'+name]));`)
+    .replace(/const assets = import.meta.glob[^\n]+/, `const assets = Object.fromEntries(${JSON.stringify(['molstar.js','molstar.css','viewer.js','viewer-shell.js','viewer-runtime.css','renderer-view-state.js','molstar-preset-preview-controller.js','color-picker.js','viewer-react.js','sequence-panel.js','native-viewer-menus.js','scene-file-actions.js'])}.map(name=>['../../../../PreviewExtension/Web/'+name,'/PreviewExtension/Web/'+name]));`)
     .replace('export default function', 'function');
   const molecules = await Promise.all(['samples/mini.sdf', 'samples/structures/small-molecules/caffeine.sdf'].map(async path => (await readFile(resolve(root, path), 'utf8')).split('M  END')[0]+'M  END\n'));
   await writeFile(resolve(dir, 'harness.tsx'), component + `

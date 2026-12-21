@@ -139,6 +139,7 @@
       "renderer-view-state.js",
       "xyzrender-3d-editor.js",
       "color-picker.js",
+      "viewer-react.js",
       "sequence-panel.js",
       "native-viewer-menus.js",
       "scene-file-actions.js",
@@ -155,6 +156,7 @@
       "mesoscale.css"
     ],
     "desktop-grid": [
+      "viewer-react.js",
       "native-viewer-menus.js",
       "grid-viewer.js",
       "openchemlib/openchemlib.js",
@@ -187,6 +189,7 @@
       "renderer-view-state.js",
       "xyzrender-3d-editor.js",
       "color-picker.js",
+      "viewer-react.js",
       "sequence-panel.js",
       "native-viewer-menus.js",
       "scene-file-actions.js",
@@ -203,6 +206,7 @@
       "mesoscale.css"
     ],
     "quicklook-grid": [
+      "viewer-react.js",
       "native-viewer-menus.js",
       "grid-viewer.js",
       "openchemlib/openchemlib.js",
@@ -216,6 +220,7 @@
       "polymer-pick.js",
       "atom-drag.js",
       "scene-media.js",
+      "viewer-react.js",
       "native-viewer-menus.js",
       "viewer-runtime.css",
       "viewer-shell.js",

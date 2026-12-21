@@ -215,6 +215,7 @@ mount({ selectedCount: 2, clusterEnabled: true, selectedInput3d: true,
   onCopySelected: () => calls.push('native-copy') });
 actionsTrigger.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
 await new Promise(resolve => setTimeout(resolve, 20));
+new Function('window', 'document', readFileSync('PreviewExtension/Web/viewer-react.js', 'utf8'))(window, document);
 new Function('window', 'document', 'Event', 'XMLSerializer', 'crypto', readFileSync('PreviewExtension/Web/native-viewer-menus.js', 'utf8'))(window, document, window.Event, window.XMLSerializer, crypto);
 const nativeMenu = window.BuretteNativeViewerMenus.create(document.querySelector('.ab-menu'), { close() {} });
 assert.deepEqual(nativeMenu.items.filter(item => item.kind === 'select').map(({ label, value }) => [label, value]),

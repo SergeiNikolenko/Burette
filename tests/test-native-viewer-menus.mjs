@@ -6,6 +6,8 @@ import { buildCodexThemeVariables } from '../apps/desktop/src/lib/codex-theme.ts
 
 const window = new Window();
 const document = window.document;
+const viewerReactSource = readFileSync('PreviewExtension/Web/viewer-react.js', 'utf8');
+new Function('window', 'document', viewerReactSource)(window, document);
 new Function('window', 'document', 'Event', 'XMLSerializer', 'crypto', readFileSync('PreviewExtension/Web/native-viewer-menus.js', 'utf8'))(window, document, window.Event, window.XMLSerializer, crypto);
 const viewer = readFileSync('PreviewExtension/Web/viewer.js', 'utf8');
 const source = name => {
@@ -614,6 +616,7 @@ console.log('Native menu postMessage lifecycle and source isolation passed');
 const frame = document.createElement('iframe'); document.body.append(frame);
 const gridWindow = frame.contentWindow;
 gridWindow.BuretteConfig = { appViewer: true };
+gridWindow.eval(viewerReactSource);
 gridWindow.eval(readFileSync('PreviewExtension/Web/grid-ui.js', 'utf8'));
 let gridSession;
 gridWindow.BuretteNativeViewerMenus = {
@@ -655,6 +658,7 @@ console.log('React Grid Actions native dispatch preserves commands and controlle
   const page = browser.document;
   browser.HTMLElement.prototype.showPopover = function () { this.dataset.open = ''; };
   browser.HTMLElement.prototype.hidePopover = function () { delete this.dataset.open; };
+  new Function('window', 'document', viewerReactSource)(browser, page);
   new Function('window', 'document', 'Event', 'XMLSerializer', 'crypto', readFileSync('PreviewExtension/Web/native-viewer-menus.js', 'utf8'))(browser, page, browser.Event, browser.XMLSerializer, crypto);
   browser.BuretteViewerSelectMenus.install({ checkIcon: () => page.createElement('i') });
   page.body.innerHTML = '<div id="buret-scene-tree-menu"><div class="buret-tree-menu-field"><span>Type</span><select class="buret-select"><option value="point">Point</option><option value="line">Line</option></select></div></div>';
@@ -701,6 +705,7 @@ console.log('React Grid Actions native dispatch preserves commands and controlle
   // Submenus must never overlap their parent menu across any viewport size or animation state.
   const browser = new Window({ width: 1280, height: 800 });
   const page = browser.document;
+  new Function('window', 'document', viewerReactSource)(browser, page);
   new Function('window', 'document', 'Event', 'XMLSerializer', 'crypto', readFileSync('PreviewExtension/Web/native-viewer-menus.js', 'utf8'))(browser, page, browser.Event, browser.XMLSerializer, crypto);
   const { placeSubmenu, positionSubmenu } = browser.BuretteNativeViewerMenus;
 

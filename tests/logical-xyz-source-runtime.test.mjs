@@ -24,7 +24,7 @@ afterAll(async () => { for (const [key, descriptor] of previous) {
 } await browser.happyDOM.close(); });
 mock.module('../apps/desktop/src/lib/tauri', () => ({ isTauriRuntime: () => false, trackTauriListener: () => () => {} }));
 mock.module('../apps/desktop/src/lib/structure-text', () => ({ readStructureTextDocument: async () => { throw new Error('Archive read as text'); }, readStructureText: async () => { throw new Error('Archive read as text'); } }));
-mock.module('../apps/desktop/src/hooks/use-deferred-viewer-runtime', () => ({ prepareDeferredViewerRuntime: async document => document }));
+mock.module('../apps/desktop/src/hooks/use-deferred-viewer-runtime', () => ({ useDeferredViewerRuntime: document => document, prepareDeferredViewerRuntime: async document => document }));
 const { createRoot } = await import('react-dom/client');
 const { useSourceEditingController } = await import('../apps/desktop/src/hooks/use-source-editing.ts');
 const { defaultPreferences } = await import('../apps/desktop/src/stores/settings-store.ts');

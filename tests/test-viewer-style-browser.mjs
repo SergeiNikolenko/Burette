@@ -11,6 +11,7 @@ try {
   await page.setContent('<div id="app"></div>');
   await page.addStyleTag({ content: await readFile('PreviewExtension/Web/viewer-runtime.css', 'utf8') });
   await page.addScriptTag({ content: await readFile('PreviewExtension/Web/viewer-shell.js', 'utf8') });
+  await page.addScriptTag({ content: await readFile('PreviewExtension/Web/viewer-react.js', 'utf8') });
   await page.addScriptTag({ content: await readFile(process.env.VIEWER_CONTROLS_BUNDLE || 'PreviewExtension/Web/native-viewer-menus.js', 'utf8') });
   for (const theme of ['light', 'dark']) {
     const result = await page.evaluate(theme => {

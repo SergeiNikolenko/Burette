@@ -1171,6 +1171,7 @@ function fepGridHtml(title: string, records: FepGridRecord[], assets: GridAssets
   <script>window.BuretteConfig = ${JSON.stringify(config).replaceAll("<", "\\u003c")};</script>
   <script>window.BuretteGridRecords = ${JSON.stringify(records).replaceAll("<", "\\u003c")};</script>
   <script src="rdkit/RDKit_minimal.js?v=${gridAssetVersion}"></script>
+  <script src="viewer-react.js?v=${gridAssetVersion}"></script>
   <script src="grid-ui.js?v=${gridAssetVersion}"></script>
   <script src="grid-viewer.js?v=${gridAssetVersion}"></script>
 </body>

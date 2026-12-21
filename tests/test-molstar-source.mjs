@@ -18,6 +18,7 @@ try {
   await writeFile(join(source, 'packages/prism/ui/package.json'), JSON.stringify({ name: '@molstar/prism-ui', exports: { '.': { 'molstar-src': './src/index.ts' } } }));
   await writeFile(join(source, 'packages/prism/ui/lib/index.d.ts'), 'export declare const UI: object;');
   await writeFile(join(source, 'version.json'), JSON.stringify({ version: '6.0.0-dev.0' }));
+  await writeFile(join(source, 'tsconfig.base.json'), JSON.stringify({ compilerOptions: {} }));
   await writeFile(join(source, 'packages/core/package.json'), JSON.stringify({
     name: '@molstar/core', exports: { '.': { 'molstar-src': './src/index.ts' }, './*': { 'molstar-src': './src/*.ts' } },
   }));

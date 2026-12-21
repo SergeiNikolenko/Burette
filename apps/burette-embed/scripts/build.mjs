@@ -23,7 +23,7 @@ const RUNTIME_FILES = [
   'viewer-runtime.css', 'molstar.css', 'viewer-shell.js', 'viewer-bootstrap.js', 'molstar.js',
   'burette-agent.js', 'trajectory-smoothing.js', 'molstar-preset-preview-controller.js',
   'superposition-panel.js', 'molecule-preview-interactions.js', 'renderer-view-state.js',
-  'color-picker.js', 'sequence-panel.js', 'native-viewer-menus.js', 'scene-file-actions.js',
+  'color-picker.js', 'viewer-react.js', 'sequence-panel.js', 'native-viewer-menus.js', 'scene-file-actions.js',
   'sdf-collection-scene.js', 'svg-sanitizer.js', 'svg-sanitizer.LICENSE', 'viewer.js',
   'rdkit/RDKit_minimal.js', 'rdkit/RDKit_minimal.wasm', 'rdkit/LICENSE'
 ];

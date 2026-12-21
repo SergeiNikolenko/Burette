@@ -21,6 +21,7 @@ const VIEWER_FILES = [
   "mesoscale.css",
   "burette-agent.js",
   "grid.css",
+  "viewer-react.js",
   "grid-ui.js",
   "grid-viewer.js",
   "viewer-runtime.css",

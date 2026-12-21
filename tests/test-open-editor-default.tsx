@@ -56,3 +56,4 @@ try {
   await window.happyDOM.close();
 }
 console.log("Open default menu persists the selected destination and routes primary Open with its icon");
+process.exit(0);

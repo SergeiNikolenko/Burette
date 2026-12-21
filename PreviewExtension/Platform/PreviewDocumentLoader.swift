@@ -654,7 +654,7 @@ extension PreviewViewController {
             structureData: nil,
             auxiliaryFiles: [],
             gridRecordsScript: gridPreview.recordsScript,
-            requiredAssets: ["grid-ui.js", "grid-viewer.js", "grid.css"] + (gridPreview.format == "dwar" ? ["openchemlib/openchemlib.js"] : []),
+            requiredAssets: ["viewer-react.js", "grid-ui.js", "grid-viewer.js", "grid.css"] + (gridPreview.format == "dwar" ? ["openchemlib/openchemlib.js"] : []),
             requiresRDKit: true,
             externalArtifactSourceURL: nil,
             fileManager: fileManager,
