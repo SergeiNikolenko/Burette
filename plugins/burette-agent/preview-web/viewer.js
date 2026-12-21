@@ -12100,7 +12100,7 @@ SOFTWARE.
   }
 
   function closeViewportMenu({ restoreFocus = false } = {}) {
-    document.getElementById('buret-viewport-menu')?.dispatchEvent(new window.Event('close-axis-menus'));
+    document.querySelector('#buret-viewport-menu .buret-axis-submenu:not([hidden])')?.hidePopover();
     viewportMenuControls?.dispose();
     viewportMenuControls = null;
     dismissFloatingMenu(document.getElementById('buret-viewport-menu'));
