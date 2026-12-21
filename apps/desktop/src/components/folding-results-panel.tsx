@@ -14,6 +14,7 @@ import type { ShellActions } from "./types";
 
 type FoldingResultState = {
   documentId?: string;
+  sourcePath?: string;
   bundle: FoldingResultBundle | null;
   loading: boolean;
   error: string | null;
@@ -119,7 +120,7 @@ export function useFoldingResult(document: ViewerDocument | null): FoldingResult
     };
   }, [document?.id, document?.path, document?.sourcePath, document?.virtual]);
 
-  return { bundle, loading, error, documentId: document?.id };
+  return { bundle, loading, error, documentId: document?.id, sourcePath: document?.sourcePath || document?.path };
 }
 
 export function FoldingResultsPanel({ state, actions }: { state: FoldingResultState; actions: ShellActions }) {
@@ -160,7 +161,7 @@ export function FoldingResultsPanel({ state, actions }: { state: FoldingResultSt
         <div className="folding-results-body">
           {bundle.source === "CofoldKit" ? <strong>CofoldKit</strong> : null}
           <FoldingModelSelector models={bundle.models} activeModel={activeModel} onSelect={selectModel} />
-          {bundle.models.length > 1 ? <ComparePredictions key={activeModel.id} models={bundle.models} active={activeModel} actions={actions} /> : null}
+          {bundle.models.length > 1 ? <ComparePredictions sourceId={activeModel.structurePath === state.sourcePath ? state.documentId : undefined} key={activeModel.id} models={bundle.models} active={activeModel} actions={actions} /> : null}
 
           <div className="folding-model-summary flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm" title={activeModel.structureTitle}>{activeModel.structureTitle}</span>
@@ -347,7 +348,7 @@ export function FoldingAnalysisPanel({ document, actions }: { document: ViewerDo
   );
 }
 
-function ComparePredictions({ models, active, actions }: { models: FoldingModel[]; active: FoldingModel; actions: ShellActions }) {
+function ComparePredictions({ sourceId, models, active, actions }: { sourceId?: string; models: FoldingModel[]; active: FoldingModel; actions: ShellActions }) {
   const others = models.filter(model => model.structurePath !== active.structurePath);
   const [path, setPath] = useState(others[0]?.structurePath);
   const [busy, setBusy] = useState(false);
@@ -361,8 +362,12 @@ function ComparePredictions({ models, active, actions }: { models: FoldingModel[
       const { requestViewerAction } = await import("../lib/viewer-bridge");
       const scene = await actions.openDockingDocument(active.structurePath, [path], { sceneMode: "structureAll" });
       if (!scene) throw new Error("Could not open comparison.");
-      await focusSceneDocument(scene, actions.selectDocument);
+      await focusSceneDocument(scene, actions.selectDocument, undefined, "alignment");
       await requestViewerAction(scene.id, { type: "align_scene_files" });
+      if (sourceId && sourceId !== scene.id) {
+        const { linkPredictionViews } = await import("../lib/prediction-views");
+        linkPredictionViews(sourceId, scene.id);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

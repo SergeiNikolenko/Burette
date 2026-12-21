@@ -5,7 +5,9 @@ import { sampleFrames, rmsdMatrix, clusters, matrixCsv, clusterCsv, medoidXyz, p
 test("BIMP trajectory: match independent SVD reference, leave playback untouched until comparison, and clean up overlays", async () => {
   try {
     const f = await fixture(await Bun.file("samples/structures/demo/bimp.v000.xyz").text());
-    const request = (args) => f.scope.BuretteSceneFiles.trajectoryMatrix(f.viewer,args,f.execute,(m)=>m);
+    const scene = f.scope.BuretteSceneFiles;
+    const contours = [];
+    const request = (args) => scene.trajectoryMatrix(f.viewer,args,f.execute,(m)=>m,()=>contours.push(scene.hasMatrixOverlay(f.plugin)));
     const scan = await request({ mode:"start", atoms:"auto", fit:"same", count:20 });
     expect([scan.atoms,scan.measure,scan.fit]).toEqual([100,100,100]);
     const call = (mode,args = {}) => request({ mode, token:scan.token,...args });
@@ -26,12 +28,18 @@ test("BIMP trajectory: match independent SVD reference, leave playback untouched
     expect(clusterCsv({...data,...result},groups,0.053).trim().split("\n")).toHaveLength(21);
     expect(medoidXyz({...data,...result},groups).trim().split("\n")).toHaveLength(306);
     const visible = new Set();
-    Object.defineProperty(f.plugin,"canvas3d",{value:{add:(repr)=>visible.add(repr),remove:(repr)=>visible.delete(repr)},configurable:true});
+    Object.defineProperty(f.plugin,"canvas3d",{value:{add:(repr)=>visible.add(repr),update:repr=>expect(visible.has(repr)).toBe(true),remove:(repr)=>visible.delete(repr)},configurable:true});
     try {
       const [a,b] = result.farthest;
       await call("compare",{a,b,start:0,matrix:pairTransform(data,a,b)});
       expect([f.index(),visible.size]).toEqual([a,1]);
+      const [overlay] = visible;
+      for (const flat of [true, false, true]) {
+        await scene.setMatrixLighting(f.plugin,flat);
+        expect(overlay.props.ignoreLight).toBe(flat);
+      }
       await call("close");
+      expect(contours).toEqual([true,false]);
       expect(visible.size).toBe(0);
       await expect(call("sample",{frames:[0]})).rejects.toThrow("trajectory changed");
     } finally { delete f.plugin.canvas3d; }

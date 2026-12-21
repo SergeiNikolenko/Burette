@@ -78,6 +78,7 @@ export function moveViewerMenuFocus(menu: HTMLElement, event: KeyboardEvent) {
     }
   }
   const items = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'))
+    .filter(item => !item.parentElement?.closest('[role="menu"]') || item.parentElement.closest('[role="menu"]') === menu)
     .filter(item => !item.closest('details:not([open])') || item.tagName === 'SUMMARY');
   if (!items.length) return;
   const current = items.indexOf(active);

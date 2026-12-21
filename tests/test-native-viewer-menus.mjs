@@ -18,6 +18,52 @@ const constant = name => {
   assert.ok(start >= 0, name);
   return viewer.slice(start, viewer.indexOf(';\n', start) + 2);
 };
+{
+  const makeLink = new Function('window', 'activeConfig', 'activeMolstarViewer', 'captureMolstarCameraSnapshot', 'restoreMolstarCameraSnapshotNow',
+    "let predictionLink;" + source('linkPredictionView') + ";return { link: linkPredictionView, close: () => predictionLink.close() }");
+  function pane(reference) {
+    const config = { documentId: reference ? 'source' : 'comparison' };
+    let onDraw;
+    const sent = [];
+    const canvas3d = { didDraw: { subscribe(draw) {
+      onDraw = draw;
+      return { unsubscribe() { onDraw = null; } };
+    } } };
+    const viewer = { plugin: { canvas3d }, view: { mode: 'perspective', position: [0,0,reference ? 20 : 40], target: [0,0,0], up: [0,1,0], radius: 8, fov: 1 } };
+    const input = new window.EventTarget();
+    const control = makeLink(input, config, () => viewer, v => structuredClone(v.view), (v, view) => { v.view = structuredClone(view); onDraw(); });
+    const port = { postMessage: data => sent.push(structuredClone(data)), close() {} };
+    control.link({ reference, documentId: config.documentId }, port);
+    return { config, viewer, take: () => input.dispatchEvent(new window.Event("pointerdown")), draw: () => onDraw?.(), sent, receive: data => port.onmessage({ data }), close: control.close };
+  }
+  const left = pane(true), right = pane(false);
+  right.receive(left.sent.shift());
+  assert.deepEqual(right.viewer.view, left.viewer.view);
+  assert.deepEqual(right.sent, []);
+  right.viewer.view = { ...right.viewer.view, position: [0,0,50] };
+  right.draw();
+  assert.deepEqual(right.viewer.view, left.viewer.view);
+  right.take();
+  left.receive(right.sent.shift());
+  right.viewer.view.position = [6,0,10];
+  right.viewer.view.target = [1,2,3];
+  right.draw();
+  left.receive(right.sent.shift());
+  assert.deepEqual(left.viewer.view, right.viewer.view);
+  assert.deepEqual(left.sent, []);
+  left.take();
+  right.receive(left.sent.shift());
+  left.viewer.view.mode = 'orthographic';
+  left.draw();
+  right.receive(left.sent.shift());
+  assert.equal(right.viewer.view.mode, 'orthographic');
+  right.config.documentId = 'other';
+  right.viewer.view.radius = 44;
+  right.draw();
+  assert.deepEqual(right.sent, []);
+  left.close();
+  right.close();
+}
 const cameraViewsSource = constant('VIEWPORT_AXIS_VIEWS');
 const controls = new Function('document', `
   ${['sceneTreeMenuItem', 'sceneTreeMenuSection', 'sceneTreeMenuSelect', 'sceneTreeMenuSlider', 'sceneTreeMenuThemePicker'].map(source).join('\n')}
@@ -181,19 +227,23 @@ const events = [];
         selection: { getStructure: () => undefined } } },
     }),
     APP_ICON_DATA: { Check: [] }, SCENE_TREE_ICON: { focus: [], restore: [] }, VIEWPORT_ICON: { layFlat: [] } };
-  new Function(...Object.keys(bindings), cameraViewsSource + ['viewportMenuItem', 'appendMolstarPresetMenuSeparator', 'viewportScreenshotChoice', 'inertiaTargets', 'viewportCameraMenu'].map(source).join('\n')
+  new Function(...Object.keys(bindings), cameraViewsSource + ['viewportMenuItem', 'appendMolstarPresetMenuSeparator', 'viewportScreenshotChoice', 'inertiaTargets', 'viewportAxisSubmenu', 'viewportCameraMenu'].map(source).join('\n')
     + '; viewportCameraMenu(document.getElementById("buret-viewport-menu"));')(...Object.values(bindings));
-  const rows = [...menu.querySelectorAll('button')];
+  const rows = [...menu.querySelectorAll(':scope > button')];
+  const panels = [...menu.querySelectorAll('[role="menu"]')];
+  assert.deepEqual(panels.map(panel => [...panel.children].map(row => [row.textContent, row.dataset.viewportValue])), [
+    ['+X', '−X', '+Y', '−Y', '+Z', '−Z'].map((axis, i) => [axis, String(i)]),
+    ['+P1', '−P1', '+P2', '−P2', '+P3', '−P3'].map((axis, i) => [axis, String([1,-1,2,-2,3,-3][i])]),
+  ]);
   assert.equal(menu.classList.contains('buret-tree-menu'), false);
   assert.equal(menu.classList.contains('atlas-menu-content'), true);
   assert.deepEqual(rows.map(row => [row.textContent, row.dataset.buretViewportMenu, row.getAttribute('role'), row.getAttribute('aria-checked')]), [
     ['Reset zoom', 'camera-reset', 'menuitem', null], ['Lay flat', 'camera-orient', 'menuitem', null], ['Reset axes', 'camera-axes', 'menuitem', null],
     // The projection rows show the live camera mode.
     ['Perspective', 'camera-projection', 'menuitemradio', 'false'], ['Orthographic', 'camera-projection', 'menuitemradio', 'true'],
-    ...['+X', '−X', '+Y', '−Y', '+Z', '−Z'].map(axis => [`View from ${axis}`, 'camera-view-axis', 'menuitem', null]),
-    ...['+P1', '−P1', '+P2', '−P2', '+P3', '−P3'].map(axis => ['Principal axis ' + axis, 'camera-principal', 'menuitem', null]),
+    ['View from', undefined, 'menuitem', null], ['Principal axes', undefined, 'menuitem', null],
   ]);
-  assert.equal(menu.querySelectorAll('[role="separator"]').length, 3);
+  assert.equal(menu.querySelectorAll('[role="separator"]').length, 2);
   rows[1].disabled = true;
   rows[0].focus();
   const last = rows.at(-1);
