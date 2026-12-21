@@ -30,7 +30,7 @@ import type { DockTabKind } from "../lib/dock";
 import type { GridNativeMenuState } from "../lib/native-menu";
 import type { StructureStory } from "../lib/structure-story";
 import type { PendingMolstarReplaceResolver } from "./use-app-generate-3d-conformer";
-import type { ConformerJob, DockingSceneMode, HoveredGridRow, ViewerDocument, ViewerPreferences, ViewerReloadOptions } from "../types";
+import type { ConformerJob, DockingSceneMode, ViewerDocument, ViewerPreferences, ViewerReloadOptions } from "../types";
 
 type RefValue<T> = { current: T };
 // Error statuses return a callback that withdraws their toast.
@@ -141,7 +141,6 @@ type UseAppViewerBridgeControllerOptions = {
   toggleDock: (area: "right" | "bottom") => void;
   updateDirtyGridDocument: (documentId: string | null | undefined, dirty: boolean) => void;
   updateGridMenuState: (documentId: string, state: GridNativeMenuState) => void;
-  updateHoveredGridRow: (documentId: string, row: HoveredGridRow | null) => void;
   writeGridPerfMetric: (metric: unknown) => void | Promise<void>;
   xyzrenderOrientationRefRef: RefValue<string | null>;
 };
@@ -192,7 +191,6 @@ export function useAppViewerBridgeController({
   toggleDock,
   updateDirtyGridDocument,
   updateGridMenuState,
-  updateHoveredGridRow,
   writeGridPerfMetric,
   xyzrenderOrientationRefRef,
 }: UseAppViewerBridgeControllerOptions) {
@@ -220,7 +218,6 @@ export function useAppViewerBridgeController({
     pushStatus,
     updateDirtyGridDocument,
     updateGridMenuState,
-    updateHoveredGridRow,
     writeClipboardText,
     writeGridPerfMetric,
   });

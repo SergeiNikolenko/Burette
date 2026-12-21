@@ -4,8 +4,8 @@
 // License: compute/semiempirical/licenses/PYSEQM-BSD-3-CLAUSE.txt.
 
 use super::{
-    rm1_rotated_pair_integrals, rm1_sp_overlap, semiempirical_nuclear_repulsion_energy,
-    semiempirical_parameters, solve_closed_shell_scf_with_eigensolver,
+    require_semiempirical_parameters, rm1_rotated_pair_integrals, rm1_sp_overlap,
+    semiempirical_nuclear_repulsion_energy, solve_closed_shell_scf_with_eigensolver,
     symmetric_eigendecomposition, SemiempiricalError, SemiempiricalMethod, SemiempiricalMolecule,
     SemiempiricalScfOptions, SemiempiricalScfResult,
 };
@@ -44,9 +44,9 @@ pub fn rm1_fock_pairs(
         for right_index in (left_index + 1)..molecule.atoms.len() {
             let left_atom = &molecule.atoms[left_index];
             let right_atom = &molecule.atoms[right_index];
-            let left = semiempirical_parameters(molecule.method, left_atom.atomic_number).unwrap();
+            let left = require_semiempirical_parameters(molecule.method, left_atom.atomic_number)?;
             let right =
-                semiempirical_parameters(molecule.method, right_atom.atomic_number).unwrap();
+                require_semiempirical_parameters(molecule.method, right_atom.atomic_number)?;
             let pair = rm1_rotated_pair_integrals(
                 left,
                 right,
@@ -235,7 +235,7 @@ fn build_core_hamiltonian(
     let n = molecule.orbital_count;
     let mut core = vec![0.0; n * n];
     for (atom_index, atom) in molecule.atoms.iter().enumerate() {
-        let parameters = semiempirical_parameters(molecule.method, atom.atomic_number).unwrap();
+        let parameters = require_semiempirical_parameters(molecule.method, atom.atomic_number)?;
         let start = molecule.orbital_offsets[atom_index];
         core[start * n + start] = parameters.uss_ev;
         for orbital in 1..usize::from(parameters.orbital_count) {
@@ -248,9 +248,9 @@ fn build_core_hamiltonian(
         for right_index in (left_index + 1)..molecule.atoms.len() {
             let left_atom = &molecule.atoms[left_index];
             let right_atom = &molecule.atoms[right_index];
-            let left = semiempirical_parameters(molecule.method, left_atom.atomic_number).unwrap();
+            let left = require_semiempirical_parameters(molecule.method, left_atom.atomic_number)?;
             let right =
-                semiempirical_parameters(molecule.method, right_atom.atomic_number).unwrap();
+                require_semiempirical_parameters(molecule.method, right_atom.atomic_number)?;
             let left_start = molecule.orbital_offsets[left_index];
             let right_start = molecule.orbital_offsets[right_index];
             let overlap = rm1_sp_overlap(
@@ -322,7 +322,7 @@ fn build_fock(
     let n = molecule.orbital_count;
     let mut fock = core.to_vec();
     for (atom_index, atom) in molecule.atoms.iter().enumerate() {
-        let parameters = semiempirical_parameters(molecule.method, atom.atomic_number).unwrap();
+        let parameters = require_semiempirical_parameters(molecule.method, atom.atomic_number)?;
         let start = molecule.orbital_offsets[atom_index];
         let p_ss = density[start * n + start];
         if parameters.orbital_count == 1 {

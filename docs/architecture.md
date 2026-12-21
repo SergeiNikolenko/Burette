@@ -1,10 +1,10 @@
 # Burette Architecture
 
-Burette is a windowed macOS desktop app built on a Tauri
-shell, plus a Swift Finder Quick Look extension, a source-built iPhone preview
-app, a hosted public plugin, and a packaged agent plugin — all for molecular
-structure files. The same Tauri shell also ships for Linux; the platform split
-is described below and in [Burette on Linux](linux.md).
+Burette is a windowed desktop app for macOS, Linux, and Windows built on a
+Tauri shell, plus a Swift macOS Finder Quick Look extension, a source-built
+iPhone preview app, a hosted public plugin, and packaged agent and cloud
+plugins — all for molecular structure files. The platform split is described
+below and in [Burette on Linux](linux.md) and [Burette on Windows](windows.md).
 
 ## Repository Boundaries
 
@@ -16,6 +16,11 @@ is described below and in [Burette on Linux](linux.md).
   `src/bin/burette-compute-dev-backend.rs`).
 - `apps/burette-public-plugin/` owns the hosted public plugin: the Next.js
   app, public MCP endpoint, and submission metadata deployed to Vercel.
+- `apps/molecular-frame/` owns the shared 2D molecular editor and 3D switch
+  (`@burette/molecular-frame`), including its Rust/WASM core, staged into the
+  desktop app and packaged agent shell.
+- `apps/burette-embed/` owns the standalone static embeddable 3D viewer
+  (`@burette/embed`) consumed by `apps/molecular-frame` and external web hosts.
 - `PreviewExtension/` owns the Swift Quick Look extension.
 - `PreviewExtension/Web/` owns the bundled web runtime used inside Finder
   previews and mirrored into the packaged agent plugin.
@@ -31,6 +36,8 @@ is described below and in [Burette on Linux](linux.md).
   and `ketcher-agent-contract` (shared Ketcher agent types).
 - `plugins/burette-agent/` owns the packaged Codex agent plugin: skills, MCP
   registrations, and generated runtime copies.
+- `plugins/burette-cloud/` owns the cloud-only Codex plugin package
+  (`burette-cloud-viewer`) backed by the hosted public MCP endpoint.
 - `Burette.xcodeproj` owns the Swift build targets: `BurettePreview`,
   `BuretteThumbnail`, and `BuretteMobile`. The macOS app itself is built by
   Tauri through `scripts/build.sh`, not by an Xcode app target.
@@ -316,19 +323,21 @@ build/Burette.app/Contents/PlugIns/BuretteThumbnail.appex
 Keep the identifiers stable unless doing an explicit Quick Look registration
 migration.
 
-## Linux Platform Boundary
+## Linux And Windows Platform Boundaries
 
-Linux builds compile the same Rust crate and frontend. AppKit, Quick Look,
-Sparkle and Metal code sits behind `#[cfg(target_os = "macos")]`, and each
-macOS-only command keeps its name with a Linux branch: a working equivalent
-(freedesktop Trash, Secret Service, GTK clipboard, desktop notifications,
-`systemd-inhibit`) or an `unsupported` result the frontend handles (native
-context-menu controls, tab and file drag, tab thumbnails). The frontend reads
-the platform once from `lib/platform.ts` and marks the shell with
-`data-platform`, which drives the opaque Linux surfaces, the leading chrome
-inset and Ctrl/Super shortcut labels. `tauri.linux.conf.json` overlays the
-bundle targets, Linux packaging files and resources; `scripts/build-linux.sh`
-builds the bundles.
+Linux and Windows builds compile the same Rust crate and frontend. AppKit,
+Quick Look, Sparkle and Metal code sits behind `#[cfg(target_os = "macos")]`,
+and each macOS-only command keeps its name with platform branches: working
+equivalents (freedesktop Trash / Windows Recycle Bin, Secret Service / Windows
+Credential Manager, platform clipboard and notifications, `systemd-inhibit` /
+`SetThreadExecutionState`) or an `unsupported` result the frontend handles
+(native context-menu controls, tab drag-out, tab hover thumbnails). The
+frontend reads the platform once from `lib/platform.ts` and marks the shell
+with `data-platform`, driving opaque surfaces, leading chrome insets and
+platform shortcut labels. `tauri.linux.conf.json` + `scripts/build-linux.sh`
+build Linux bundles (`deb`, `rpm`, `AppImage`); `tauri.windows.conf.json` +
+`scripts/build-windows.sh` build the Windows NSIS installer. See
+[Burette on Linux](linux.md) and [Burette on Windows](windows.md).
 
 ## Documentation Graph
 

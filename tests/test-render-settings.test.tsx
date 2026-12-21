@@ -56,14 +56,14 @@ test("numeric edits preserve bounds and default values through the shared input"
 test("selected atoms and multiline rules remain editable without replacing unrelated rendering options", async () => {
   await fixture(async (mount, changes) => {
     await fill(mount.querySelector('[aria-label="Find render settings"]')!, "highlight rules");
-    await act(async () => window.dispatchEvent(new CustomEvent("burette:xyzrender-selection", { detail: [{ label: "Ligand", atoms: "1-4" }] })));
+    await act(async () => window.dispatchEvent(new CustomEvent("burette:xyzrender-atom-selection", { detail: [{ label: "Ligand", atoms: "1-4" }] })));
     await click(button(mount, "Use selected atoms"));
     expect(changes.at(-1)?.extraArguments).toBe('--unrelated "2" --hl "1-4" "steelblue"');
     const input = field(mount, "Highlight rules") as unknown as HTMLTextAreaElement;
     await fill(input, "1-4 red\n5 blue");
     await act(async () => input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
     expect(changes.at(-1)?.extraArguments).toBe('--unrelated "2" --hl "1-4" "red" --hl "5" "blue"');
-    await act(async () => window.dispatchEvent(new CustomEvent("burette:xyzrender-selection", { detail: [{ label: "A", atoms: "1" }, { label: "B", atoms: "2" }] })));
+    await act(async () => window.dispatchEvent(new CustomEvent("burette:xyzrender-atom-selection", { detail: [{ label: "A", atoms: "1" }, { label: "B", atoms: "2" }] })));
     expect(mount.textContent).not.toContain("Use selected atoms");
   });
 });

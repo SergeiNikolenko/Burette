@@ -60,7 +60,9 @@ pub fn pm6_local_d_overlap(
         )
     };
     let (dd_sigma, dd_pi, dd_delta) = if right.has_d_orbitals() {
-        let right_d_n = d_quantum_number(right.atomic_number).unwrap();
+        let right_d_n = d_quantum_number(right.atomic_number).ok_or_else(|| {
+            SemiempiricalError::InvalidInput("PM6 d-shell quantum number is unavailable".into())
+        })?;
         (
             reduced_sto_overlap(
                 left_d_n,

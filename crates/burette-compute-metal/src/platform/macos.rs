@@ -459,7 +459,10 @@ impl MetalHost {
         )?;
         let degrees = read_buffer::<u64>(&degree_buffer, record_count, "degree")?;
         let row_offsets = prefix_offsets(&degrees, record_count, options.max_undirected_edges())?;
-        let directed_entries = *row_offsets.last().expect("offsets include zero");
+        let directed_entries = row_offsets
+            .last()
+            .copied()
+            .ok_or_else(|| MetalRuntimeError::Dispatch("Metal CSR row offsets are empty".into()))?;
         admit_memory(record_count, directed_entries, options.max_memory_bytes())?;
         if directed_entries == 0 {
             return SymmetricCsr::try_new(row_offsets, Vec::new())
@@ -3483,24 +3486,19 @@ fn prefix_offsets(
     max_edges: u64,
 ) -> Result<Vec<u64>, MetalRuntimeError> {
     let mut offsets = Vec::with_capacity(record_count + 1);
-    offsets.push(0_u64);
+    let mut directed = 0_u64;
+    offsets.push(directed);
     for degree in degrees {
         if *degree >= record_count as u64 {
             return Err(MetalRuntimeError::Dispatch(
                 "Metal degree exceeds the loop-free graph bound".into(),
             ));
         }
-        offsets.push(
-            offsets
-                .last()
-                .unwrap()
-                .checked_add(*degree)
-                .ok_or_else(|| {
-                    MetalRuntimeError::ResourceLimit("CSR directed entry count overflowed".into())
-                })?,
-        );
+        directed = directed.checked_add(*degree).ok_or_else(|| {
+            MetalRuntimeError::ResourceLimit("CSR directed entry count overflowed".into())
+        })?;
+        offsets.push(directed);
     }
-    let directed = *offsets.last().unwrap();
     if !directed.is_multiple_of(2) {
         return Err(MetalRuntimeError::Dispatch(
             "Metal degree sum is not symmetric".into(),

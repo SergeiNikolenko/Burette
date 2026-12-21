@@ -498,59 +498,63 @@ pub(crate) async fn write_base64_file(request: WriteBase64FileRequest) -> Result
 }
 
 #[tauri::command]
-pub(crate) fn export_diagnostics_bundle<R: Runtime>(
+pub(crate) async fn export_diagnostics_bundle<R: Runtime>(
     app: tauri::AppHandle<R>,
     output_path: String,
     performance_marks: Vec<DiagnosticPerformanceMark>,
     recent_errors: Vec<DiagnosticRecentError>,
 ) -> Result<String, String> {
-    let started = SystemTime::now();
-    let cache_dir = app.path().app_cache_dir().map_err(|err| err.to_string())?;
-    fs::create_dir_all(&cache_dir).map_err(|err| err.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = SystemTime::now();
+        let cache_dir = app.path().app_cache_dir().map_err(|err| err.to_string())?;
+        fs::create_dir_all(&cache_dir).map_err(|err| err.to_string())?;
 
-    let output_dir = PathBuf::from(output_path);
-    if output_dir.exists() {
-        return Err("Diagnostics bundle path already exists".into());
-    }
-    fs::create_dir_all(&output_dir).map_err(|err| err.to_string())?;
+        let output_dir = PathBuf::from(output_path);
+        if output_dir.exists() {
+            return Err("Diagnostics bundle path already exists".into());
+        }
+        fs::create_dir_all(&output_dir).map_err(|err| err.to_string())?;
 
-    let app_log_path = cache_dir.join(APP_LOG_NAME);
-    copy_redacted_or_create_empty(&app_log_path, &output_dir.join("app-log.txt"))?;
-    // The live journal and the newest archive cover the recent session
-    // without copying the whole 50 MB history into the bundle.
-    for name in [
-        action_journal_archive_name(1),
-        ACTION_JOURNAL_NAME.to_string(),
-    ] {
-        copy_redacted_if_exists(&cache_dir.join(&name), &output_dir.join(&name))?;
-    }
-    let preview_trace_copied = copy_redacted_or_create_empty(
-        &cache_dir.join(PREVIEW_TRACE_FILE),
-        &output_dir.join(PREVIEW_TRACE_FILE),
-    )?;
+        let app_log_path = cache_dir.join(APP_LOG_NAME);
+        copy_redacted_or_create_empty(&app_log_path, &output_dir.join("app-log.txt"))?;
+        // The live journal and the newest archive cover the recent session
+        // without copying the whole 50 MB history into the bundle.
+        for name in [
+            action_journal_archive_name(1),
+            ACTION_JOURNAL_NAME.to_string(),
+        ] {
+            copy_redacted_if_exists(&cache_dir.join(&name), &output_dir.join(&name))?;
+        }
+        let preview_trace_copied = copy_redacted_or_create_empty(
+            &cache_dir.join(PREVIEW_TRACE_FILE),
+            &output_dir.join(PREVIEW_TRACE_FILE),
+        )?;
 
-    let copied_quicklook_logs = copy_quicklook_logs(&output_dir)?;
-    write_environment_info(&app, &output_dir)?;
-    write_size_report(&output_dir)?;
-    write_manifest(
-        &app,
-        &output_dir,
-        performance_marks,
-        recent_errors,
-        copied_quicklook_logs,
-        preview_trace_copied,
-    )?;
+        let copied_quicklook_logs = copy_quicklook_logs(&output_dir)?;
+        write_environment_info(&app, &output_dir)?;
+        write_size_report(&output_dir)?;
+        write_manifest(
+            &app,
+            &output_dir,
+            performance_marks,
+            recent_errors,
+            copied_quicklook_logs,
+            preview_trace_copied,
+        )?;
 
-    append_app_log(
-        &cache_dir,
-        "info",
-        "desktop",
-        "none",
-        "export_diagnostics_bundle",
-        elapsed_ms(started),
-        "Exported local diagnostics bundle",
-    )?;
-    Ok(output_dir.to_string_lossy().to_string())
+        append_app_log(
+            &cache_dir,
+            "info",
+            "desktop",
+            "none",
+            "export_diagnostics_bundle",
+            elapsed_ms(started),
+            "Exported local diagnostics bundle",
+        )?;
+        Ok(output_dir.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|err| format!("Diagnostics export task failed: {err}"))?
 }
 
 #[tauri::command]

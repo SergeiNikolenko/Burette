@@ -53,88 +53,94 @@ pub(crate) struct InlineComputeSourceRegistration {
 }
 
 #[tauri::command]
-pub(crate) fn compute_register_inline_source<R: Runtime>(
+pub(crate) async fn compute_register_inline_source<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, GridRuntimeRegistry>,
     request: InlineComputeSourceRequest,
 ) -> Result<InlineComputeSourceRegistration, String> {
-    let extension = request
-        .extension
-        .trim()
-        .trim_start_matches('.')
-        .to_ascii_lowercase();
-    if !matches!(extension.as_str(), "sdf" | "sd" | "smi" | "smiles") {
-        return Err("Native compute accepts inline SDF or SMILES sources".into());
-    }
-    if request.text.trim().is_empty() {
-        return Err("Native compute source is empty".into());
-    }
-    if request.text.len() > MAX_INLINE_COMPUTE_SOURCE_BYTES {
-        return Err("Native compute source exceeds the 64 MiB inline limit".into());
-    }
-
-    let document_id = format!("inline-compute-{}", Uuid::new_v4());
-    let runtime_dir = window
-        .app_handle()
-        .path()
-        .app_cache_dir()
-        .map_err(|error| error.to_string())?
-        .join("compute-inline")
-        .join(&document_id);
-    fs::create_dir_all(&runtime_dir).map_err(|error| error.to_string())?;
-    let grid_store = match build_grid_store_with_options(
-        &runtime_dir,
-        &extension,
-        request.text.as_bytes(),
-        &GridParseOptions {
-            include_single_sdf: true,
-            ..GridParseOptions::default()
-        },
-    ) {
-        Ok(Some(grid_store)) => grid_store,
-        Ok(None) => {
-            let _ = fs::remove_dir_all(&runtime_dir);
-            return Err(format!(
-                "{} does not contain a supported molecule",
-                request.title
-            ));
+    let app = window.app_handle().clone();
+    let window_label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<GridRuntimeRegistry>();
+        let extension = request
+            .extension
+            .trim()
+            .trim_start_matches('.')
+            .to_ascii_lowercase();
+        if !matches!(extension.as_str(), "sdf" | "sd" | "smi" | "smiles") {
+            return Err("Native compute accepts inline SDF or SMILES sources".into());
         }
-        Err(error) => {
-            let _ = fs::remove_dir_all(&runtime_dir);
-            return Err(format!(
-                "Cannot register {} for native compute: {error}",
-                request.title
-            ));
+        if request.text.trim().is_empty() {
+            return Err("Native compute source is empty".into());
         }
-    };
+        if request.text.len() > MAX_INLINE_COMPUTE_SOURCE_BYTES {
+            return Err("Native compute source exceeds the 64 MiB inline limit".into());
+        }
 
-    if !grid_store.summary.index_ready {
-        grid_store
-            .cancel_token
-            .store(true, std::sync::atomic::Ordering::Relaxed);
-        let _ = fs::remove_dir_all(&runtime_dir);
-        return Err(
-            "Inline compute currently accepts at most 192 molecule records per operation".into(),
-        );
-    }
+        let document_id = format!("inline-compute-{}", Uuid::new_v4());
+        let runtime_dir = app
+            .path()
+            .app_cache_dir()
+            .map_err(|error| error.to_string())?
+            .join("compute-inline")
+            .join(&document_id);
+        fs::create_dir_all(&runtime_dir).map_err(|error| error.to_string())?;
+        let grid_store = match build_grid_store_with_options(
+            &runtime_dir,
+            &extension,
+            request.text.as_bytes(),
+            &GridParseOptions {
+                include_single_sdf: true,
+                ..GridParseOptions::default()
+            },
+        ) {
+            Ok(Some(grid_store)) => grid_store,
+            Ok(None) => {
+                let _ = fs::remove_dir_all(&runtime_dir);
+                return Err(format!(
+                    "{} does not contain a supported molecule",
+                    request.title
+                ));
+            }
+            Err(error) => {
+                let _ = fs::remove_dir_all(&runtime_dir);
+                return Err(format!(
+                    "Cannot register {} for native compute: {error}",
+                    request.title
+                ));
+            }
+        };
 
-    let record_count = grid_store.summary.records_indexed;
-    let namespaced_document_id = runtime_document_id(window.label(), &document_id);
-    if let Err(error) = registry.register(
-        &namespaced_document_id,
-        grid_store.database_path,
-        grid_store.summary.format,
-        grid_store.cancel_token,
-        grid_store.ingest_worker,
-    ) {
-        let _ = fs::remove_dir_all(&runtime_dir);
-        return Err(error);
-    }
-    Ok(InlineComputeSourceRegistration {
-        document_id,
-        source_indexes: (0..record_count).collect(),
-        record_count,
+        if !grid_store.summary.index_ready {
+            grid_store
+                .cancel_token
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = fs::remove_dir_all(&runtime_dir);
+            return Err(
+                "Inline compute currently accepts at most 192 molecule records per operation"
+                    .into(),
+            );
+        }
+
+        let record_count = grid_store.summary.records_indexed;
+        let namespaced_document_id = runtime_document_id(&window_label, &document_id);
+        if let Err(error) = registry.register(
+            &namespaced_document_id,
+            grid_store.database_path,
+            grid_store.summary.format,
+            grid_store.cancel_token,
+            grid_store.ingest_worker,
+        ) {
+            let _ = fs::remove_dir_all(&runtime_dir);
+            return Err(error);
+        }
+        Ok(InlineComputeSourceRegistration {
+            document_id,
+            source_indexes: (0..record_count).collect(),
+            record_count,
+        })
     })
+    .await
+    .map_err(|err| format!("Inline compute source registration task failed: {err}"))?
 }
 
 #[tauri::command]

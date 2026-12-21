@@ -14,10 +14,6 @@ const MAX_COMMITTED_JOB_ROWS: usize = 4_096;
 const MAX_RECONCILIATION_JSON_BYTES: usize = 64 * MAX_CONTROL_FRAME_BYTES;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[allow(
-    dead_code,
-    reason = "the startup snapshot repository consumes this state in the next integration slice"
-)]
 pub(crate) struct SnapshotReconciliationState {
     pub(crate) intents: Vec<SnapshotIntentRecord>,
     pub(crate) committed_sources: BTreeMap<Uuid, MolecularSnapshotRef>,
@@ -27,10 +23,6 @@ impl ComputeStore {
     /// Captures the complete bounded database side of startup reconciliation in
     /// one SQLite snapshot. The coordinator holds the process root lease and is
     /// not yet accepting submissions when this method is called.
-    #[allow(
-        dead_code,
-        reason = "the startup snapshot repository consumes this state in the next integration slice"
-    )]
     pub(crate) fn snapshot_reconciliation_state(
         &self,
     ) -> ComputeResult<SnapshotReconciliationState> {

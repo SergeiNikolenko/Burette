@@ -6,24 +6,32 @@ const VIEWER_CACHE_DIR: &str = "viewer";
 const PRESERVED_VIEWER_CACHE_ENTRY: &str = "assets";
 
 #[tauri::command]
-pub(crate) fn clear_preview_cache<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+pub(crate) async fn clear_preview_cache<R: Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<(), String> {
     let base = app
         .path()
         .app_cache_dir()
         .map_err(|err| err.to_string())?
         .join(VIEWER_CACHE_DIR);
-    clear_preview_cache_dir(&base)
+    tauri::async_runtime::spawn_blocking(move || clear_preview_cache_dir(&base))
+        .await
+        .map_err(|err| format!("Clearing preview cache task failed: {err}"))?
 }
 
 /// Bytes that `clear_preview_cache` would free.
 #[tauri::command]
-pub(crate) fn preview_cache_size<R: Runtime>(app: tauri::AppHandle<R>) -> Result<u64, String> {
+pub(crate) async fn preview_cache_size<R: Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<u64, String> {
     let base = app
         .path()
         .app_cache_dir()
         .map_err(|err| err.to_string())?
         .join(VIEWER_CACHE_DIR);
-    Ok(preview_cache_dir_size(&base))
+    tauri::async_runtime::spawn_blocking(move || preview_cache_dir_size(&base))
+        .await
+        .map_err(|err| format!("Measuring preview cache task failed: {err}"))
 }
 
 fn preview_cache_dir_size(base: &Path) -> u64 {

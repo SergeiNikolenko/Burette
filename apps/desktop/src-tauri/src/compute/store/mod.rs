@@ -21,15 +21,7 @@ mod schema;
 mod snapshot_intents;
 mod snapshot_reconciliation;
 
-#[allow(
-    unused_imports,
-    reason = "the submit coordinator consumes the typed intent record after snapshot wiring"
-)]
 pub(crate) use snapshot_intents::{SnapshotIntentDraft, SnapshotIntentRecord, SnapshotIntentState};
-#[allow(
-    unused_imports,
-    reason = "the snapshot repository consumes the reconciliation state after filesystem wiring"
-)]
 pub(crate) use snapshot_reconciliation::SnapshotReconciliationState;
 
 const DESKTOP_OWNER_PRINCIPAL: &str = "desktop";
@@ -83,10 +75,6 @@ impl ComputeStore {
         self.database_path.as_path()
     }
 
-    #[allow(
-        dead_code,
-        reason = "the Stage 4 artifact publisher owns descriptor-relative access below this root"
-    )]
     pub(crate) fn artifact_root(&self) -> ComputeResult<PathBuf> {
         self.root_lease.verify_path_identity()?;
         Ok(self.root_lease.compute_root().join("artifacts"))

@@ -1,10 +1,12 @@
 use burette_compute_core::{
-    DistanceGeometryOptimizationOptions, DistanceGeometryOptimizationStatus, MmffAngleTerm,
-    MmffBondTerm, MmffElectrostaticTerm, MmffOptimizerKind, MmffOutOfPlaneTerm, MmffParameters,
-    MmffStretchBendTerm, MmffTorsionTerm, MmffVanDerWaalsTerm, MmffVariant,
+    DistanceGeometryOptimizationOptions, MmffAngleTerm, MmffBondTerm, MmffElectrostaticTerm,
+    MmffOptimizerKind, MmffOutOfPlaneTerm, MmffParameters, MmffStretchBendTerm, MmffTorsionTerm,
+    MmffVanDerWaalsTerm, MmffVariant,
 };
 use burette_compute_metal::MetalMmffOptimization;
 use burette_compute_protocol::MAX_PACK_BYTES;
+
+use super::binary_codec::{dg_status, dg_status_tag, push_f32, push_u32, push_u64, Cursor};
 
 const INPUT_MAGIC: &[u8; 4] = b"BMF1";
 const OUTPUT_MAGIC: &[u8; 4] = b"BMO1";
@@ -146,33 +148,34 @@ pub(super) fn encode_input(
 }
 
 pub(super) fn decode_input(input: &[u8]) -> Result<OwnedMmffInput, String> {
-    let mut cursor = Cursor::new(input);
-    cursor.magic(INPUT_MAGIC)?;
-    let variant = variant(cursor.u32()?)?;
-    let atom_count = cursor.u32()?;
-    let conformer_count = cursor.u32()?;
-    let max_iterations = cursor.u32()?;
-    let history_size = u8::try_from(cursor.u32()?).map_err(|_| "MMFF history size is invalid")?;
+    let mut cursor = Cursor::new(input, "MMFF");
+    cursor.check_magic(INPUT_MAGIC)?;
+    let variant = variant(cursor.read_u32()?)?;
+    let atom_count = cursor.read_u32()?;
+    let conformer_count = cursor.read_u32()?;
+    let max_iterations = cursor.read_u32()?;
+    let history_size =
+        u8::try_from(cursor.read_u32()?).map_err(|_| "MMFF history size is invalid")?;
     let max_line_search_steps =
-        u8::try_from(cursor.u32()?).map_err(|_| "MMFF line-search limit is invalid")?;
-    if cursor.u32()? != 0 {
+        u8::try_from(cursor.read_u32()?).map_err(|_| "MMFF line-search limit is invalid")?;
+    if cursor.read_u32()? != 0 {
         return Err("MMFF input reserved field is non-zero".into());
     }
     let options = DistanceGeometryOptimizationOptions {
         max_iterations,
         history_size,
-        gradient_tolerance: cursor.f32()?,
-        relative_step_tolerance: cursor.f32()?,
-        armijo_coefficient: cursor.f32()?,
+        gradient_tolerance: cursor.read_finite_f32()?,
+        relative_step_tolerance: cursor.read_finite_f32()?,
+        armijo_coefficient: cursor.read_finite_f32()?,
         max_line_search_steps,
-        max_step_factor: cursor.f32()?,
+        max_step_factor: cursor.read_finite_f32()?,
     }
     .validate()
     .map_err(|error| error.to_string())?;
-    let max_memory_bytes = cursor.u64()?;
+    let max_memory_bytes = cursor.read_u64()?;
     let mut counts = [0_u64; 7];
     for count in &mut counts {
-        *count = cursor.u64()?;
+        *count = cursor.read_u64()?;
     }
     let position_count = u64::from(atom_count)
         .checked_mul(u64::from(conformer_count))
@@ -182,13 +185,13 @@ pub(super) fn decode_input(input: &[u8]) -> Result<OwnedMmffInput, String> {
     }
     let mut positions = Vec::with_capacity(position_count as usize);
     for _ in 0..position_count {
-        positions.push([cursor.f32()?, cursor.f32()?, cursor.f32()?, cursor.f32()?]);
+        positions.push(cursor.read_position()?);
     }
     let mut groups = Vec::with_capacity(7);
     for count in counts {
         let mut group = Vec::with_capacity(count as usize);
         for _ in 0..count {
-            group.push(cursor.term()?);
+            group.push(read_term(&mut cursor)?);
         }
         groups.push(group);
     }
@@ -313,7 +316,7 @@ pub(super) fn encode_output(
         push_f32(&mut output, result.energies[index]);
         push_f32(&mut output, result.scaled_gradient_maxima[index]);
         push_u32(&mut output, result.iterations[index]);
-        push_u32(&mut output, status_tag(result.statuses[index]));
+        push_u32(&mut output, dg_status_tag(result.statuses[index]));
         push_u32(&mut output, optimizer_tag(result.optimizers[index]));
     }
     Ok(output)
@@ -323,11 +326,11 @@ pub(super) fn decode_output(
     output: &[u8],
     gpu_time_ms: u64,
 ) -> Result<MetalMmffOptimization, String> {
-    let mut cursor = Cursor::new(output);
-    cursor.magic(OUTPUT_MAGIC)?;
-    let atom_count = cursor.u32()? as usize;
-    let conformer_count = cursor.u32()? as usize;
-    if cursor.u32()? != 0 || atom_count == 0 || conformer_count == 0 {
+    let mut cursor = Cursor::new(output, "MMFF");
+    cursor.check_magic(OUTPUT_MAGIC)?;
+    let atom_count = cursor.read_u32()? as usize;
+    let conformer_count = cursor.read_u32()? as usize;
+    if cursor.read_u32()? != 0 || atom_count == 0 || conformer_count == 0 {
         return Err("MMFF output header is invalid".into());
     }
     let position_count = atom_count
@@ -338,7 +341,7 @@ pub(super) fn decode_output(
     }
     let mut positions = Vec::with_capacity(position_count);
     for _ in 0..position_count {
-        positions.push([cursor.f32()?, cursor.f32()?, cursor.f32()?, cursor.f32()?]);
+        positions.push(cursor.read_position()?);
     }
     let mut energies = Vec::with_capacity(conformer_count);
     let mut scaled_gradient_maxima = Vec::with_capacity(conformer_count);
@@ -346,11 +349,11 @@ pub(super) fn decode_output(
     let mut statuses = Vec::with_capacity(conformer_count);
     let mut optimizers = Vec::with_capacity(conformer_count);
     for _ in 0..conformer_count {
-        energies.push(cursor.f32()?);
-        scaled_gradient_maxima.push(cursor.f32()?);
-        iterations.push(cursor.u32()?);
-        statuses.push(status(cursor.u32()?)?);
-        optimizers.push(optimizer(cursor.u32()?)?);
+        energies.push(cursor.read_finite_f32()?);
+        scaled_gradient_maxima.push(cursor.read_finite_f32()?);
+        iterations.push(cursor.read_u32()?);
+        statuses.push(dg_status(cursor.read_u32()?, "MMFF")?);
+        optimizers.push(optimizer(cursor.read_u32()?)?);
     }
     Ok(MetalMmffOptimization {
         positions,
@@ -402,14 +405,11 @@ fn push_term(out: &mut Vec<u8>, atoms: [u32; 4], values: [f32; 8]) {
         push_f32(out, v);
     }
 }
-fn push_u32(out: &mut Vec<u8>, v: u32) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
-fn push_u64(out: &mut Vec<u8>, v: u64) {
-    out.extend_from_slice(&v.to_le_bytes());
-}
-fn push_f32(out: &mut Vec<u8>, v: f32) {
-    out.extend_from_slice(&v.to_le_bytes());
+fn read_term(cursor: &mut Cursor<'_>) -> Result<RawTerm, String> {
+    Ok(RawTerm {
+        atoms: cursor.read_u32_array()?,
+        values: cursor.read_finite_f32_array()?,
+    })
 }
 fn bool_value(v: f32) -> Result<bool, String> {
     if v == 0.0 {
@@ -433,23 +433,6 @@ fn variant(v: u32) -> Result<MmffVariant, String> {
         _ => Err("MMFF variant is invalid".into()),
     }
 }
-fn status_tag(v: DistanceGeometryOptimizationStatus) -> u32 {
-    match v {
-        DistanceGeometryOptimizationStatus::ConvergedGradient => 0,
-        DistanceGeometryOptimizationStatus::ConvergedStep => 1,
-        DistanceGeometryOptimizationStatus::LineSearchExhausted => 2,
-        DistanceGeometryOptimizationStatus::MaxIterations => 3,
-    }
-}
-fn status(v: u32) -> Result<DistanceGeometryOptimizationStatus, String> {
-    match v {
-        0 => Ok(DistanceGeometryOptimizationStatus::ConvergedGradient),
-        1 => Ok(DistanceGeometryOptimizationStatus::ConvergedStep),
-        2 => Ok(DistanceGeometryOptimizationStatus::LineSearchExhausted),
-        3 => Ok(DistanceGeometryOptimizationStatus::MaxIterations),
-        _ => Err("MMFF status is invalid".into()),
-    }
-}
 fn optimizer_tag(v: MmffOptimizerKind) -> u32 {
     match v {
         MmffOptimizerKind::Bfgs => 0,
@@ -464,62 +447,10 @@ fn optimizer(v: u32) -> Result<MmffOptimizerKind, String> {
     }
 }
 
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    offset: usize,
-}
-impl<'a> Cursor<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, offset: 0 }
-    }
-    fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
-        let end = self
-            .offset
-            .checked_add(N)
-            .filter(|end| *end <= self.bytes.len())
-            .ok_or("MMFF payload is truncated")?;
-        let value = self.bytes[self.offset..end]
-            .try_into()
-            .expect("fixed slice");
-        self.offset = end;
-        Ok(value)
-    }
-    fn magic(&mut self, expected: &[u8; 4]) -> Result<(), String> {
-        if self.array::<4>()? == *expected {
-            Ok(())
-        } else {
-            Err("MMFF operation magic is invalid".into())
-        }
-    }
-    fn u32(&mut self) -> Result<u32, String> {
-        Ok(u32::from_le_bytes(self.array()?))
-    }
-    fn u64(&mut self) -> Result<u64, String> {
-        Ok(u64::from_le_bytes(self.array()?))
-    }
-    fn f32(&mut self) -> Result<f32, String> {
-        let value = f32::from_le_bytes(self.array()?);
-        value
-            .is_finite()
-            .then_some(value)
-            .ok_or_else(|| "MMFF payload contains non-finite float".into())
-    }
-    fn term(&mut self) -> Result<RawTerm, String> {
-        let mut atoms = [0; 4];
-        for atom in &mut atoms {
-            *atom = self.u32()?;
-        }
-        let mut values = [0.0; 8];
-        for value in &mut values {
-            *value = self.f32()?;
-        }
-        Ok(RawTerm { atoms, values })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use burette_compute_core::DistanceGeometryOptimizationStatus;
 
     fn parameters() -> MmffParameters {
         MmffParameters {

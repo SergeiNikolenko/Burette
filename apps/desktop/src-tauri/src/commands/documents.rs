@@ -283,28 +283,32 @@ pub(crate) enum OpenDocumentsMode {
 }
 
 #[tauri::command]
-pub(crate) fn pick_open_targets<R: Runtime>(
+pub(crate) async fn pick_open_targets<R: Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Vec<String>, String> {
-    #[cfg(target_os = "macos")]
-    {
-        pick_open_targets_macos(&app)
-    }
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        {
+            pick_open_targets_macos(&app)
+        }
 
-    #[cfg(not(target_os = "macos"))]
-    {
-        let files = app
-            .dialog()
-            .file()
-            .set_title("Open Structures")
-            .blocking_pick_files()
-            .unwrap_or_default();
-        Ok(files
-            .into_iter()
-            .filter_map(|path| path.into_path().ok())
-            .map(|path| path.to_string_lossy().to_string())
-            .collect())
-    }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let files = app
+                .dialog()
+                .file()
+                .set_title("Open Structures")
+                .blocking_pick_files()
+                .unwrap_or_default();
+            Ok(files
+                .into_iter()
+                .filter_map(|path| path.into_path().ok())
+                .map(|path| path.to_string_lossy().to_string())
+                .collect())
+        }
+    })
+    .await
+    .map_err(|err| format!("Open dialog task failed: {err}"))?
 }
 
 #[tauri::command]
@@ -1150,58 +1154,67 @@ fn expand_project_structure_targets_with_metadata(
 }
 
 #[tauri::command]
-pub(crate) fn open_delimited_grid_document<R: Runtime>(
+pub(crate) async fn open_delimited_grid_document<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: tauri::WebviewWindow<R>,
-    registry: tauri::State<'_, OpenDocumentRegistry>,
     request: DelimitedGridOpenRequest,
     preferences: ViewerPreferences,
     open_state_revision: u64,
 ) -> Result<ViewerDocument, String> {
-    let path = PathBuf::from(request.path);
-    let claimed_path = path.clone();
-    open_with_provisional_claim(
-        &registry,
-        window.label(),
-        &claimed_path,
-        open_state_revision,
-        None,
-        |_| {
-            open_document_with_grid_options(
-                &app,
-                window.label(),
-                path,
-                &preferences,
-                None,
-                &GridParseOptions {
-                    smiles_column: Some(request.smiles_column),
-                    ..GridParseOptions::default()
-                },
-            )
-        },
-    )
+    let window_label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<OpenDocumentRegistry>();
+        let path = PathBuf::from(request.path);
+        let claimed_path = path.clone();
+        open_with_provisional_claim(
+            &registry,
+            &window_label,
+            &claimed_path,
+            open_state_revision,
+            None,
+            |_| {
+                open_document_with_grid_options(
+                    &app,
+                    &window_label,
+                    path,
+                    &preferences,
+                    None,
+                    &GridParseOptions {
+                        smiles_column: Some(request.smiles_column),
+                        ..GridParseOptions::default()
+                    },
+                )
+            },
+        )
+    })
+    .await
+    .map_err(|err| format!("Delimited grid loading task failed: {err}"))?
 }
 
 #[tauri::command]
-pub(crate) fn read_structure_text(path: String) -> Result<String, String> {
-    let input_path = PathBuf::from(&path);
-    let extension = structure_path_extension(&input_path);
-    let supported = supported_structure_extensions()?;
-    if !supported.contains(&extension) {
-        return Err(format!("Unsupported structure extension: {extension}"));
-    }
-    let metadata =
-        fs::metadata(&input_path).map_err(|err| format!("{}: {err}", input_path.display()))?;
-    if !metadata.is_file() {
-        return Err(format!("{} is not a file", input_path.display()));
-    }
-    if metadata.len() > KETCHER_IMPORT_MAX_STRUCTURE_FILE_SIZE {
-        return Err(format!(
-            "{} is too large for the molecular editor",
-            input_path.display()
-        ));
-    }
-    fs::read_to_string(&input_path).map_err(|err| format!("{}: {err}", input_path.display()))
+pub(crate) async fn read_structure_text(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let input_path = PathBuf::from(&path);
+        let extension = structure_path_extension(&input_path);
+        let supported = supported_structure_extensions()?;
+        if !supported.contains(&extension) {
+            return Err(format!("Unsupported structure extension: {extension}"));
+        }
+        let metadata =
+            fs::metadata(&input_path).map_err(|err| format!("{}: {err}", input_path.display()))?;
+        if !metadata.is_file() {
+            return Err(format!("{} is not a file", input_path.display()));
+        }
+        if metadata.len() > KETCHER_IMPORT_MAX_STRUCTURE_FILE_SIZE {
+            return Err(format!(
+                "{} is too large for the molecular editor",
+                input_path.display()
+            ));
+        }
+        fs::read_to_string(&input_path).map_err(|err| format!("{}: {err}", input_path.display()))
+    })
+    .await
+    .map_err(|err| format!("Reading structure text task failed: {err}"))?
 }
 
 #[tauri::command]
@@ -1785,33 +1798,37 @@ pub(crate) fn open_text_structure<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn fetch_remote_structure(
+pub(crate) async fn fetch_remote_structure(
     request: FetchRemoteStructureRequest,
 ) -> Result<FetchRemoteStructureResult, String> {
-    let parsed =
-        url::Url::parse(request.url.trim()).map_err(|err| format!("Invalid URL: {err}"))?;
-    match parsed.scheme() {
-        "http" | "https" => {}
-        _ => return Err("Structure fetch supports only http and https URLs".to_string()),
-    }
-    reject_private_fetch_target(&parsed)?;
-    let title = remote_structure_title(&parsed);
-    let extension = remote_structure_extension(&title)?;
-    let text = super::database::http::fetch_text(
-        &super::database::http::DatabaseRequest::get(parsed.as_str())
-            .with_timeout(30)
-            .with_max_bytes(KETCHER_IMPORT_MAX_STRUCTURE_FILE_SIZE),
-    )?;
-    if text.trim().is_empty() {
-        return Err("Fetched structure is empty".to_string());
-    }
-    Ok(FetchRemoteStructureResult {
-        url: parsed.to_string(),
-        title,
-        extension,
-        byte_count: text.len() as u64,
-        text,
+    tauri::async_runtime::spawn_blocking(move || {
+        let parsed =
+            url::Url::parse(request.url.trim()).map_err(|err| format!("Invalid URL: {err}"))?;
+        match parsed.scheme() {
+            "http" | "https" => {}
+            _ => return Err("Structure fetch supports only http and https URLs".to_string()),
+        }
+        reject_private_fetch_target(&parsed)?;
+        let title = remote_structure_title(&parsed);
+        let extension = remote_structure_extension(&title)?;
+        let text = super::database::http::fetch_text(
+            &super::database::http::DatabaseRequest::get(parsed.as_str())
+                .with_timeout(30)
+                .with_max_bytes(KETCHER_IMPORT_MAX_STRUCTURE_FILE_SIZE),
+        )?;
+        if text.trim().is_empty() {
+            return Err("Fetched structure is empty".to_string());
+        }
+        Ok(FetchRemoteStructureResult {
+            url: parsed.to_string(),
+            title,
+            extension,
+            byte_count: text.len() as u64,
+            text,
+        })
     })
+    .await
+    .map_err(|err| format!("Remote structure fetch task failed: {err}"))?
 }
 
 fn open_text_structure_for_window_label<R: Runtime>(
@@ -1889,28 +1906,32 @@ pub(crate) async fn open_docking_document<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn open_merged_collection<R: Runtime>(
+pub(crate) async fn open_merged_collection<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: tauri::WebviewWindow<R>,
     request: MergedCollectionRequest,
     preferences: ViewerPreferences,
 ) -> Result<ViewerDocument, String> {
-    let _slot = MergeSlot::acquire()?;
-    let (extension, text) = merge_collection_files(&request.paths)?;
-    let output_directory = app
-        .path()
-        .app_cache_dir()
-        .map_err(|err| err.to_string())?
-        .join("viewer")
-        .join("merged")
-        .join(uuid::Uuid::new_v4().to_string());
-    with_generated_output(&output_directory, &extension, &text, |output_path| {
-        open_document_for_window(&app, window.label(), output_path, &preferences, None)
-            .map(|document| document.into_virtual())
+    tauri::async_runtime::spawn_blocking(move || {
+        let _slot = MergeSlot::acquire()?;
+        let (extension, text) = merge_collection_files(&request.paths)?;
+        let output_directory = app
+            .path()
+            .app_cache_dir()
+            .map_err(|err| err.to_string())?
+            .join("viewer")
+            .join("merged")
+            .join(uuid::Uuid::new_v4().to_string());
+        with_generated_output(&output_directory, &extension, &text, |output_path| {
+            open_document_for_window(&app, window.label(), output_path, &preferences, None)
+                .map(|document| document.into_virtual())
+        })
     })
+    .await
+    .map_err(|err| format!("Merged collection task failed: {err}"))?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn append_to_molecule_collection<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: tauri::WebviewWindow<R>,
@@ -1983,7 +2004,7 @@ pub(crate) fn append_to_molecule_collection<R: Runtime>(
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn create_molecule_collection<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: tauri::WebviewWindow<R>,
@@ -2059,95 +2080,114 @@ pub(crate) fn create_molecule_collection<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn save_molecule_collection_as<R: Runtime>(
+pub(crate) async fn save_molecule_collection_as<R: Runtime>(
     window: tauri::WebviewWindow<R>,
-    registry: tauri::State<'_, OpenDocumentRegistry>,
     path: String,
     output_path: String,
 ) -> Result<String, String> {
-    let input_path = PathBuf::from(&path)
-        .canonicalize_simplified()
-        .map_err(|err| format!("{path}: {err}"))?;
-    let extension = structure_path_extension(&input_path);
-    if collection_family(&extension).is_none() {
-        return Err(format!(
-            "{} is not a supported molecule collection",
-            input_path.display()
-        ));
-    }
-    let output = PathBuf::from(&output_path);
-    if !output.is_absolute() {
-        return Err("Save destination must be an absolute path".into());
-    }
-    if let Some(parent) = output.parent() {
-        fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
-    }
-    registry.with_write_permit(window.label(), &output, Some(&input_path), || {
-        copy_file_atomically(&input_path, &output)
-    })?;
-    Ok(output.to_string_lossy().to_string())
+    let app = window.app_handle().clone();
+    let window_label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<OpenDocumentRegistry>();
+        let input_path = PathBuf::from(&path)
+            .canonicalize_simplified()
+            .map_err(|err| format!("{path}: {err}"))?;
+        let extension = structure_path_extension(&input_path);
+        if collection_family(&extension).is_none() {
+            return Err(format!(
+                "{} is not a supported molecule collection",
+                input_path.display()
+            ));
+        }
+        let output = PathBuf::from(&output_path);
+        if !output.is_absolute() {
+            return Err("Save destination must be an absolute path".into());
+        }
+        if let Some(parent) = output.parent() {
+            fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
+        }
+        registry.with_write_permit(&window_label, &output, Some(&input_path), || {
+            copy_file_atomically(&input_path, &output)
+        })?;
+        Ok(output.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|err| format!("Saving molecule collection task failed: {err}"))?
 }
 
 #[tauri::command]
-pub(crate) fn replace_delimited_collection_cell<R: Runtime>(
+pub(crate) async fn replace_delimited_collection_cell<R: Runtime>(
     window: tauri::WebviewWindow<R>,
-    registry: tauri::State<'_, OpenDocumentRegistry>,
     request: ReplaceDelimitedCollectionCellRequest,
 ) -> Result<String, String> {
-    let path = PathBuf::from(&request.path)
-        .canonicalize_simplified()
-        .map_err(|err| format!("{}: {err}", request.path))?;
-    let separator = match structure_path_extension(&path).as_str() {
-        "csv" => ',',
-        "tsv" => '\t',
-        extension => {
-            return Err(format!(
-                "Editing one collection cell is not supported for {extension} files"
-            ))
-        }
-    };
-    let source = fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
-    let updated = replace_delimited_collection_cell_text(
-        &source,
-        separator,
-        request.row_number,
-        &request.column,
-        &request.value,
-    )?;
-    registry.with_save_as_permit(window.label(), &path, &path, || {
-        write_text_atomically(&path, &updated)
-    })?;
-    Ok(path.to_string_lossy().to_string())
+    let app = window.app_handle().clone();
+    let window_label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<OpenDocumentRegistry>();
+        let path = PathBuf::from(&request.path)
+            .canonicalize_simplified()
+            .map_err(|err| format!("{}: {err}", request.path))?;
+        let separator = match structure_path_extension(&path).as_str() {
+            "csv" => ',',
+            "tsv" => '\t',
+            extension => {
+                return Err(format!(
+                    "Editing one collection cell is not supported for {extension} files"
+                ))
+            }
+        };
+        let source =
+            fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+        let updated = replace_delimited_collection_cell_text(
+            &source,
+            separator,
+            request.row_number,
+            &request.column,
+            &request.value,
+        )?;
+        registry.with_save_as_permit(&window_label, &path, &path, || {
+            write_text_atomically(&path, &updated)
+        })?;
+        Ok(path.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|err| format!("Editing collection cell task failed: {err}"))?
 }
 
 #[tauri::command]
-pub(crate) fn save_text_as<R: Runtime>(
+pub(crate) async fn save_text_as<R: Runtime>(
     window: tauri::WebviewWindow<R>,
-    registry: tauri::State<'_, OpenDocumentRegistry>,
     text: String,
     output_path: String,
     source_path: Option<String>,
 ) -> Result<String, String> {
-    let output = PathBuf::from(&output_path);
-    if !output.is_absolute() {
-        return Err("Save destination must be an absolute path".into());
-    }
-    let source = source_path.map(PathBuf::from);
-    if source.as_ref().is_some_and(|path| !path.is_absolute()) {
-        return Err("Save source must be an absolute path".into());
-    }
-    if let Some(parent) = output.parent() {
-        fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
-    }
-    match source.as_deref() {
-        Some(source) => registry.with_save_as_permit(window.label(), &output, source, || {
-            write_text_atomically(&output, &text)
-        })?,
-        None => registry.with_write_permit(window.label(), &output, None, || {
-            write_text_atomically(&output, &text)
-        })?,
-    }
-    Ok(output.to_string_lossy().to_string())
+    let app = window.app_handle().clone();
+    let window_label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<OpenDocumentRegistry>();
+        let output = PathBuf::from(&output_path);
+        if !output.is_absolute() {
+            return Err("Save destination must be an absolute path".into());
+        }
+        let source = source_path.map(PathBuf::from);
+        if source.as_ref().is_some_and(|path| !path.is_absolute()) {
+            return Err("Save source must be an absolute path".into());
+        }
+        if let Some(parent) = output.parent() {
+            fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
+        }
+        match source.as_deref() {
+            Some(source) => registry.with_save_as_permit(&window_label, &output, source, || {
+                write_text_atomically(&output, &text)
+            })?,
+            None => registry.with_write_permit(&window_label, &output, None, || {
+                write_text_atomically(&output, &text)
+            })?,
+        }
+        Ok(output.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|err| format!("Saving text file task failed: {err}"))?
 }
 
 #[tauri::command]

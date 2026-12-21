@@ -48,7 +48,14 @@ export function TabHistoryPages({ tab, state, actions, isActive, retainedHistory
   }, [tab.id, orphaned]);
   const locations = [...new Set([...dirty, ...recent]), tab.location];
   const retainedVisits = pausedPage ? locations.filter(location => key(location) !== currentKey) : locations;
-  if (visited.length !== retainedVisits.length || visited.some((location, index) => location !== retainedVisits[index])) setVisited(retainedVisits);
+  useLayoutEffect(() => {
+    setVisited((current) => (
+      current.length === retainedVisits.length
+      && current.every((location, index) => location === retainedVisits[index])
+        ? current
+        : retainedVisits
+    ));
+  }, [retainedVisits]);
   // Keep surviving DOM nodes in a fixed order. Reordering an iframe ancestor
   // reloads its browsing context even when React preserves the keyed node.
   return [...locations].sort((a, b) => key(a).localeCompare(key(b))).map(location => {

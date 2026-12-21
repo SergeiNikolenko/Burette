@@ -1,8 +1,8 @@
 use super::{
     pm6_d_d_pair_integrals, pm6_d_hydrogen_pair_integrals, pm6_d_sp_pair_integrals,
-    pm6_full_parameters, pm6_local_d_overlap, pm6_one_center_d_fock, pm6_one_center_w_integrals,
-    pm6_two_center_d::pyseqm_orbital_rotation, rm1_rotated_pair_integrals, rm1_sp_overlap,
-    semiempirical_nuclear_repulsion_energy,
+    pm6_local_d_overlap, pm6_one_center_d_fock, pm6_one_center_w_integrals,
+    pm6_two_center_d::pyseqm_orbital_rotation, require_pm6_full_parameters,
+    rm1_rotated_pair_integrals, rm1_sp_overlap, semiempirical_nuclear_repulsion_energy,
     solve_closed_shell_scf_with_initial_density_and_eigensolver, symmetric_eigendecomposition,
     Pm6FullElementParameters, Rm1Evaluation, SemiempiricalElementParameters, SemiempiricalError,
     SemiempiricalMethod, SemiempiricalMolecule, SemiempiricalScfOptions,
@@ -251,8 +251,8 @@ pub fn pm6_fock_pairs(
         for right_index in (left_index + 1)..molecule.atoms.len() {
             let left_atom = &molecule.atoms[left_index];
             let right_atom = &molecule.atoms[right_index];
-            let left = pm6_full_parameters(left_atom.atomic_number).unwrap();
-            let right = pm6_full_parameters(right_atom.atomic_number).unwrap();
+            let left = require_pm6_full_parameters(left_atom.atomic_number)?;
+            let right = require_pm6_full_parameters(right_atom.atomic_number)?;
             let blocks = build_pair(
                 left,
                 right,
@@ -331,7 +331,7 @@ fn build_core(
     let n = molecule.orbital_count;
     let mut core = vec![0.0; n * n];
     for (atom_index, atom) in molecule.atoms.iter().enumerate() {
-        let parameters = pm6_full_parameters(atom.atomic_number).unwrap();
+        let parameters = require_pm6_full_parameters(atom.atomic_number)?;
         let start = molecule.orbital_offsets[atom_index];
         core[start * n + start] = parameters.uss_ev;
         for orbital in 1..usize::from(parameters.orbital_count.min(4)) {
@@ -363,8 +363,8 @@ fn build_core(
         for right_index in (left_index + 1)..molecule.atoms.len() {
             let left_atom = &molecule.atoms[left_index];
             let right_atom = &molecule.atoms[right_index];
-            let left = pm6_full_parameters(left_atom.atomic_number).unwrap();
-            let right = pm6_full_parameters(right_atom.atomic_number).unwrap();
+            let left = require_pm6_full_parameters(left_atom.atomic_number)?;
+            let right = require_pm6_full_parameters(right_atom.atomic_number)?;
             let overlap = pm6_overlap(
                 left,
                 right,
@@ -419,7 +419,7 @@ fn build_fock(
     let n = molecule.orbital_count;
     let mut fock = core.to_vec();
     for (atom_index, atom) in molecule.atoms.iter().enumerate() {
-        let parameters = pm6_full_parameters(atom.atomic_number).unwrap();
+        let parameters = require_pm6_full_parameters(atom.atomic_number)?;
         let start = molecule.orbital_offsets[atom_index];
         let p_ss = density[start * n + start];
         if parameters.orbital_count == 1 {
@@ -511,7 +511,7 @@ pub fn evaluate_pm6_with_accelerators(
     let core = build_core(molecule, &pairs)?;
     let mut initial_density = vec![0.0; molecule.orbital_count * molecule.orbital_count];
     for (atom_index, atom) in molecule.atoms.iter().enumerate() {
-        let parameters = pm6_full_parameters(atom.atomic_number).unwrap();
+        let parameters = require_pm6_full_parameters(atom.atomic_number)?;
         let start = molecule.orbital_offsets[atom_index];
         if parameters.orbital_count == 1 {
             initial_density[start * molecule.orbital_count + start] =

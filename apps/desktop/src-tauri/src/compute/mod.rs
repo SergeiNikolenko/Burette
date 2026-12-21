@@ -4,6 +4,8 @@ mod analysis_plan;
 mod analysis_snapshot;
 mod artifact_publisher;
 mod artifact_reader;
+#[cfg(target_os = "macos")]
+mod binary_codec;
 mod chemical_space;
 mod cluster_executor;
 mod cluster_plan;
@@ -30,18 +32,18 @@ mod representative_export;
 )]
 mod root_lease;
 mod semiempirical_workflow;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 pub(crate) mod service;
-#[cfg(not(unix))]
+#[cfg(not(target_os = "macos"))]
 #[path = "service_unavailable.rs"]
 pub(crate) mod service;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 mod service_conformer;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 mod service_etk;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 mod service_mmff;
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 mod service_stereo;
 mod similarity_artifact;
 pub(crate) use root_lease::ComputeRootChildDirectory;

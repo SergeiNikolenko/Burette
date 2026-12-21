@@ -13,10 +13,6 @@ plugins/burette-agent/preview-web/mesoscale.js
 plugins/burette-agent/preview-web/molstar.js
 plugins/burette-agent/preview-web/openchemlib/openchemlib.js
 plugins/burette-agent/preview-web/rdkit-conformer/Burette_rdkit_conformer.wasm
-plugins/burette-agent/browser-shell-dist/assets/Burette_rdkit_conformer-BA7plZBF.wasm
-plugins/burette-agent/browser-shell-dist/assets/indigo-ketcher-1.43.0-uUo-NEHL.wasm
-plugins/burette-agent/browser-shell-dist/assets/plotly-basic.min-BGGwveDV.js
-plugins/burette-agent/browser-shell-dist/assets/three.module-B9xciExR.js
 plugins/burette-agent/browser-shell-dist/index.js
 tests/test-ui-shell-contract.mjs
 docs/public/burette-quick-look-preview.png
@@ -32,11 +28,6 @@ samples/schrodinger/metadynamics-binding.mae
 apps/desktop/public/vendor/mmdr/typst_mmdr.wasm
 plugins/burette-agent/browser-shell-dist/vendor/mmdr/typst_mmdr.wasm
 plugins/burette-agent/browser-shell-dist/assets/resources-D5ymtJwZ.json
-plugins/burette-agent/browser-shell-dist/assets/pdf.worker.min-BGUT02Us.mjs
-plugins/burette-agent/browser-shell-dist/assets/openchemlib-BteEtxM3.js
-plugins/burette-agent/browser-shell-dist/assets/PptxViewJS.es-CWh08j7b.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-document.worker-qen7HUVU.js
-plugins/burette-agent/browser-shell-dist/assets/chunk-KEIR6QF5-CUuuYsZ_.js
 plugins/burette-agent/browser-shell-dist/assets/resources-BTLdlx-p.js
 packaging/dmg/background.tiff
 
@@ -53,154 +44,31 @@ apps/burette-public-plugin/public/demo-library/Quantum/caffeine_dens.cube
 apps/burette-public-plugin/public/demo-library/Quantum/caffeine_homo.cube
 # Generated browser-shell chemistry, viewer, and Story runtime assets.
 plugins/burette-agent/browser-shell-dist/assets/RDKit_minimal-tnscgqxm.wasm
-plugins/burette-agent/browser-shell-dist/assets/molstar-F2uvN7Xl.js
-# Regenerated browser-shell bundles for molecular view icons.
-plugins/burette-agent/browser-shell-dist/assets/dist-RzgJ_-Tl.js
-plugins/burette-agent/browser-shell-dist/assets/index.modern-D6gEcQFq.js
-plugins/burette-agent/browser-shell-dist/assets/index.modern-DQWd4CLe.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-CPvhX_Et.js
-plugins/burette-agent/browser-shell-dist/assets/scaffold.worker-CZm3QNgR.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-DBGdXR42.js
-# Regenerated browser-shell bundles for the trajectory loop frame-step fix.
-plugins/burette-agent/browser-shell-dist/assets/dist-ChRp6sLR.js
-plugins/burette-agent/browser-shell-dist/assets/index.modern-DN6_6mNQ.js
-plugins/burette-agent/browser-shell-dist/assets/index.modern-DRe6F2yp.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-DkD0MHg7.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-BoGANvs7.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-DSV4qkKN.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-DBmBA51F.js
-plugins/burette-agent/browser-shell-dist/assets/molstar-Ixvy7bU4.js
-plugins/burette-agent/browser-shell-dist/assets/dist-Dv4k6zHo.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-BTcAHrJY.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-qDI2I3Uz.js
-# Regenerated chemistry, viewer, and document bundles from the 2026-09-27
-# dependency refresh. Entries are exact paths so newly added large blobs
-# continue to require review.
 plugins/burette-agent/browser-shell-dist/assets/indigo-ketcher-1.46.0-f_xBxuuS.wasm
 plugins/burette-agent/browser-shell-dist/assets/RDKit_minimal-boFmsFLJ.wasm
 plugins/burette-agent/preview-web/rdkit/RDKit_minimal.wasm
 PreviewExtension/Web/rdkit-compute/RDKit_minimal.wasm
 plugins/burette-agent/preview-web/rdkit-compute/RDKit_minimal.wasm
-plugins/burette-agent/browser-shell-dist/assets/molstar-aYkT4K5K.js
-plugins/burette-agent/browser-shell-dist/assets/index.modern-DbHBoiMi.js
-plugins/burette-agent/browser-shell-dist/assets/dist-AI8nF5wd.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-BVTXHz7L.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-B5FFbZlq.js
 plugins/burette-agent/browser-shell-dist/assets/pdf.worker.min-BmVo14Nb.mjs
-plugins/burette-agent/browser-shell-dist/assets/index.modern-CTLfnIRc.js
 plugins/burette-agent/browser-shell-dist/assets/plotly-basic.min-BQ3zVCYu.js
 plugins/burette-agent/browser-shell-dist/assets/scaffold.worker-KPvIzMRk.js
-plugins/burette-agent/browser-shell-dist/assets/openchemlib-Coybk2rH.js
 plugins/burette-agent/browser-shell-dist/assets/PptxViewJS.es-CaNrIpkL.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-Cdg51-7x.js
 plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-document.worker-BvhehinX.js
 plugins/burette-agent/browser-shell-dist/assets/chunk-FOHPRMQF-DjrQ5VX_.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-B2rrhIw8.js
-plugins/burette-agent/browser-shell-dist/assets/dist-D1Bz2x_3.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-DSoiEezx.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-DQSmqDX9.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-B1sappZd.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-B3AJSIFE.js
-# Rebuilt packaged runtime for the hosted review workflow repairs.
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-j8K2nAZT.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-9JAFqKqA.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-CETyIt6z.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-BGyBJOfz.js
-# Viewer regenerated after integration of the panel-toggle repair.
-plugins/burette-agent/browser-shell-dist/assets/viewer-BjXButBs.js
-plugins/burette-agent/browser-shell-dist/assets/dist-_ca1w920.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-BEGxipAS.js
-plugins/burette-agent/browser-shell-dist/assets/molstar-B7BC_Jy4.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-CtZdJnTM.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-kixYkB-1.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-C-RITij7.js
-# Reviewed packaged runtime rebuilt for 2026.10.1 scene/shell responsiveness.
-plugins/burette-agent/browser-shell-dist/assets/dist-BJxoZHnw.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-DEjxfZRv.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-BudWj4Vg.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-BaKJqiW9.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-Bjn0_yxY.js
-# Reviewed generated workspace, syntax workers and shared React viewer controls
-# for 2026.10.2; exact paths keep new oversized assets subject to review.
+# Reviewed generated workspace, syntax workers and shared React viewer controls.
 PreviewExtension/Web/grid-ui.js
 PreviewExtension/Web/native-viewer-menus.js
 plugins/burette-agent/browser-shell-dist/assets/Miew.module-DAEFDz7-.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-CHKWdUdZ.js
 plugins/burette-agent/browser-shell-dist/assets/code-viewer-syntax.worker-TYsdnh1J.js
-plugins/burette-agent/browser-shell-dist/assets/dist-DJYlLa16.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-CclVZaGp.js
-plugins/burette-agent/browser-shell-dist/assets/index-BFWBKSJu.css
 plugins/burette-agent/browser-shell-dist/assets/index.modern-BsH_I9Tq.js
 plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-code-highlight.worker-68ZxMVXb.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-PtH0EgUY.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-COOn5J7Z.js
-plugins/burette-agent/browser-shell-dist/assets/native-viewer-menus-B9M0qmlJ.js
 plugins/burette-agent/browser-shell-dist/assets/ruby-Di5fYh6S.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-DEy_k-ZM.js
 plugins/burette-agent/browser-shell-dist/assets/wasm-BnjxR4X6.js
 plugins/burette-agent/preview-web/grid-ui.js
 plugins/burette-agent/preview-web/native-viewer-menus.js
-# Reviewed runtime bundles regenerated for native workspace performance.
-plugins/burette-agent/browser-shell-dist/assets/molstar-BQsJBDKI.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-DA3xLFJ5.js
-plugins/burette-agent/browser-shell-dist/assets/dist-DzQHgUn8.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-B9KunlNY.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-BrtFQr4F.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-oDLTWabD.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-zvsDmrsm.js
-plugins/burette-agent/browser-shell-dist/assets/index-v3gL5Nm7.css
-# Regenerated shell after current panel gestures and compound rename integration.
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-DXD4Vr5t.js
-plugins/burette-agent/browser-shell-dist/assets/molstar-CT4y9u88.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-CudoY1L_.js
-# Official browser-shell rebuild for spreadsheet-safe derived exports.
-plugins/burette-agent/browser-shell-dist/assets/molstar-BeRqnyag.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-DHhpmcr9.js
-plugins/burette-agent/browser-shell-dist/assets/dist-DVUgk34j.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-BWM4ri1J.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-BcVEWSjc.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-p3BlfA5h.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-BAdaZcS5.js
-plugins/burette-agent/browser-shell-dist/assets/index-4bUcvoys.css
-# Reviewed generated shell after security and native responsiveness integration.
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-DrVSxW1g.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-BYUSNe5H.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-DY4otyY0.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-CYzCmhqK.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-DLkh2cnD.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-BzyPYDB8.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-Bu-H-WOM.js
-# Reviewed generated shell with shared 2D/3D hydrogen visibility.
-plugins/burette-agent/browser-shell-dist/assets/viewer-QN3kosDi.js
-plugins/burette-agent/browser-shell-dist/assets/dist-BOa68gqd.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-Cwtfk7wJ.js
-plugins/burette-agent/browser-shell-dist/assets/native-viewer-menus-DEoKtlj0.js
-plugins/burette-agent/browser-shell-dist/assets/index-vroafz0D.css
-plugins/burette-agent/browser-shell-dist/assets/molstar-CiwXDnZr.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-BMKp5Z-D.js
-plugins/burette-agent/browser-shell-dist/assets/index-Dpu_oRwI.css
-plugins/burette-agent/browser-shell-dist/assets/viewer-C3u9xZg_.js
-# Reviewed generated shell for compute reliability and diagnostics.
-plugins/burette-agent/browser-shell-dist/assets/native-viewer-menus-UbsynBMn.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-CY2Jp0Nj.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-DcS5exTY.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-CsZ3p8Hg.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-b2xQvG17.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-qgEVw2dA.js
-# Reviewed generated shell for workspace window transfers and Atlas chrome.
-plugins/burette-agent/browser-shell-dist/assets/molstar-Bt0_yBKf.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-DWfwqvRX.js
-plugins/burette-agent/browser-shell-dist/assets/dist-CaSS9Yvv.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-CWuvV8Z4.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-BoEZLpZJ.js
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-tns_zEpb.js
-plugins/burette-agent/browser-shell-dist/assets/native-viewer-menus-D9NK3wlE.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-w58iwFRc.js
-plugins/burette-agent/browser-shell-dist/assets/index-laV_2sV6.css
 # Shared molecular frame: staged editor and embedded viewer runtime, plus the editor core WASM.
 apps/desktop/public/molecular-frame/assets/indigo-ketcher-1.46.0-f_xBxuuS.wasm
 apps/desktop/public/molecular-frame/assets/index.modern-C7D2JuZo.js
-apps/desktop/public/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
 apps/desktop/public/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
 apps/desktop/public/molecular-frame/burette-embed/molstar.js
 apps/desktop/public/molecular-frame/burette-embed/native-viewer-menus.js
@@ -209,30 +77,20 @@ apps/desktop/public/molecular-frame/burette-embed/viewer.js
 apps/desktop/public/molecular-frame/templates.json
 apps/molecular-frame/public/templates.json
 apps/molecular-frame/src/components/molecular/molecule-editor/core/molecule_editor_bg.wasm
-# Generated resizable-panels patch: rebuilt runtime bundles and their source maps,
-# reproduced as described in docs/react-resizable-panels-patch.md.
-patches/react-resizable-panels@4.14.8.patch
-# Reviewed generated shell, molecular editor frame and embedded viewer for 2026.11.14.
+# Reviewed generated shell, molecular editor frame and embedded viewer bundles.
 plugins/burette-agent/browser-shell-dist/assets/Burette_rdkit_conformer-CradlaqK.wasm
 plugins/burette-agent/browser-shell-dist/assets/auto-optimize-worker-Dcik2gFi.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-oOVeK60s.js
 plugins/burette-agent/browser-shell-dist/assets/compute-worker-CLHlUpc1.js
 plugins/burette-agent/browser-shell-dist/assets/cube-worker-gAWjmbJf.js
-plugins/burette-agent/browser-shell-dist/assets/dist-CGv2YIHB.js
-plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-CorQE_rM.js
 plugins/burette-agent/browser-shell-dist/assets/fragment-worker-BBS8P9Fy.js
 plugins/burette-agent/browser-shell-dist/assets/graph-worker-Dlfvbdtg.js
-plugins/burette-agent/browser-shell-dist/assets/index-LIX5aNdD.css
-plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-CtK0YPto.js
 plugins/burette-agent/browser-shell-dist/assets/metal-complex-worker-DRYtL8s5.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-CLOTfJEz.js
 plugins/burette-agent/browser-shell-dist/assets/molstar-ByN24ZEo.js
 plugins/burette-agent/browser-shell-dist/assets/moyo_wasm_bg-BNjhA5Ri.wasm
 plugins/burette-agent/browser-shell-dist/assets/native-viewer-menus-CnlGniJl.js
 plugins/burette-agent/browser-shell-dist/assets/openchemlib-CbNIcicW.js
 plugins/burette-agent/browser-shell-dist/assets/polymer-worker-C7svjLSr.js
 plugins/burette-agent/browser-shell-dist/assets/reader-worker-TJyq8b7n.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-CETPiU2k.js
 plugins/burette-agent/browser-shell-dist/molecular-frame/assets/index.modern-C7D2JuZo.js
 plugins/burette-agent/browser-shell-dist/molecular-frame/assets/indigo-ketcher-1.46.0-f_xBxuuS.wasm
 plugins/burette-agent/browser-shell-dist/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
@@ -241,22 +99,10 @@ plugins/burette-agent/browser-shell-dist/molecular-frame/burette-embed/native-vi
 plugins/burette-agent/browser-shell-dist/molecular-frame/burette-embed/rdkit/RDKit_minimal.wasm
 plugins/burette-agent/browser-shell-dist/molecular-frame/burette-embed/viewer.js
 plugins/burette-agent/browser-shell-dist/molecular-frame/templates.json
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-DNmkleS_.js
-plugins/burette-agent/browser-shell-dist/assets/dist-BpSi-JkE.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-Bod9bKI0.js
-plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-emHp8bkr.js
-plugins/burette-agent/browser-shell-dist/assets/dist-Cj3SlgH_.js
-plugins/burette-agent/browser-shell-dist/assets/molecule-store-58hH_LMa.js
-plugins/burette-agent/browser-shell-dist/assets/viewer-CF076mAP.js
-apps/desktop/public/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
-plugins/burette-agent/browser-shell-dist/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
 plugins/burette-agent/browser-shell-dist/assets/molecule-store-0m4ijH00.js
-plugins/burette-agent/browser-shell-dist/assets/dist-COLCB-H0.js
 plugins/burette-agent/browser-shell-dist/assets/viewer-uS940RG8.js
 plugins/burette-agent/browser-shell-dist/assets/elk-276RUBZZ-RQmM6n6p.js
 plugins/burette-agent/browser-shell-dist/assets/markdown-greenfield-content-CtSx26gn.js
 plugins/burette-agent/browser-shell-dist/assets/index-HJE0zO-1.css
 plugins/burette-agent/browser-shell-dist/assets/chemical-space-3d-Dxbp5zMS.js
-apps/desktop/public/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
-plugins/burette-agent/browser-shell-dist/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
 plugins/burette-agent/browser-shell-dist/assets/dist-FqV95EAd.js

@@ -468,7 +468,7 @@ assert.match(previewRuntimeViewer, /window\.BuretteReceiveNativeData\(body\.payl
 assert.match(previewRuntimeViewer, /window\.BuretteReceiveNativeRuntimeFile\(body\.payload \|\| \{\}\)/);
 assert.match(startupSource, /arg == "--burette-launch-mode"/);
 assert.match(startupSource, /file_args_from_argv/);
-assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn pick_open_targets/);
+assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn pick_open_targets/);
 assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn classify_open_paths/);
 assert.match(
   documentsCommand,
@@ -480,8 +480,8 @@ assert.match(
   /#\[tauri::command\]\s+pub\(crate\) async fn open_docking_document[\s\S]*?spawn_blocking\(move \|\| \{\s*open_docking_document_runtime\(&app, request, &preferences\)/,
   'multi-structure loading and macOS file consent must not block the WebKit UI thread',
 );
-assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn open_delimited_grid_document/);
-assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn read_structure_text/);
+assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn open_delimited_grid_document/);
+assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn read_structure_text/);
 assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn fetch_pdb_structure/);
 assert.match(documentsCommand, /https:\/\/files\.rcsb\.org\/download\/\{pdb_id\}\.pdb/);
 assert.match(
@@ -513,9 +513,9 @@ assert.match(rdkitConformerScript, /def select_ensemble_conformer_ids\(scored\):
 assert.match(rdkitConformerScript, /selected_conf_ids = select_ensemble_conformer_ids\(scored\)/);
 assert.match(rdkitConformerScript, /"conformerCount": len\(records\)/);
 assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn open_text_structure/);
-assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn fetch_remote_structure/);
-assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn replace_delimited_collection_cell/);
-assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn save_text_as/);
+assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn fetch_remote_structure/);
+assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn replace_delimited_collection_cell/);
+assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn save_text_as/);
 assert.match(previewRuntime, /pub\(crate\) fn into_virtual\(mut self\) -> Self/);
 assert.match(previewRuntime, /pub\(crate\) fn virtual_structure/);
 assert.match(documentsCommand, /enum OpenDocumentsMode/);
@@ -544,11 +544,11 @@ assert.match(documentsCommand, /data\.ends_with\(b"\$\$\$\$"\)/);
 assert.match(documentsCommand, /ViewerDocument::virtual_structure/);
 assert.match(documentsCommand, /open_document_for_window\(\s*app,\s*window_label,\s*output_path,\s*&preferences,\s*reload_options\.as_ref\(\),\s*\)\s*\.map\(\|document\| document\.into_virtual\(\)\)/);
 assert.match(documentsCommand, /open_document_for_window\(&app, window\.label\(\), output_path, &preferences, None\)\s*\.map\(\|document\| document\.into_virtual\(\)\)/);
-assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) fn grid_fetch_page/);
+assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) async fn grid_fetch_page/);
 assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) fn grid_mark_virtual_edit/);
-assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) fn grid_append_records/);
-assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) fn grid_delimited_columns/);
-assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) fn grid_append_delimited_records/);
+assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) async fn grid_append_records/);
+assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) async fn grid_delimited_columns/);
+assert.match(gridCommand, /#\[tauri::command\]\s+pub\(crate\) async fn grid_append_delimited_records/);
 assert.match(gridCommand, /struct GridAppendRequest/);
 assert.match(gridCommand, /registry\.append_text/);
 assert.match(gridCommand, /registry\.append_text_with_options/);
@@ -634,7 +634,7 @@ assert.match(
   "directory opens must use the same bounded scanner as sidebar projects",
 );
 assert.match(documentsCommand, /fn looks_like_supported_structure_file/);
-assert.match(previewCacheCommand, /#\[tauri::command\]\s+pub\(crate\) fn clear_preview_cache/);
+assert.match(previewCacheCommand, /#\[tauri::command\]\s+pub\(crate\) async fn clear_preview_cache/);
 // The doctor and the probes it reuses start Python and external tools, so
 // they must not run inline on the main thread.
 assert.match(runtimeDoctorCommand, /#\[tauri::command\(async\)\]\s+pub\(crate\) fn external_runtime_doctor/);
@@ -662,7 +662,7 @@ assert.match(runtimeDoctorCommand, /xtb::xtb_status\(app\)/);
 assert.match(runtimeDoctorCommand, /xyzrender::xyzrender_runtime_status\(\)/);
 assert.doesNotMatch(runtimeDoctorCommand, /descriptor_runtime_install|install_xtb|run_xtb_job|run_conformer_job|create_xyzrender_artifact/);
 assert.match(previewXyzrender, /pub\(crate\) fn xyzrender_runtime_status/);
-assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) fn export_diagnostics_bundle/);
+assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) async fn export_diagnostics_bundle/);
 assert.match(shellCommand, /timestamp level subsystem documentId event elapsedMs message/);
 assert.match(shellCommand, /BuretteApp\.log/);
 assert.match(shellCommand, /PREVIEW_TRACE_FILE/);
@@ -705,7 +705,7 @@ assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) fn reveal_path/);
 assert.match(shellCommand, /tauri_plugin_opener::reveal_item_in_dir/);
 assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) async fn write_base64_file/);
 assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) async fn write_text_file/);
-assert.match(quickLookCommand, /#\[tauri::command\]\s+pub\(crate\) fn reset_quick_look/);
+assert.match(quickLookCommand, /#\[tauri::command\]\s+pub\(crate\) async fn reset_quick_look/);
 assert.match(updaterCommand, /#\[tauri::command\]\s+pub\(crate\) async fn install_update/);
 assert.match(updaterCommand, /format_download_detail\(0, request\.size, 0\.0\)/);
 assert.match(updaterCommand, /download_asset_with_progress\(/);

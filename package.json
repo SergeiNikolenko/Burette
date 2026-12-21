@@ -1,6 +1,6 @@
 {
   "name": "burette",
-  "version": "2026.12.30",
+  "version": "2026.12.31",
   "private": true,
   "description": "macOS desktop app and Quick Look extension for molecular previews: Mol* 3D, xyzrender SVG, and RDKit grids.",
   "packageManager": "bun@1.4.2",
@@ -508,7 +508,6 @@
     "react-dom": "^19.3.0",
     "react-markdown": "10.1.0",
     "react-resizable-panels": "4.14.8",
-    "react-router": "^8.4.0",
     "remark-gfm": "4.0.1",
     "rxjs": "7.8.2",
     "shiki": "^4.5.0",

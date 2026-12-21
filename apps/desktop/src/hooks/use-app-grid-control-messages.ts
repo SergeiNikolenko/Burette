@@ -5,7 +5,8 @@ import type { GridFilterModel } from "../components/types";
 import { isTauriRuntime } from "../lib/tauri";
 import type { GridNativeMenuState } from "../lib/native-menu";
 import { isReadOnlyViewerMessageSource } from "../lib/viewer-bridge";
-import type { HoveredGridRow, ViewerDocument } from "../types";
+import { useViewerRuntimeStore } from "../stores/viewer-runtime-store";
+import type { ViewerDocument } from "../types";
 
 type PushStatus = (message: string, kind?: "info" | "success" | "error", details?: string[]) => void;
 type PushErrorStatus = (error: unknown, prefix?: string, details?: string[]) => void;
@@ -38,7 +39,6 @@ type UseAppGridControlMessagesOptions = {
   pushStatus: PushStatus;
   updateDirtyGridDocument: (documentId: string, dirty: boolean) => void;
   updateGridMenuState: (documentId: string, state: GridNativeMenuState) => void;
-  updateHoveredGridRow: (documentId: string, row: HoveredGridRow | null) => void;
   writeClipboardText: (text: string) => Promise<void>;
   writeGridPerfMetric: (body: unknown) => void;
 };
@@ -55,7 +55,6 @@ export function useAppGridControlMessages({
   pushStatus,
   updateDirtyGridDocument,
   updateGridMenuState,
-  updateHoveredGridRow,
   writeClipboardText,
   writeGridPerfMetric,
 }: UseAppGridControlMessagesOptions) {
@@ -201,7 +200,7 @@ export function useAppGridControlMessages({
             props,
           }
         : null;
-      updateHoveredGridRow(documentId, row);
+      useViewerRuntimeStore.getState().setHoveredGridRow(documentId, row);
       return true;
     }
     if (body?.type === "gridMenuStateChanged") {

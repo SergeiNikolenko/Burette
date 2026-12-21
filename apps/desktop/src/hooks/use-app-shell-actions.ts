@@ -18,7 +18,6 @@ import { requestActiveRuntimeWorkspaceHistory } from "../lib/workspace-history-d
 
 type SetState<T> = (value: T | ((previous: T) => T)) => void;
 type PushStatus = (message: string, kind?: "info" | "success" | "error", details?: string[]) => void;
-type PushErrorStatus = (error: unknown, prefix?: string, details?: string[]) => void;
 
 type UseAppShellActionsOptions = {
   activeDocument: ViewerDocument | null;
@@ -141,7 +140,6 @@ type UseAppShellActionsOptions = {
   openTextDocuments: (paths: string[]) => void | Promise<unknown>;
   openUpdateRelease: ShellActions["openUpdateRelease"];
   openWorkspaceFolder: ShellActions["openWorkspaceFolder"];
-  pushErrorStatus: PushErrorStatus;
   pushStatus: PushStatus;
   reloadXyzrenderDocument: ShellActions["reloadXyzrenderDocument"];
   removeProjectRoot: (root: string) => void;
@@ -191,224 +189,6 @@ type UseAppShellActionsOptions = {
   toggleProjectExpanded: ShellActions["toggleProjectExpanded"];
   toggleProjectsOpen: ShellActions["toggleProjectsOpen"];
   toggleSidebar: ShellActions["toggleSidebar"];
-};
-
-type OpeningShellActions = Pick<
-  ShellActions,
-  | "chooseFiles"
-  | "openStructurePaths"
-  | "openTextPaths"
-  | "openPaths"
-  | "openStructureRecords"
-  | "openStructureUrlInMolstar"
-  | "openRecentStructure"
-  | "openMostRecentStructure"
-  | "fetchPdbStructure"
-  | "openClipboard"
->;
-
-type NavigationShellActions = Pick<
-  ShellActions,
-  | "selectDocument"
-  | "selectTab"
-  | "openNewTab"
-  | "canNavigateBack"
-  | "canNavigateForward"
-  | "navigateBack"
-  | "navigateForward"
-  | "undoWorkspaceAction"
-  | "redoWorkspaceAction"
-  | "focusSidebarSearch"
-  | "openCommandPalette"
-  | "openNewWindow"
-  | "openSettings"
-  | "openSettingsSection"
-  | "backToApp"
-  | "moveTab"
->;
-
-type KetcherShellActions = Pick<
-  ShellActions,
-  | "openKetcher"
-  | "openKetcherWithStructures"
-  | "openKetcherExportRaw"
-  | "saveKetcherExportFile"
-  | "applyKetcherToGridRow"
-  | "openKetcherSketch"
-  | "saveKetcherDraft"
-  | "clearKetcherImportRequest"
->;
-
-type GridShellActions = Pick<
-  ShellActions,
-  | "openDescriptorSource"
-  | "clearDescriptorSource"
-  | "applyGridDescriptorControls"
-  | "applyGridDescriptorResults"
-  | "calculateGridDescriptors"
-  | "addDerivedGridColumn"
-  | "clearDerivedColumnJobs"
-  | "openCalculateProperties"
-  | "deleteDuplicateGridRows"
-  | "mergeEquivalentGridRows"
-  | "openCorrelationMatrix"
-  | "openCalculatedColumn"
-  | "openMergeColumns"
-  | "openSetValueRange"
-  | "openBinsColumn"
-  | "openDeleteColumns"
-  | "addRowNumberGridColumn"
-  | "openSplitValueRows"
-  | "openPerformReaction"
-  | "addScaffoldGridColumns"
-  | "openSubstructureCount"
-  | "findSimilarInFile"
-  | "openRGroupDecomposition"
-  | "openMatchedPairs"
-  | "openSarTable"
-  | "appendGridRecords"
-  | "addXyzrenderSheetItems"
->;
-
-type ChemistryShellActions = Pick<
-  ShellActions,
-  | "checkConformerStatus"
-  | "runConformerOperation"
-  | "cancelConformerJob"
-  | "clearConformerJobs"
-  | "openDatabaseQuery"
-  | "clearDatabaseJobs"
-  | "setConformerSettings"
-  | "checkXtbStatus"
-  | "chooseXtbExecutable"
-  | "clearXtbExecutableSelection"
-  | "installXtb"
-  | "runXtbActiveOperation"
-  | "runXtbJob"
-  | "cancelXtbJob"
-  | "runXtbKetcherSketch"
-  | "runXtbGridScoring"
-  | "clearXtbJobs"
-  | "setXtbSettings"
->;
-
-type WorkspaceShellActions = Pick<
-  ShellActions,
-  | "chooseWorkspace"
-  | "openWorkspaceFolder"
-  | "openProjectFolder"
-  | "togglePinnedProjectRoot"
-  | "renameProjectRoot"
-  | "renameProjectFolder"
-  | "removeProjectRoot"
-  | "toggleProjectsOpen"
-  | "setExpandedProjectIds"
-  | "setSidebarQuery"
-  | "toggleProjectExpanded"
-  | "togglePinnedStructure"
-  | "clearRecentStructures"
->;
-
-type DockShellActions = Pick<
-  ShellActions,
-  | "toggleSidebar"
-  | "toggleDock"
-  | "toggleDockTab"
-  | "setDockOpen"
-  | "setDockSize"
-  | "setGridColumnFilter"
-  | "clearGridColumnFilters"
-  | "openDockTab"
-  | "closeDockTab"
-  | "setDockActiveTab"
-  | "setDockDocument"
-  | "setDockTool"
-  | "addDockDrop"
-  | "openDockPayload"
-  | "setStructureDragActive"
->;
-
-type DocumentShellActions = Pick<
-  ShellActions,
-  | "closeDocument"
-  | "closeTab"
-  | "closeOtherTabs"
-  | "closeTabs"
-  | "togglePinnedTab"
-  | "closeActiveDocument"
-  | "clearAllDocuments"
-  | "listChemicalEditorTargets"
-  | "openPathInChemicalEditor"
-  | "openPathWithDefaultApp"
-  | "revealActiveDocument"
-  | "revealDocument"
-  | "revealPath"
-  | "copyActiveDocumentPath"
-  | "copyDocumentPath"
-  | "copyPath"
-  | "showActiveDocumentMetadata"
-  | "showDocumentMetadata"
-  | "showTextFileMetadata"
-  | "closeQuickLookPreview"
->;
-
-type DockingShellActions = Pick<
-  ShellActions,
-  | "openDockingDocument"
-  | "openDockingStructureRecords"
-  | "mergeMoleculeCollections"
-  | "saveMoleculeCollectionAs"
-  | "openFepNetworkPreview"
-  | "openFepSetupWorkspace"
->;
-
-type ViewerShellActions = Pick<
-  ShellActions,
-  | "generate3DConformer"
-  | "runStructureViewerAction"
-  | "reloadXyzrenderDocument"
-  | "selectTextStructure"
-  | "exportActivePreviewAsPng"
-  | "exportActivePreviewAsSvg"
->;
-
-type MaintenanceShellActions = Pick<
-  ShellActions,
-  | "clearCache"
-  | "resetQuickLook"
-  | "runExternalRuntimeDoctor"
-  | "openLogs"
-  | "exportDiagnostics"
->;
-
-type SettingsShellActions = Pick<
-  ShellActions,
-  | "openCrystalsStructure"
-  | "installCrystals"
-  | "removeCrystals"
-  | "refreshResourceExtensions"
-  | "cancelResourceJob"
-  | "clearResourceJobs"
-  | "checkForUpdates"
-  | "installUpdate"
-  | "openUpdateRelease"
-  | "setPreference"
-  | "setUpdatePreferences"
->;
-
-export type AppShellActionSlices = {
-  opening: OpeningShellActions;
-  navigation: NavigationShellActions;
-  ketcher: KetcherShellActions;
-  grid: GridShellActions;
-  chemistry: ChemistryShellActions;
-  workspace: WorkspaceShellActions;
-  dock: DockShellActions;
-  documents: DocumentShellActions;
-  docking: DockingShellActions;
-  viewer: ViewerShellActions;
-  maintenance: MaintenanceShellActions;
-  settings: SettingsShellActions;
 };
 
 type WorkspaceHistoryActionSpec = {
@@ -614,208 +394,7 @@ export function createWorkspaceHistoryShellActions(
 }
 
 export function createAppShellActions(actions: ShellActions): ShellActions {
-  return flattenAppShellActionSlices(createAppShellActionSlices(actions));
-}
-
-export function flattenAppShellActionSlices(slices: AppShellActionSlices): ShellActions {
-  return {
-    ...slices.opening,
-    ...slices.navigation,
-    ...slices.ketcher,
-    ...slices.grid,
-    ...slices.chemistry,
-    ...slices.workspace,
-    ...slices.dock,
-    ...slices.documents,
-    ...slices.docking,
-    ...slices.viewer,
-    ...slices.maintenance,
-    ...slices.settings,
-  };
-}
-
-export function createAppShellActionSlices(actions: ShellActions): AppShellActionSlices {
-  return {
-    opening: {
-      chooseFiles: actions.chooseFiles,
-      openStructurePaths: actions.openStructurePaths,
-      openTextPaths: actions.openTextPaths,
-      openPaths: actions.openPaths,
-      openStructureRecords: actions.openStructureRecords,
-      openStructureUrlInMolstar: actions.openStructureUrlInMolstar,
-      openRecentStructure: actions.openRecentStructure,
-      openMostRecentStructure: actions.openMostRecentStructure,
-      fetchPdbStructure: actions.fetchPdbStructure,
-      openClipboard: actions.openClipboard,
-    },
-    navigation: {
-      selectDocument: actions.selectDocument,
-      selectTab: actions.selectTab,
-      openNewTab: actions.openNewTab,
-      canNavigateBack: actions.canNavigateBack,
-      canNavigateForward: actions.canNavigateForward,
-      navigateBack: actions.navigateBack,
-      navigateForward: actions.navigateForward,
-      undoWorkspaceAction: actions.undoWorkspaceAction,
-      redoWorkspaceAction: actions.redoWorkspaceAction,
-      focusSidebarSearch: actions.focusSidebarSearch,
-      openCommandPalette: actions.openCommandPalette,
-      openNewWindow: actions.openNewWindow,
-      openSettings: actions.openSettings,
-      openSettingsSection: actions.openSettingsSection,
-      backToApp: actions.backToApp,
-      moveTab: actions.moveTab,
-    },
-    ketcher: {
-      openKetcher: actions.openKetcher,
-      openKetcherWithStructures: actions.openKetcherWithStructures,
-      openKetcherExportRaw: actions.openKetcherExportRaw,
-      saveKetcherExportFile: actions.saveKetcherExportFile,
-      applyKetcherToGridRow: actions.applyKetcherToGridRow,
-      openKetcherSketch: actions.openKetcherSketch,
-      saveKetcherDraft: actions.saveKetcherDraft,
-      clearKetcherImportRequest: actions.clearKetcherImportRequest,
-    },
-    grid: {
-      openDescriptorSource: actions.openDescriptorSource,
-      clearDescriptorSource: actions.clearDescriptorSource,
-      applyGridDescriptorControls: actions.applyGridDescriptorControls,
-      applyGridDescriptorResults: actions.applyGridDescriptorResults,
-      calculateGridDescriptors: actions.calculateGridDescriptors,
-      addDerivedGridColumn: actions.addDerivedGridColumn,
-      clearDerivedColumnJobs: actions.clearDerivedColumnJobs,
-      openCalculateProperties: actions.openCalculateProperties,
-      deleteDuplicateGridRows: actions.deleteDuplicateGridRows,
-      mergeEquivalentGridRows: actions.mergeEquivalentGridRows,
-      openCorrelationMatrix: actions.openCorrelationMatrix,
-      openCalculatedColumn: actions.openCalculatedColumn,
-      openMergeColumns: actions.openMergeColumns,
-      openSetValueRange: actions.openSetValueRange,
-      openBinsColumn: actions.openBinsColumn,
-      openDeleteColumns: actions.openDeleteColumns,
-      addRowNumberGridColumn: actions.addRowNumberGridColumn,
-      openSplitValueRows: actions.openSplitValueRows,
-      openPerformReaction: actions.openPerformReaction,
-      addScaffoldGridColumns: actions.addScaffoldGridColumns,
-      openSubstructureCount: actions.openSubstructureCount,
-      findSimilarInFile: actions.findSimilarInFile,
-      openRGroupDecomposition: actions.openRGroupDecomposition,
-      openMatchedPairs: actions.openMatchedPairs,
-      openSarTable: actions.openSarTable,
-      appendGridRecords: actions.appendGridRecords,
-      addXyzrenderSheetItems: actions.addXyzrenderSheetItems,
-    },
-    chemistry: {
-      checkConformerStatus: actions.checkConformerStatus,
-      runConformerOperation: actions.runConformerOperation,
-      cancelConformerJob: actions.cancelConformerJob,
-      clearConformerJobs: actions.clearConformerJobs,
-      openDatabaseQuery: actions.openDatabaseQuery,
-      clearDatabaseJobs: actions.clearDatabaseJobs,
-      setConformerSettings: actions.setConformerSettings,
-      checkXtbStatus: actions.checkXtbStatus,
-      chooseXtbExecutable: actions.chooseXtbExecutable,
-      clearXtbExecutableSelection: actions.clearXtbExecutableSelection,
-      installXtb: actions.installXtb,
-      runXtbActiveOperation: actions.runXtbActiveOperation,
-      runXtbJob: actions.runXtbJob,
-      cancelXtbJob: actions.cancelXtbJob,
-      runXtbKetcherSketch: actions.runXtbKetcherSketch,
-      runXtbGridScoring: actions.runXtbGridScoring,
-      clearXtbJobs: actions.clearXtbJobs,
-      setXtbSettings: actions.setXtbSettings,
-    },
-    workspace: {
-      chooseWorkspace: actions.chooseWorkspace,
-      openWorkspaceFolder: actions.openWorkspaceFolder,
-      openProjectFolder: actions.openProjectFolder,
-      togglePinnedProjectRoot: actions.togglePinnedProjectRoot,
-      renameProjectRoot: actions.renameProjectRoot,
-      renameProjectFolder: actions.renameProjectFolder,
-      removeProjectRoot: actions.removeProjectRoot,
-      toggleProjectsOpen: actions.toggleProjectsOpen,
-      setExpandedProjectIds: actions.setExpandedProjectIds,
-      setSidebarQuery: actions.setSidebarQuery,
-      toggleProjectExpanded: actions.toggleProjectExpanded,
-      togglePinnedStructure: actions.togglePinnedStructure,
-      clearRecentStructures: actions.clearRecentStructures,
-    },
-    dock: {
-      toggleSidebar: actions.toggleSidebar,
-      toggleDock: actions.toggleDock,
-      toggleDockTab: actions.toggleDockTab,
-      setDockOpen: actions.setDockOpen,
-      setDockSize: actions.setDockSize,
-      setGridColumnFilter: actions.setGridColumnFilter,
-      clearGridColumnFilters: actions.clearGridColumnFilters,
-      openDockTab: actions.openDockTab,
-      closeDockTab: actions.closeDockTab,
-      setDockActiveTab: actions.setDockActiveTab,
-      setDockDocument: actions.setDockDocument,
-      setDockTool: actions.setDockTool,
-      addDockDrop: actions.addDockDrop,
-      openDockPayload: actions.openDockPayload,
-      setStructureDragActive: actions.setStructureDragActive,
-    },
-    documents: {
-      closeDocument: actions.closeDocument,
-      closeTab: actions.closeTab,
-      closeOtherTabs: actions.closeOtherTabs,
-      closeTabs: actions.closeTabs,
-      togglePinnedTab: actions.togglePinnedTab,
-      closeActiveDocument: actions.closeActiveDocument,
-      clearAllDocuments: actions.clearAllDocuments,
-      listChemicalEditorTargets: actions.listChemicalEditorTargets,
-      openPathInChemicalEditor: actions.openPathInChemicalEditor,
-      openPathWithDefaultApp: actions.openPathWithDefaultApp,
-      revealActiveDocument: actions.revealActiveDocument,
-      revealDocument: actions.revealDocument,
-      revealPath: actions.revealPath,
-      copyActiveDocumentPath: actions.copyActiveDocumentPath,
-      copyDocumentPath: actions.copyDocumentPath,
-      copyPath: actions.copyPath,
-      showActiveDocumentMetadata: actions.showActiveDocumentMetadata,
-      showDocumentMetadata: actions.showDocumentMetadata,
-      showTextFileMetadata: actions.showTextFileMetadata,
-      closeQuickLookPreview: actions.closeQuickLookPreview,
-    },
-    docking: {
-      openDockingDocument: actions.openDockingDocument,
-      openDockingStructureRecords: actions.openDockingStructureRecords,
-      mergeMoleculeCollections: actions.mergeMoleculeCollections,
-      saveMoleculeCollectionAs: actions.saveMoleculeCollectionAs,
-      openFepNetworkPreview: actions.openFepNetworkPreview,
-      openFepSetupWorkspace: actions.openFepSetupWorkspace,
-    },
-    viewer: {
-      generate3DConformer: actions.generate3DConformer,
-      runStructureViewerAction: actions.runStructureViewerAction,
-      reloadXyzrenderDocument: actions.reloadXyzrenderDocument,
-      selectTextStructure: actions.selectTextStructure,
-      exportActivePreviewAsPng: actions.exportActivePreviewAsPng,
-      exportActivePreviewAsSvg: actions.exportActivePreviewAsSvg,
-    },
-    maintenance: {
-      clearCache: actions.clearCache,
-      resetQuickLook: actions.resetQuickLook,
-      runExternalRuntimeDoctor: actions.runExternalRuntimeDoctor,
-      openLogs: actions.openLogs,
-      exportDiagnostics: actions.exportDiagnostics,
-    },
-    settings: {
-      openCrystalsStructure: actions.openCrystalsStructure,
-      installCrystals: actions.installCrystals,
-      removeCrystals: actions.removeCrystals,
-      refreshResourceExtensions: actions.refreshResourceExtensions,
-      cancelResourceJob: actions.cancelResourceJob,
-      clearResourceJobs: actions.clearResourceJobs,
-      checkForUpdates: actions.checkForUpdates,
-      installUpdate: actions.installUpdate,
-      openUpdateRelease: actions.openUpdateRelease,
-      setPreference: actions.setPreference,
-      setUpdatePreferences: actions.setUpdatePreferences,
-    },
-  };
+  return { ...actions };
 }
 
 export function useAppShellActions({
@@ -930,7 +509,6 @@ export function useAppShellActions({
   openTextDocuments,
   openUpdateRelease,
   openWorkspaceFolder,
-  pushErrorStatus,
   pushStatus,
   reloadXyzrenderDocument,
   removeProjectRoot,
@@ -1186,7 +764,173 @@ export function useAppShellActions({
     canRedoWorkspace,
     canUndoFocusedPreview: focusedPreviewHistory.canUndo,
     canUndoWorkspace,
-  }), [openCrystalsStructure, installCrystals, removeCrystals, refreshResourceExtensions, cancelResourceJob, clearResourceJobs, activeDocument, addDerivedGridColumn, addDockDrop, addXyzrenderSheetItemsToDocument, openCalculateProperties, deleteDuplicateGridRows, openCorrelationMatrix, openCalculatedColumn, openMergeColumns, appendGridRecords, applyGridDescriptorControls, applyGridDescriptorResults, applyKetcherToGridRow, backToApp, calculateGridDescriptors, canNavigateBack, clearDerivedColumnJobs, canNavigateForward, canRedoWorkspace, canUndoWorkspace, checkForUpdates, chooseFiles, chooseWorkspace, clearCache, clearDescriptorSource, clearDirtyGridDocuments, clearKetcherImportRequest, clearRecentStructures, closeActiveDocument, closeAllDocuments, closeDocument, closeDockTab, closeGridRuntime, closeQuickLookPreview, closeTab, confirmCloseSourceDocuments, confirmDiscardDirtyGridDocument, confirmDiscardDirtyGridDocuments, copyActiveDocumentPath, copyDocumentPath, copyPath, documents, exportActivePreviewAsPng, exportActivePreviewAsSvg, exportDiagnostics, fetchPdbStructure, focusedPreviewHistory.canRedo, focusedPreviewHistory.canUndo, focusSidebarSearch, forgetDirtyGridDocument, forgetDirtyGridDocuments, generate3DConformer, installUpdate, listChemicalEditorTargets, mergeMoleculeCollections, moveTab, navigateBack, navigateForward, openClipboard, openCommandPalette, openDescriptorSource, openDockingDocument, openDockingStructureRecords, openDockPayload, openDockTab, openDocuments, openFepNetworkPreview, openFepSetupWorkspace, openKetcher, openKetcherExportRaw, openKetcherSketch, openKetcherWithStructures, openLogs, openMostRecentStructure, openNewTab, openNewWindow, openPathInChemicalEditor, openPathWithDefaultApp, openPaths, openProjectFolder, openRecentStructure, openSettings, openSettingsSection, openStructureRecords, openStructureUrlInMolstar, openTextDocuments, openUpdateRelease, openWorkspaceFolder, pushErrorStatus, pushStatus, reloadXyzrenderDocument, removeProjectRoot, renameProjectFolder, renameProjectRoot, resetQuickLook, revealActiveDocument, revealDocument, revealPath, runExternalRuntimeDoctor, runStructureViewerAction, saveKetcherDraft, saveKetcherExportFile, saveMoleculeCollectionAs, selectDocument, selectTextStructure, setActiveTab, setDockActiveTab, setDockDocument, setDockOpen, setDockSize, setDockTool, setExpandedProjectIds, setPreference, setSidebarQuery, setUpdatePreferences, showActiveDocumentMetadata, showDocumentMetadata, showTextFileMetadata, tabs, toggleDock, toggleDockTab, togglePinnedProjectRoot, togglePinnedStructure, toggleProjectExpanded, toggleProjectsOpen, toggleSidebar, openPerformReaction, addScaffoldGridColumns, openSubstructureCount, findSimilarInFile, openRGroupDecomposition, openMatchedPairs, openSarTable]);
+  }), [
+    activeDocument,
+    addDerivedGridColumn,
+    addDockDrop,
+    addRowNumberGridColumn,
+    addScaffoldGridColumns,
+    addXyzrenderSheetItemsToDocument,
+    appendGridRecords,
+    applyGridDescriptorControls,
+    applyGridDescriptorResults,
+    applyKetcherToGridRow,
+    backToApp,
+    calculateGridDescriptors,
+    canNavigateBack,
+    canNavigateForward,
+    canRedoWorkspace,
+    canUndoWorkspace,
+    cancelConformerJob,
+    cancelResourceJob,
+    cancelXtbJob,
+    checkConformerStatus,
+    checkForUpdates,
+    checkXtbStatus,
+    chooseFiles,
+    chooseWorkspace,
+    chooseXtbExecutable,
+    clearCache,
+    clearDatabaseJobs,
+    clearDerivedColumnJobs,
+    clearDescriptorSource,
+    clearDirtyGridDocuments,
+    clearGridColumnFilters,
+    clearKetcherImportRequest,
+    clearRecentStructures,
+    clearResourceJobs,
+    clearXtbExecutableSelection,
+    closeActiveDocument,
+    closeAllDocuments,
+    closeDockTab,
+    closeDocument,
+    closeGridRuntime,
+    closeQuickLookPreview,
+    closeTab,
+    confirmCloseSourceDocuments,
+    confirmDiscardDirtyGridDocument,
+    confirmDiscardDirtyGridDocuments,
+    copyActiveDocumentPath,
+    copyDocumentPath,
+    copyPath,
+    deleteDuplicateGridRows,
+    documents,
+    exportActivePreviewAsPng,
+    exportActivePreviewAsSvg,
+    exportDiagnostics,
+    fetchPdbStructure,
+    findSimilarInFile,
+    focusSidebarSearch,
+    focusedPreviewHistory.canRedo,
+    focusedPreviewHistory.canUndo,
+    forgetDirtyGridDocument,
+    forgetDirtyGridDocuments,
+    generate3DConformer,
+    installCrystals,
+    installUpdate,
+    installXtb,
+    listChemicalEditorTargets,
+    mergeEquivalentGridRows,
+    mergeMoleculeCollections,
+    moveTab,
+    navigateBack,
+    navigateForward,
+    openBinsColumn,
+    openCalculateProperties,
+    openCalculatedColumn,
+    openClipboard,
+    openCommandPalette,
+    openCorrelationMatrix,
+    openCrystalsStructure,
+    openDatabaseQuery,
+    openDeleteColumns,
+    openDescriptorSource,
+    openDockPayload,
+    openDockTab,
+    openDockingDocument,
+    openDockingStructureRecords,
+    openDocuments,
+    openFepNetworkPreview,
+    openFepSetupWorkspace,
+    openKetcher,
+    openKetcherExportRaw,
+    openKetcherSketch,
+    openKetcherWithStructures,
+    openLogs,
+    openMatchedPairs,
+    openMergeColumns,
+    openMostRecentStructure,
+    openNewTab,
+    openNewWindow,
+    openPathInChemicalEditor,
+    openPathWithDefaultApp,
+    openPaths,
+    openPerformReaction,
+    openProjectFolder,
+    openRGroupDecomposition,
+    openRecentStructure,
+    openSarTable,
+    openSetValueRange,
+    openSettings,
+    openSettingsSection,
+    openSplitValueRows,
+    openStructureRecords,
+    openStructureUrlInMolstar,
+    openSubstructureCount,
+    openTextDocuments,
+    openUpdateRelease,
+    openWorkspaceFolder,
+    pushStatus,
+    refreshResourceExtensions,
+    reloadXyzrenderDocument,
+    removeCrystals,
+    removeProjectRoot,
+    renameProjectFolder,
+    renameProjectRoot,
+    resetQuickLook,
+    revealActiveDocument,
+    revealDocument,
+    revealPath,
+    runConformerOperation,
+    runExternalRuntimeDoctor,
+    runStructureViewerAction,
+    runXtbActiveOperation,
+    runXtbGridScoring,
+    runXtbJob,
+    runXtbKetcherSketch,
+    saveKetcherDraft,
+    saveKetcherExportFile,
+    saveMoleculeCollectionAs,
+    selectDocument,
+    selectTextStructure,
+    setActiveTab,
+    setConformerJobs,
+    setConformerSettings,
+    setDockActiveTab,
+    setDockDocument,
+    setDockOpen,
+    setDockSize,
+    setDockTool,
+    setExpandedProjectIds,
+    setGridColumnFilter,
+    setPreference,
+    setSidebarQuery,
+    setStructureDragActive,
+    setUpdatePreferences,
+    setXtbJobs,
+    setXtbSettings,
+    showActiveDocumentMetadata,
+    showDocumentMetadata,
+    showTextFileMetadata,
+    tabs,
+    toggleDock,
+    toggleDockTab,
+    togglePinnedProjectRoot,
+    togglePinnedStructure,
+    toggleProjectExpanded,
+    toggleProjectsOpen,
+    toggleSidebar,
+  ]);
 }
 
 export function createJobHistoryShellActions({

@@ -276,10 +276,6 @@ impl ComputeStore {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "job insertion remains unreachable until the Stage 3 Grid snapshot resolver is atomic"
-)]
 pub(super) fn insert_job_row(
     transaction: &Transaction<'_>,
     owner_principal: &str,

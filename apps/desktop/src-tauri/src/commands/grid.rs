@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
-use tauri::{Runtime, State};
+use tauri::{Manager, Runtime, State};
 
 use crate::preview::formats::{structure_path_extension, supported_structure_extensions};
 use crate::preview::grid_predicate::parse_column_filter_kind;
@@ -97,51 +97,56 @@ pub(crate) struct GridAppendResult {
 }
 
 #[tauri::command]
-pub(crate) fn grid_fetch_page<R: Runtime>(
+pub(crate) async fn grid_fetch_page<R: Runtime>(
     window: tauri::WebviewWindow<R>,
-    registry: State<'_, GridRuntimeRegistry>,
     request: GridPageRequest,
 ) -> Result<GridPageResult, String> {
+    let app = window.app_handle().clone();
     let document_id = crate::windows::runtime_document_id(window.label(), &request.document_id);
-    let column_filters = request
-        .column_filters
-        .unwrap_or_default()
-        .into_iter()
-        .map(|filter| {
-            Ok(GridColumnFilter {
-                id: filter.id,
-                filter_type: parse_column_filter_kind(&filter.filter_type)?,
-                text: filter.text,
-                min: filter.min,
-                max: filter.max,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    registry.fetch_page(
-        &document_id,
-        &GridQuery {
-            query: request.query.unwrap_or_default(),
-            sort: request.sort.unwrap_or_else(|| "index".to_string()),
-            column_filters,
-            descriptor_filters: request
-                .descriptor_filters
-                .unwrap_or_default()
-                .into_iter()
-                .map(|filter| GridDescriptorFilter {
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<GridRuntimeRegistry>();
+        let column_filters = request
+            .column_filters
+            .unwrap_or_default()
+            .into_iter()
+            .map(|filter| {
+                Ok(GridColumnFilter {
                     id: filter.id,
+                    filter_type: parse_column_filter_kind(&filter.filter_type)?,
+                    text: filter.text,
                     min: filter.min,
                     max: filter.max,
                 })
-                .collect(),
-            analysis_filters: request.analysis_filters.unwrap_or_default(),
-            descriptor_sort: request.descriptor_sort.map(|sort| GridDescriptorSort {
-                id: sort.id,
-                direction: sort.direction.unwrap_or_else(|| "asc".to_string()),
-            }),
-            offset: request.offset.unwrap_or(0),
-            limit: request.limit.unwrap_or(48),
-        },
-    )
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        registry.fetch_page(
+            &document_id,
+            &GridQuery {
+                query: request.query.unwrap_or_default(),
+                sort: request.sort.unwrap_or_else(|| "index".to_string()),
+                column_filters,
+                descriptor_filters: request
+                    .descriptor_filters
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|filter| GridDescriptorFilter {
+                        id: filter.id,
+                        min: filter.min,
+                        max: filter.max,
+                    })
+                    .collect(),
+                analysis_filters: request.analysis_filters.unwrap_or_default(),
+                descriptor_sort: request.descriptor_sort.map(|sort| GridDescriptorSort {
+                    id: sort.id,
+                    direction: sort.direction.unwrap_or_else(|| "asc".to_string()),
+                }),
+                offset: request.offset.unwrap_or(0),
+                limit: request.limit.unwrap_or(48),
+            },
+        )
+    })
+    .await
+    .map_err(|err| format!("Grid page fetch task failed: {err}"))?
 }
 
 #[tauri::command]
@@ -155,90 +160,104 @@ pub(crate) fn grid_mark_virtual_edit<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn grid_append_records<R: Runtime>(
+pub(crate) async fn grid_append_records<R: Runtime>(
     window: tauri::WebviewWindow<R>,
-    registry: State<'_, GridRuntimeRegistry>,
     request: GridAppendRequest,
 ) -> Result<GridAppendResult, String> {
+    let app = window.app_handle().clone();
     let document_id = crate::windows::runtime_document_id(window.label(), &request.document_id);
-    let supported = supported_structure_extensions()?;
-    let mut records_appended = 0usize;
-    let mut total_rows = 0usize;
-    let mut errors = Vec::new();
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<GridRuntimeRegistry>();
+        let supported = supported_structure_extensions()?;
+        let mut records_appended = 0usize;
+        let mut total_rows = 0usize;
+        let mut errors = Vec::new();
 
-    for path in request.paths {
-        match read_grid_append_path(&path, &supported)
-            .and_then(|(extension, text)| registry.append_text(&document_id, &extension, &text))
-        {
-            Ok(summary) => {
-                records_appended += summary.records_appended;
-                total_rows = summary.total_rows;
+        for path in request.paths {
+            match read_grid_append_path(&path, &supported)
+                .and_then(|(extension, text)| registry.append_text(&document_id, &extension, &text))
+            {
+                Ok(summary) => {
+                    records_appended += summary.records_appended;
+                    total_rows = summary.total_rows;
+                }
+                Err(error) => errors.push(format!("{path}: {error}")),
             }
-            Err(error) => errors.push(format!("{path}: {error}")),
         }
-    }
 
-    for record in request.records {
-        let extension = record
-            .input_extension
-            .trim()
-            .trim_start_matches('.')
-            .to_lowercase();
-        if !supported.contains(&extension) {
-            errors.push(format!("Unsupported structure extension: {extension}"));
-            continue;
-        }
-        match registry.append_text(&document_id, &extension, &record.text) {
-            Ok(summary) => {
-                records_appended += summary.records_appended;
-                total_rows = summary.total_rows;
+        for record in request.records {
+            let extension = record
+                .input_extension
+                .trim()
+                .trim_start_matches('.')
+                .to_lowercase();
+            if !supported.contains(&extension) {
+                errors.push(format!("Unsupported structure extension: {extension}"));
+                continue;
             }
-            Err(error) => errors.push(error),
+            match registry.append_text(&document_id, &extension, &record.text) {
+                Ok(summary) => {
+                    records_appended += summary.records_appended;
+                    total_rows = summary.total_rows;
+                }
+                Err(error) => errors.push(error),
+            }
         }
-    }
 
-    if records_appended == 0 && !errors.is_empty() {
-        return Err(errors.join("; "));
-    }
-    Ok(GridAppendResult {
-        records_appended,
-        total_rows,
-        errors,
+        if records_appended == 0 && !errors.is_empty() {
+            return Err(errors.join("; "));
+        }
+        Ok(GridAppendResult {
+            records_appended,
+            total_rows,
+            errors,
+        })
     })
+    .await
+    .map_err(|err| format!("Grid append records task failed: {err}"))?
 }
 
 #[tauri::command]
-pub(crate) fn grid_delimited_columns(
+pub(crate) async fn grid_delimited_columns(
     request: GridDelimitedColumnsRequest,
 ) -> Result<Vec<GridDelimitedColumnChoice>, String> {
-    let supported = supported_structure_extensions()?;
-    let (extension, text) = read_grid_append_path(&request.path, &supported)?;
-    delimited_smiles_column_choices(&extension, &text)
+    tauri::async_runtime::spawn_blocking(move || {
+        let supported = supported_structure_extensions()?;
+        let (extension, text) = read_grid_append_path(&request.path, &supported)?;
+        delimited_smiles_column_choices(&extension, &text)
+    })
+    .await
+    .map_err(|err| format!("Grid delimited columns task failed: {err}"))?
 }
 
 #[tauri::command]
-pub(crate) fn grid_append_delimited_records<R: Runtime>(
+pub(crate) async fn grid_append_delimited_records<R: Runtime>(
     window: tauri::WebviewWindow<R>,
-    registry: State<'_, GridRuntimeRegistry>,
     request: GridAppendDelimitedRequest,
 ) -> Result<GridAppendResult, String> {
+    let app = window.app_handle().clone();
     let document_id = crate::windows::runtime_document_id(window.label(), &request.document_id);
-    let supported = supported_structure_extensions()?;
-    let (extension, text) = read_grid_append_path(&request.path, &supported)?;
-    let summary = registry.append_text_with_options(
-        &document_id,
-        &extension,
-        &text,
-        &GridParseOptions {
-            smiles_column: Some(request.smiles_column),
-            ..GridParseOptions::default()
-        },
-    )?;
-    Ok(GridAppendResult {
-        records_appended: summary.records_appended,
-        total_rows: summary.total_rows,
-        errors: Vec::new(),
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<GridRuntimeRegistry>();
+        let supported = supported_structure_extensions()?;
+        let (extension, text) = read_grid_append_path(&request.path, &supported)?;
+        let summary = registry.append_text_with_options(
+            &document_id,
+            &extension,
+            &text,
+            &GridParseOptions {
+                smiles_column: Some(request.smiles_column),
+                ..GridParseOptions::default()
+            },
+        )?;
+        Ok(GridAppendResult {
+            records_appended: summary.records_appended,
+            total_rows: summary.total_rows,
+            errors: Vec::new(),
+        })
     })
+    .await
+    .map_err(|err| format!("Grid append delimited records task failed: {err}"))?
 }
 
 fn read_grid_append_path(
