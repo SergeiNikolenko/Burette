@@ -1,5 +1,5 @@
 import { principalAxes } from '../lib/molecular-workbench/principal-axes';
-import { styleViewerMenu, styleViewerPopover, styleViewerButton, styleViewerSurface, moveViewerMenuFocus } from './viewer-atlas-menu';
+import { styleViewerMenu, styleViewerPopover, styleViewerButton, styleViewerSurface, moveViewerMenuFocus, placeViewerSubmenu, positionViewerSubmenu } from './viewer-atlas-menu';
 import { mountViewerAnimationControls } from './viewer-animation-controls';
 import { mountViewerQueryControls, mountViewerSelectionActions } from './viewer-selection-controls';
 import { mountViewerSelectionToolbar } from './viewer-selection-toolbar';
@@ -18,6 +18,8 @@ import { codexThemeColors } from '../lib/codex-theme';
     stylePopover: styleViewerPopover,
     styleButton: styleViewerButton,
     moveMenuFocus: moveViewerMenuFocus,
+    placeSubmenu: placeViewerSubmenu,
+    positionSubmenu: positionViewerSubmenu,
     mountAnimationControls: mountViewerAnimationControls,
     mountQueryControls: mountViewerQueryControls,
     mountSelectionActions: mountViewerSelectionActions,

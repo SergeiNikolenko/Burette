@@ -696,3 +696,72 @@ console.log('React Grid Actions native dispatch preserves commands and controlle
   await browser.happyDOM.abort();
   console.log('Browser viewer selects open an in-page list; native hosts keep the system picker');
 }
+
+{
+  // Submenus must never overlap their parent menu across any viewport size or animation state.
+  const browser = new Window({ width: 1280, height: 800 });
+  const page = browser.document;
+  new Function('window', 'document', 'Event', 'XMLSerializer', 'crypto', readFileSync('PreviewExtension/Web/native-viewer-menus.js', 'utf8'))(browser, page, browser.Event, browser.XMLSerializer, crypto);
+  const { placeSubmenu, positionSubmenu } = browser.BuretteNativeViewerMenus;
+
+  const overlapsWithGap = (panelRect, parentRect, gap) =>
+    panelRect.left < parentRect.right + gap &&
+    panelRect.right > parentRect.left - gap &&
+    panelRect.top < parentRect.bottom + gap &&
+    panelRect.bottom > parentRect.top - gap;
+
+  const rectFromPlacement = (placement, panel) => {
+    const width = placement.maxWidth !== null ? Math.min(Math.ceil(panel.width), placement.maxWidth) : Math.ceil(panel.width);
+    const height = placement.maxHeight !== null ? Math.min(Math.ceil(panel.height), placement.maxHeight) : Math.ceil(panel.height);
+    return { left: placement.left, right: placement.left + width, top: placement.top, bottom: placement.top + height };
+  };
+
+  const cameraParent = { left: 1094.3, right: 1326.7, top: 88.2, bottom: 340.6 };
+  const cameraTrigger = { left: 1099.3, right: 1321.7, top: 274.2, bottom: 302.2 };
+  const cameraPlacement = placeSubmenu(cameraParent, cameraTrigger, { width: 116.4, height: 196.2 }, { width: 1440, height: 900 }, { preferSide: 'left', gap: 6, margin: 6, alignOffset: -4 });
+  assert.equal(cameraPlacement.side, 'left');
+  const cameraPanelRect = rectFromPlacement(cameraPlacement, { width: 116.4, height: 196.2 });
+  assert.ok(cameraPanelRect.right <= Math.floor(cameraParent.left) - 6, 'Camera axis submenu clears parent menu border by at least gap');
+  assert.equal(overlapsWithGap(cameraPanelRect, cameraParent, 6), false);
+
+  // Sweep wide, edge-pinned, narrow, and ultra-narrow viewports.
+  for (const preferSide of ['left', 'right']) {
+    for (const vw of [1440, 800, 420, 320, 260]) {
+      for (const parentLeft of [6, 40, Math.max(6, Math.floor((vw - 220) / 2)), Math.max(6, vw - 226)]) {
+        const parentRect = { left: parentLeft + 0.3, right: Math.min(vw - 6, parentLeft + 220.6), top: 96, bottom: 320 };
+        const triggerRect = { left: parentRect.left + 5, right: parentRect.right - 5, top: 240, bottom: 268 };
+        for (const panel of [{ width: 116, height: 196 }, { width: 224, height: 260 }]) {
+          const placement = placeSubmenu(parentRect, triggerRect, panel, { width: vw, height: 700 }, { preferSide, gap: 6, margin: 6 });
+          const placed = rectFromPlacement(placement, panel);
+          assert.equal(
+            overlapsWithGap(placed, parentRect, 6),
+            false,
+            `Submenu overlapped parent for preferSide=${preferSide} vw=${vw} parentLeft=${parentLeft} panelWidth=${panel.width}`,
+          );
+          assert.ok(placed.left >= 6 && placed.right <= vw - 6, `Submenu stayed within horizontal viewport for vw=${vw}`);
+        }
+      }
+    }
+  }
+
+  // Settled untransformed bounds prevent post-animation overlap if opened mid-scale.
+  const parentEl = page.createElement('div');
+  const triggerEl = page.createElement('button');
+  const submenuEl = page.createElement('div');
+  parentEl.style.left = '900px';
+  parentEl.style.top = '100px';
+  parentEl.style.marginLeft = '1px';
+  parentEl.style.marginTop = '1px';
+  Object.defineProperty(parentEl, 'offsetWidth', { value: 232 });
+  Object.defineProperty(parentEl, 'offsetHeight', { value: 260 });
+  parentEl.getBoundingClientRect = () => ({ left: 905, right: 1129, top: 103, bottom: 357, width: 224, height: 254 });
+  triggerEl.getBoundingClientRect = () => ({ left: 909, right: 1125, top: 260, bottom: 288, width: 216, height: 28 });
+  submenuEl.getBoundingClientRect = () => ({ left: 0, right: 116, top: 0, bottom: 196, width: 116, height: 196 });
+  parentEl.append(triggerEl, submenuEl);
+  page.body.append(parentEl);
+  const domPlacement = positionSubmenu(submenuEl, parentEl, triggerEl, { preferSide: 'left', gap: 6, margin: 6, alignOffset: -4 });
+  assert.equal(domPlacement.side, 'left');
+  assert.ok(Number.parseFloat(submenuEl.style.left) + 116 <= 901 - 6, 'DOM submenu respects settled parent left edge');
+  await browser.happyDOM.abort();
+  console.log('Submenu placement guarantees non-overlapping clearance across viewports and animations');
+}

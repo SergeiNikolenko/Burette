@@ -12130,6 +12130,7 @@ SOFTWARE.
         : bounds.right + 6;
       menu.style.left = `${Math.round(Math.max(6, Math.min(beside, window.innerWidth - rect.width - 6)))}px`;
       menu.style.top = `${Math.round(Math.max(6, Math.min(anchor.top - 4, window.innerHeight - rect.height - 6)))}px`;
+      menu.querySelector?.('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
       return;
     }
     const preferredLeft = rail.dataset.horizontalPlacement === 'right'
@@ -12140,6 +12141,7 @@ SOFTWARE.
       : anchor.bottom + 4;
     menu.style.left = `${Math.round(Math.max(6, Math.min(preferredLeft, window.innerWidth - rect.width - 6)))}px`;
     menu.style.top = `${Math.round(Math.max(6, Math.min(preferredTop, window.innerHeight - rect.height - 6)))}px`;
+    menu.querySelector?.('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
   }
 
   function openViewportMenu(trigger, label, build) {
@@ -12252,16 +12254,22 @@ SOFTWARE.
       panel.hidden = true;
       trigger.setAttribute('aria-expanded', 'false');
     };
+    const position = () => {
+      if (panel.hidden) return;
+      window.BuretteNativeViewerMenus.positionSubmenu(panel, menu, trigger, {
+        preferSide: 'left',
+        gap: 6,
+        margin: 6,
+        alignOffset: -4,
+      });
+    };
+    panel._buretPosition = position;
     const show = focus => {
       if (panel.hidden) {
         menu.dispatchEvent(new window.Event('close-axis-menus'));
         panel.hidden = false;
         panel.showPopover();
-        const rect = trigger.getBoundingClientRect();
-        const opensLeft = rect.left >= panel.offsetWidth + 8;
-        const left = opensLeft ? rect.left - panel.offsetWidth : rect.right;
-        panel.style.left = Math.max(4, Math.min(left, window.innerWidth - panel.offsetWidth - 4)) + 'px';
-        panel.style.top = Math.max(4, Math.min(rect.top - 4, window.innerHeight - panel.offsetHeight - 4)) + 'px';
+        position();
         trigger.setAttribute('aria-expanded', 'true');
       }
       if (focus) panel.firstElementChild.focus();
@@ -32809,16 +32817,15 @@ SOFTWARE.
   function moleculeMenuPositionSubmenu(submenu, trigger) {
     submenu.hidden = false;
     submenu.style.visibility = 'hidden';
-    const triggerRect = trigger.getBoundingClientRect();
-    const submenuRect = submenu.getBoundingClientRect();
-    const gap = 4;
-    const roomRight = window.innerWidth - triggerRect.right - gap;
-    const left = roomRight >= submenuRect.width
-      ? triggerRect.right + gap
-      : Math.max(8, triggerRect.left - submenuRect.width - gap);
-    const top = Math.max(8, Math.min(triggerRect.top - 4, window.innerHeight - submenuRect.height - 8));
-    submenu.style.left = `${Math.round(left)}px`;
-    submenu.style.top = `${Math.round(top)}px`;
+    const parentMenu = trigger.closest('.buret-molecule-context-submenu, .buret-molecule-context-menu') || trigger.parentElement || trigger;
+    if (window.BuretteNativeViewerMenus?.positionSubmenu) {
+      window.BuretteNativeViewerMenus.positionSubmenu(submenu, parentMenu, trigger, {
+        preferSide: 'right',
+        gap: 6,
+        margin: 8,
+        alignOffset: -4,
+      });
+    }
     submenu.style.visibility = '';
   }
 

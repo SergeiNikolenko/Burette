@@ -57,6 +57,169 @@ export function styleViewerPopover(popover: HTMLElement, themeTokens: ThemeToken
   styleViewerSurface(popover, themeTokens, mode);
 }
 
+export interface SubmenuRect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export interface SubmenuSize {
+  width: number;
+  height: number;
+}
+
+export interface SubmenuPlacementOptions {
+  preferSide?: "left" | "right";
+  gap?: number;
+  margin?: number;
+  alignOffset?: number;
+  minSideWidth?: number;
+}
+
+export interface SubmenuPlacement {
+  left: number;
+  top: number;
+  side: "left" | "right" | "below" | "above";
+  maxWidth: number | null;
+  maxHeight: number | null;
+}
+
+export function placeViewerSubmenu(
+  parentRect: SubmenuRect,
+  triggerRect: SubmenuRect,
+  panel: SubmenuSize,
+  viewport: SubmenuSize,
+  options: SubmenuPlacementOptions = {},
+): SubmenuPlacement {
+  const gap = Math.max(0, Math.ceil(options.gap ?? 6));
+  const margin = Math.max(0, Math.ceil(options.margin ?? 6));
+  const alignOffset = options.alignOffset ?? -4;
+  const minSideWidth = Math.max(1, Math.ceil(options.minSideWidth ?? 72));
+  const preferSide = options.preferSide ?? "right";
+
+  const viewWidth = Math.max(1, Math.floor(viewport.width));
+  const viewHeight = Math.max(1, Math.floor(viewport.height));
+  const parentLeft = Math.floor(parentRect.left);
+  const parentRight = Math.ceil(parentRect.right);
+  const parentTop = Math.floor(parentRect.top);
+  const parentBottom = Math.ceil(parentRect.bottom ?? parentRect.top);
+  const panelWidth = Math.max(0, Math.ceil(panel.width));
+  const panelHeight = Math.max(0, Math.ceil(panel.height));
+
+  const roomLeft = Math.max(0, parentLeft - gap - margin);
+  const roomRight = Math.max(0, viewWidth - margin - (parentRight + gap));
+  const availHeight = Math.max(1, viewHeight - margin * 2);
+  const clampSideTop = () => {
+    const effectiveHeight = Math.min(panelHeight, availHeight);
+    const idealTop = Math.round(triggerRect.top + alignOffset);
+    return {
+      top: Math.max(margin, Math.min(idealTop, viewHeight - margin - effectiveHeight)),
+      maxHeight: panelHeight > availHeight ? availHeight : null,
+    };
+  };
+
+  const tryHorizontal = (side: "left" | "right"): SubmenuPlacement | null => {
+    if (side === "left" && roomLeft >= panelWidth) {
+      return { left: parentLeft - gap - panelWidth, side, maxWidth: null, ...clampSideTop() };
+    }
+    if (side === "right" && roomRight >= panelWidth) {
+      return { left: parentRight + gap, side, maxWidth: null, ...clampSideTop() };
+    }
+    return null;
+  };
+
+  const oppositeSide: "left" | "right" = preferSide === "left" ? "right" : "left";
+  const direct = tryHorizontal(preferSide) ?? tryHorizontal(oppositeSide);
+  if (direct) return direct;
+
+  const bestSide: "left" | "right" = roomLeft >= roomRight ? "left" : "right";
+  const bestRoom = Math.max(roomLeft, roomRight);
+  if (bestRoom >= minSideWidth) {
+    const left = bestSide === "left" ? parentLeft - gap - bestRoom : parentRight + gap;
+    return { left, side: bestSide, maxWidth: bestRoom, ...clampSideTop() };
+  }
+
+  const roomBelow = Math.max(0, viewHeight - margin - (parentBottom + gap));
+  const roomAbove = Math.max(0, parentTop - gap - margin);
+  const availWidth = Math.max(1, viewWidth - margin * 2);
+  const effectiveWidth = Math.min(panelWidth, availWidth);
+  const maxWidth = panelWidth > availWidth ? availWidth : null;
+  const left = Math.max(margin, Math.min(Math.round(parentRect.left), viewWidth - margin - effectiveWidth));
+
+  if (roomBelow >= roomAbove) {
+    return {
+      left,
+      top: parentBottom + gap,
+      side: "below",
+      maxWidth,
+      maxHeight: Math.max(1, roomBelow),
+    };
+  }
+  const effectiveHeight = Math.min(panelHeight, roomAbove);
+  return {
+    left,
+    top: Math.max(margin, parentTop - gap - effectiveHeight),
+    side: "above",
+    maxWidth,
+    maxHeight: Math.max(1, roomAbove),
+  };
+}
+
+function conservativeMenuRect(element: HTMLElement): SubmenuRect {
+  const rect = element.getBoundingClientRect();
+  const styleLeft = Number.parseFloat(element.style.left);
+  const styleTop = Number.parseFloat(element.style.top);
+  if (Number.isFinite(styleLeft) && Number.isFinite(styleTop) && element.offsetWidth > 0 && element.offsetHeight > 0) {
+    const computed = element.ownerDocument.defaultView?.getComputedStyle?.(element);
+    const marginLeft = Number.parseFloat(computed?.marginLeft ?? "0") || 0;
+    const marginTop = Number.parseFloat(computed?.marginTop ?? "0") || 0;
+    const settledLeft = styleLeft + marginLeft;
+    const settledTop = styleTop + marginTop;
+    const settledRight = settledLeft + element.offsetWidth;
+    const settledBottom = settledTop + element.offsetHeight;
+    if (rect.width > 0 && rect.height > 0) {
+      return {
+        left: Math.min(rect.left, settledLeft),
+        right: Math.max(rect.right, settledRight),
+        top: Math.min(rect.top, settledTop),
+        bottom: Math.max(rect.bottom, settledBottom),
+      };
+    }
+    return { left: settledLeft, right: settledRight, top: settledTop, bottom: settledBottom };
+  }
+  return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+}
+
+export function positionViewerSubmenu(
+  submenu: HTMLElement,
+  parentMenu: HTMLElement,
+  trigger: HTMLElement,
+  options: SubmenuPlacementOptions = {},
+): SubmenuPlacement {
+  submenu.style.maxWidth = "";
+  submenu.style.maxHeight = "";
+  const view = submenu.ownerDocument.defaultView;
+  const parentRect = conservativeMenuRect(parentMenu);
+  const triggerRect = trigger.getBoundingClientRect();
+  const submenuRect = submenu.getBoundingClientRect();
+  const panel: SubmenuSize = {
+    width: submenuRect.width > 0 ? submenuRect.width : submenu.offsetWidth,
+    height: submenuRect.height > 0 ? submenuRect.height : submenu.offsetHeight,
+  };
+  const viewport: SubmenuSize = {
+    width: view?.innerWidth ?? 0,
+    height: view?.innerHeight ?? 0,
+  };
+  const placement = placeViewerSubmenu(parentRect, triggerRect, panel, viewport, options);
+  submenu.style.left = `${placement.left}px`;
+  submenu.style.top = `${placement.top}px`;
+  submenu.style.maxWidth = placement.maxWidth !== null ? `${placement.maxWidth}px` : "";
+  submenu.style.maxHeight = placement.maxHeight !== null ? `${placement.maxHeight}px` : "";
+  submenu.dataset.side = placement.side;
+  return placement;
+}
+
 export function moveViewerMenuFocus(menu: HTMLElement, event: KeyboardEvent) {
   const active = menu.ownerDocument.activeElement as HTMLElement;
   const group = active?.closest<HTMLDetailsElement>('details');
