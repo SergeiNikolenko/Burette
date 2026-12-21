@@ -1804,6 +1804,18 @@ body.buret-molstar-lasso-active .msp-plugin canvas {
 }
 .buret-generate-3d-menu[data-placement="top"] { transform-origin: bottom right; }
 .buret-generate-3d-menu.hidden { display: none; }
+.buret-axis-submenu.atlas-menu-content {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  width: min(116px, calc(100vw - 8px));
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+}
+.buret-axis-submenu[hidden] { display: none; }
+.buret-axis-chevron { margin-left: auto; width: 14px; height: 14px; }
+.buret-viewport-menu .atlas-menu-item[aria-expanded="true"] { background: var(--menu-item-hover, rgb(128 128 128 / 12%)); }
 .buret-viewport-menu.atlas-menu-content {
   position: fixed;
   z-index: 2147483646;

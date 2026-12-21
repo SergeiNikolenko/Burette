@@ -555,7 +555,7 @@
   }
 
   const matrixSessions = new WeakMap();
-  async function trajectoryMatrix(viewer, action, seek, validate) {
+  async function trajectoryMatrix(viewer, action, seek, validate, syncOutline) {
     const plugin = viewer.plugin, state = plugin.state.data;
     const { Structure, StructureElement } = window.molstar.lib.structure;
     let session = matrixSessions.get(plugin);
@@ -564,6 +564,7 @@
       plugin.canvas3d?.remove(session.overlay);
       session.overlay.destroy();
       session.overlay = null;
+      syncOutline?.(viewer);
     };
     if (action.mode === 'close') {
       if (session?.token === action.token) {
@@ -664,11 +665,13 @@
     try {
       repr.setTheme({ color: themes.colorThemeRegistry.create('uniform', { structure }, { value: 0xff9835 }),
         size: themes.sizeThemeRegistry.create('physical', { structure }, {}) });
-      await repr.createOrUpdate({ alpha: 0.68, sizeFactor: action.trace ? 0.46 : 0.19 }, structure).run();
+      const ignoreLight = plugin.managers.structure.component.state.options.ignoreLight;
+      await repr.createOrUpdate({ ignoreLight, alpha: 0.68, sizeFactor: action.trace ? 0.46 : 0.19 }, structure).run();
       repr.setState({ pickable: false });
       check();
       plugin.canvas3d.add(repr);
       session.overlay = repr;
+      syncOutline?.(viewer);
     } catch (error) {
       repr.destroy();
       throw error;
@@ -678,6 +681,13 @@
 
   window.BuretteSceneFiles = {
     trajectoryMatrix,
+    hasMatrixOverlay: plugin => !!matrixSessions.get(plugin)?.overlay,
+    async setMatrixLighting(plugin, ignoreLight) {
+      const overlay = matrixSessions.get(plugin)?.overlay;
+      if (!overlay || overlay.props.ignoreLight === ignoreLight) return;
+      await overlay.createOrUpdate({ ignoreLight }).run();
+      if (matrixSessions.get(plugin)?.overlay === overlay) plugin.canvas3d.update(overlay);
+    },
     loadModels,
     checkTrajectoryCount,
     livePaths,

@@ -9,19 +9,19 @@ import { isTauriRuntime } from "../lib/tauri";
 import { useSettingsStore } from "../stores/settings-store";
 import { basename } from "../lib/sidebar-projects";
 
-export async function focusSceneDocument(document: ViewerDocument, select: (id: string) => void, signal?: AbortSignal) {
+export async function focusSceneDocument(document: ViewerDocument, select: (id: string) => void, signal?: AbortSignal, readiness: "scene" | "alignment" = "scene") {
   signal?.throwIfAborted();
   select(document.id);
-  return waitForSceneDocument(document, signal);
+  return waitForSceneDocument(document, signal, readiness);
 }
 
-async function waitForSceneDocument(document: ViewerDocument, signal?: AbortSignal) {
+async function waitForSceneDocument(document: ViewerDocument, signal?: AbortSignal, readiness: "scene" | "alignment" = "scene") {
   for (let attempt = 0; attempt < 50; attempt++) {
     signal?.throwIfAborted();
     if (activeViewerIframeForDocument(document.id, document.renderer)?.contentWindow) {
       if (document.renderer !== "molstar" && document.renderer !== "xyzrender-external") return;
       try {
-        const state = await requestViewerAction(document.id, { type: "workspace_scene_state" }, 1200);
+        const state = await requestViewerAction(document.id, { type: "workspace_scene_state", ...(readiness === "alignment" ? { forAlignment: true } : {}) }, 1200);
         if (state.ready) return;
       } catch { /* The iframe can mount before its message listener. */ }
     }
