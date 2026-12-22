@@ -432,17 +432,21 @@ fn is_safe_job_id(id: &str) -> bool {
 
 /// Remote jobs started earlier that no window currently follows.
 #[tauri::command]
-pub(crate) fn remote_job_list<R: Runtime>(
+pub(crate) async fn remote_job_list<R: Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<Vec<RemoteJob>, String> {
-    let followed: HashSet<String> = attachments()
-        .lock()
-        .map(|map| map.keys().cloned().collect())
-        .unwrap_or_default();
-    Ok(load(&store_path(&app)?)
-        .into_iter()
-        .filter(|job| !followed.contains(&job.id))
-        .collect())
+    tauri::async_runtime::spawn_blocking(move || {
+        let followed: HashSet<String> = attachments()
+            .lock()
+            .map(|map| map.keys().cloned().collect())
+            .unwrap_or_default();
+        Ok(load(&store_path(&app)?)
+            .into_iter()
+            .filter(|job| !followed.contains(&job.id))
+            .collect())
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 /// Reattaches to a remote job and resolves with the same result shape a local run returns.

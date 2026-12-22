@@ -1,22 +1,31 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import bootstrapUrl from "../preview-grid/molecule-preview-bootstrap.js?url&no-inline";
 import { logFrontendError } from "../lib/frontend-error-log";
 
 // Use the same packaged renderer, presets and menu as the main viewport.
-const assets = import.meta.glob<string>("../../../../PreviewExtension/Web/{molstar.js,molstar.css,svg-sanitizer.js,viewer.js,viewer-shell.js,viewer-runtime.css,renderer-view-state.js,molstar-preset-preview-controller.js,color-picker.js,sequence-panel.js,native-viewer-menus.js,scene-file-actions.js}", { eager: true, query: "?url", import: "default" });
+const assets = import.meta.glob<string>("../../../../PreviewExtension/Web/{molstar.js,molstar.css,svg-sanitizer.js,viewer.js,viewer-shell.js,viewer-runtime.css,renderer-view-state.js,molstar-preset-preview-controller.js,color-picker.js,viewer-react.js,sequence-panel.js,native-viewer-menus.js,scene-file-actions.js}", { eager: true, query: "?url", import: "default" });
 const asset = (name: string) => new URL(assets[`../../../../PreviewExtension/Web/${name}`], window.location.href).href;
 
 export default function GridMolecule3D({ molblock, dataURL, hydrogenDisplay, theme, height, onOpen, format = "mol", label = "Molecule" }: { format?: "mol" | "sdf" | "mmcif"; label?: string; dataURL?: string; molblock: string; hydrogenDisplay: "none" | "all"; theme: string; height: number; onOpen: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const initial = useRef({ format, text: "" });
-  if (initial.current.format !== format) initial.current = { format, text: "" };
-  if (!dataURL && !initial.current.text && molblock && molblock.length <= 350_000) initial.current.text = molblock;
-  const initialMolblock = initial.current.text;
-  const initialTheme = useRef(theme).current;
-  const firstHydrogens = useRef(hydrogenDisplay).current;
+  const [initial, setInitial] = useState(() => ({
+    format,
+    text: !dataURL && molblock && molblock.length <= 350_000 ? molblock : "",
+  }));
+  let initialMolblock = initial.text;
+  if (initial.format !== format) {
+    const nextText = !dataURL && molblock && molblock.length <= 350_000 ? molblock : "";
+    setInitial({ format, text: nextText });
+    initialMolblock = nextText;
+  } else if (!dataURL && !initial.text && molblock && molblock.length <= 350_000) {
+    setInitial({ format, text: molblock });
+    initialMolblock = molblock;
+  }
+  const [initialTheme] = useState(theme);
+  const [firstHydrogens] = useState(hydrogenDisplay);
   const initialHydrogens = dataURL ? hydrogenDisplay : firstHydrogens;
   const open = useRef(onOpen);
-  open.current = onOpen;
+  useEffect(() => { open.current = onOpen; }, [onOpen]);
   const { html, channel } = useMemo(() => {
     const theme = initialTheme;
     if (!initialMolblock && !dataURL) return { html: "<!doctype html><html></html>", channel: "" };
@@ -26,7 +35,7 @@ export default function GridMolecule3D({ molblock, dataURL, hydrogenDisplay, the
       molstarPreset: "automatic", molstarStyle: "illustrative", xyzrenderAvailable: false, sdfGrid: false,
       defaultLayoutState: { left: "hidden", right: "hidden", top: "hidden", bottom: "hidden" } };
     const data = dataURL ? undefined : btoa(Array.from(new TextEncoder().encode(initialMolblock), byte => String.fromCharCode(byte)).join(""));
-    const scripts = ["molstar.js", "viewer-shell.js", "renderer-view-state.js", "molstar-preset-preview-controller.js", "color-picker.js", "sequence-panel.js", "native-viewer-menus.js", "scene-file-actions.js", "svg-sanitizer.js", "viewer.js"];
+    const scripts = ["molstar.js", "viewer-shell.js", "renderer-view-state.js", "molstar-preset-preview-controller.js", "color-picker.js", "viewer-react.js", "sequence-panel.js", "native-viewer-menus.js", "scene-file-actions.js", "svg-sanitizer.js", "viewer.js"];
     return { channel, html: `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html{color-scheme:${theme === "dark" ? "dark" : "light"};background:${theme === "dark" ? "#111111" : "#ffffff"}}</style>
       <link rel="stylesheet" data-buret-molstar-stylesheet href="${asset("molstar.css")}"><link rel="stylesheet" href="${asset("viewer-runtime.css")}">
       <style>html,body,#app{margin:0;width:100%;height:100%;overflow:hidden}#status,.msp-toast-container,.msp-highlight-toast-wrapper{display:none!important}

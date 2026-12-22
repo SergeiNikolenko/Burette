@@ -2760,7 +2760,7 @@ fn reject_private_ip(ip: IpAddr) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn sync_viewer_preferences(
+pub(crate) async fn sync_viewer_preferences(
     app: tauri::AppHandle,
     preferences: ViewerPreferences,
 ) -> Result<(), String> {
@@ -2773,7 +2773,11 @@ pub(crate) fn sync_viewer_preferences(
     });
     #[cfg(target_os = "macos")]
     {
-        sync_viewer_preferences_macos(&preferences)
+        tauri::async_runtime::spawn_blocking(move || {
+            objc::rc::autoreleasepool(|| sync_viewer_preferences_macos(&preferences))
+        })
+        .await
+        .map_err(|err| err.to_string())?
     }
 
     #[cfg(not(target_os = "macos"))]

@@ -766,7 +766,7 @@ assert.match(hostedViewerBuildScript, /"grid\.css"/);
 assert.match(hostedViewerBuildScript, /"grid-ui\.js"/);
 assert.match(hostedViewerBuildScript, /"grid-viewer\.js"/);
 assert.match(hostedViewerBuildScript, /"molstar-preset-preview-controller\.js"/);
-assert.match(hostedMobileViewer, /"trajectory-smoothing\.js",\s*"molstar-preset-preview-controller\.js",\s*"viewer\.js"/);
+assert.match(hostedMobileViewer, /"trajectory-smoothing\.js",\s*"molstar-preset-preview-controller\.js",\s*"viewer-react\.js",\s*"color-picker\.js",\s*"native-viewer-menus\.js",\s*"scene-file-actions\.js",\s*"svg-sanitizer\.js",\s*"viewer\.js"/);
 assert.equal(JSON.parse(tauriConfig).bundle.resources['../public/xyzrender-gallery'], 'xyzrender-gallery');
 assert.equal(JSON.parse(tauriConfig).bundle.resources['../../../PreviewExtension/Web'], 'ViewerWeb');
 assert.match(previewRuntimeViewer, /resolve\("ViewerWeb", tauri::path::BaseDirectory::Resource\)/);

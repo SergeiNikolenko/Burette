@@ -466,7 +466,8 @@ assert.match(agentSessionHook, /setDockDocument\(area, document\.id\)/);
 assert.match(agentSessionHook, /source: "burette-agent-host"/);
 assert.match(agentSessionHook, /querySelectorAll<HTMLIFrameElement>\("iframe\.viewer-iframe\[data-document-id\]"\)/);
 assert.match(agentSessionHook, /item\.dataset\.documentId === activeDocument\.id/);
-assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) fn read_viewer_runtime_file_base64/);
+assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) async fn read_viewer_runtime_file_base64/);
+assert.match(shellCommand, /Preview runtime path is outside the preview cache directory/);
 assert.match(shellCommand, /Runtime file path is outside the preview runtime directory/);
 assert.match(previewRuntimeViewer, /burette-native-host/);
 assert.match(previewRuntimeViewer, /window\.BuretteReceiveNativeData\(body\.payload \|\| \{\}\)/);
@@ -588,7 +589,7 @@ assert.match(previewGridStore, /fn ingests_a_reaction_file_as_one_row/);
 assert.match(previewGridStore, /fn ingests_an_rdfile_as_one_row_per_reaction/);
 assert.match(previewGridStore, /fn rdfile_batches_resume_at_the_next_record/);
 assert.match(previewGridStore, /fn ingests_a_reaction_smiles_csv_column/);
-assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) fn sync_viewer_preferences/);
+assert.match(documentsCommand, /#\[tauri::command\]\s+pub\(crate\) async fn sync_viewer_preferences/);
 assert.match(
   documentsCommand,
   /#\[tauri::command\]\s+pub\(crate\) async fn list_project_structure_files[\s\S]*?spawn_blocking/,
@@ -704,7 +705,7 @@ assert.match(settingsPanelSource, /actionRow\("Diagnostics"/);
 assert.match(shellCommandsSource, /id: "export-diagnostics"/);
 assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) fn open_logs_folder/);
 assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) fn open_external_url/);
-assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) fn read_external_preview_svg/);
+assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) async fn read_external_preview_svg/);
 assert.match(shellCommand, /externalArtifact/);
 assert.match(shellCommand, /#\[tauri::command\]\s+pub\(crate\) fn reveal_path/);
 assert.match(shellCommand, /tauri_plugin_opener::reveal_item_in_dir/);

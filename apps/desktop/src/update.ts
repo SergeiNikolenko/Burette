@@ -1,4 +1,4 @@
-import packageInfo from "../../../package.json";
+import { version as PACKAGE_VERSION } from "../../../package.json";
 import { compareVersions } from "./lib/semver";
 import { desktopPlatform, type DesktopPlatform } from "./lib/platform";
 
@@ -72,7 +72,7 @@ const AUTOMATIC_FAILURE_RETRY_MS = 60 * 60 * 1000;
 const STORAGE_PREFIX = "buret.update.";
 export const UPDATE_DISMISSED_EVENT = "burette:update-dismissed";
 
-export const CURRENT_VERSION = packageInfo.version;
+export const CURRENT_VERSION = PACKAGE_VERSION;
 const CURRENT_BUILD_CHANNEL = import.meta.env.VITE_BURETTE_BUILD_CHANNEL ?? (import.meta.env.DEV ? "dev" : "release");
 const IS_RELEASE_BUILD = CURRENT_BUILD_CHANNEL === "release";
 

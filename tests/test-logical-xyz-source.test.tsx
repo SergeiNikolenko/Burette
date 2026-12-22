@@ -351,3 +351,14 @@ test("Text publication rechecks browser ownership after the actual virtual-text 
     expect(f.controller.sessionForDocument(f.doc)).toBeNull(); expect(f.errors).toEqual([]); expect(f.bindings).toEqual([]);
   } finally { deleteBrowserDevVirtualTextDocument(f.doc.path); await f.close(); }
 });
+
+test("sameXyzAtomIdentities supports multi-frame XYZ and case-insensitive element symbols while rejecting frame regrouping", async () => {
+  const { sameXyzAtomIdentities } = await import("../apps/desktop/src/lib/geometry-source-text");
+  const multiBefore = "2\nframe 1\nO 0 0 0\nH 0 0 1\n2\nframe 2\nO 0 0 0.1\nH 0 0 1.1\n";
+  const multiAfter = "2\nframe 1\no 0.2 0 0\nh 0 0 1.0\n\n2\nframe 2\nO 0.2 0 0.1\nH 0 0 1.1\n";
+  const regrouped = "4\nsingle\nO 0 0 0\nH 0 0 1\nO 0 0 0.1\nH 0 0 1.1\n";
+  const mutated = "2\nframe 1\nN 0 0 0\nH 0 0 1\n2\nframe 2\nO 0 0 0.1\nH 0 0 1.1\n";
+  expect(sameXyzAtomIdentities(multiBefore, multiAfter)).toBe(true);
+  expect(sameXyzAtomIdentities(multiBefore, regrouped)).toBe(false);
+  expect(sameXyzAtomIdentities(multiBefore, mutated)).toBe(false);
+});

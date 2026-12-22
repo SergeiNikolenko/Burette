@@ -10,15 +10,21 @@ let source = readFileSync('apps/desktop/src/components/grid-molecule-3d.tsx', 'u
   .replace('export default function', 'function');
 const code = new Bun.Transpiler({ loader: 'tsx', tsconfig: { compilerOptions: { jsx: 'react' } } }).transformSync(source);
 const refs = []; let cursor = 0;
+const states = []; let stateCursor = 0;
+const useState = initial => {
+  const index = stateCursor++;
+  if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial;
+  return [states[index], next => { states[index] = typeof next === 'function' ? next(states[index]) : next; }];
+};
 let memo;
 const useMemo = (fn, deps) => {
   if (!memo || deps.some((value, index) => !Object.is(value, memo.deps[index]))) memo = { deps, value: fn() };
   return memo.value;
 };
-const render = new Function('React', 'useRef', 'useMemo', 'useEffect', 'window', 'bootstrapUrl', `${code};return GridMolecule3D;`)(
-  React, value => refs[cursor++] ??= { current: value }, useMemo, () => {}, { location: { href: 'https://burette.test/' } }, '/bootstrap.js',
+const render = new Function('React', 'useRef', 'useState', 'useMemo', 'useEffect', 'window', 'bootstrapUrl', `${code};return GridMolecule3D;`)(
+  React, value => refs[cursor++] ??= { current: value }, useState, useMemo, () => {}, { location: { href: 'https://burette.test/' } }, '/bootstrap.js',
 );
-const view = (molblock, theme = 'light', hydrogenDisplay = 'none') => { cursor = 0; return render({ molblock, hydrogenDisplay, theme, height: 400, onOpen() {} }).props.srcDoc; };
+const view = (molblock, theme = 'light', hydrogenDisplay = 'none') => { cursor = 0; stateCursor = 0; return render({ molblock, hydrogenDisplay, theme, height: 400, onOpen() {} }).props.srcDoc; };
 assert.equal(view(''), '<!doctype html><html></html>');
 const molblock = 'Molecule\nheader\n\nM  END\n';
 const html = view(molblock);

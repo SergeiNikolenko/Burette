@@ -270,3 +270,35 @@ test('manual navigation cuts directly to a cached view and autoplay restores its
   assert.deepEqual(calls.filter(([name]) => name === 'camera').map(([, value]) =>
     [value.transitionStyle, value.transitionDurationInMs]), [['animate', 180], ['instant', 0], ['animate', 180]]);
 });
+
+test('dispose during an in-flight snapshot switch resumes canvas without running follow-up steps', async () => {
+  let releaseSnapshot;
+  const calls = [];
+  const snapshot = { id: 'step', data: { tree: { transforms: [{ ref: 'root', transformer: 'root' }] } }, camera: { current: { target: [0, 0, 0] } } };
+  const plugin = {
+    state: {
+      setSnapshot: () => new Promise(resolve => { releaseSnapshot = resolve; }),
+      data: { getSnapshot: () => ({ tree: { transforms: [] } }) },
+    },
+    managers: { snapshot: { state: { entries: [{ snapshot }] } } },
+    canvas3d: {
+      pause: () => calls.push('pause'),
+      resume: () => calls.push('resume'),
+      requestDraw: () => calls.push('draw'),
+    },
+  };
+  const presentation = {
+    settings: () => ({ preset: 'automatic', appearance: 'illustrative' }),
+    appearance: async () => calls.push('appearance'),
+    automatic: async () => calls.push('auto'),
+    resolveCamera: value => value,
+    camera: async () => calls.push('camera'),
+  };
+  const dispose = installAutomaticStoryPresentation(plugin, presentation);
+  const pending = plugin.state.setSnapshot(snapshot);
+  await Promise.resolve();
+  dispose();
+  releaseSnapshot();
+  await pending;
+  assert.deepEqual(calls, ['pause', 'resume', 'draw']);
+});

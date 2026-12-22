@@ -178,7 +178,16 @@ pub(crate) fn conformer_status() -> ConformerStatus {
 }
 
 #[tauri::command]
-pub(crate) fn prepare_conformer_job<R: Runtime>(
+pub(crate) async fn prepare_conformer_job<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    request: ConformerRunRequest,
+) -> Result<ConformerPreparedRun, String> {
+    tauri::async_runtime::spawn_blocking(move || prepare_conformer_job_blocking(app, request))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn prepare_conformer_job_blocking<R: Runtime>(
     app: tauri::AppHandle<R>,
     request: ConformerRunRequest,
 ) -> Result<ConformerPreparedRun, String> {

@@ -686,6 +686,8 @@ private extension String {
 struct MobilePreviewRuntime {
     static let preparationQueue = DispatchQueue(label: "BuretteMobile.preview-preparation", qos: .userInitiated)
     static let sessionID = UUID().uuidString
+    private static let stagingLock = NSLock()
+    private static let retainedSessionPreviewDirectories = 6
     static let maximumPreviewBytes = 32 * 1024 * 1024
     private static let molstarRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob: https://data.rcsb.org; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'self' blob:;"
     static let rdkitRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'none';"
@@ -741,7 +743,10 @@ struct MobilePreviewRuntime {
         let usesMesoscaleViewer = isMesoscalePreview(document: document, data: data)
 
         let previewsDirectory = try previewsDirectory(fileManager: fileManager)
-        _ = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
+        let assetsDirectory = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
+        if !usesMesoscaleViewer {
+            try stageRDKitWasmScript(in: assetsDirectory, fileManager: fileManager)
+        }
 
         let runtimeDirectory = previewsDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: runtimeDirectory, withIntermediateDirectories: true)
@@ -751,13 +756,23 @@ struct MobilePreviewRuntime {
         }
         try Data(inlineHTML(title: document.displayName, theme: theme, usesMesoscaleViewer: usesMesoscaleViewer).utf8)
             .write(to: runtimeDirectory.appendingPathComponent("index.html"), options: [.atomic])
-        try Data("window.BuretteConfig = \(previewConfigJSON(document: document, byteCount: data.count, theme: theme, style: style, waterRepresentation: waterRepresentation, molstarQuality: molstarQuality, usesMesoscaleViewer: usesMesoscaleViewer));\n".utf8)
+        let configJSON = try previewConfigJSON(
+            document: document,
+            byteCount: data.count,
+            theme: theme,
+            style: style,
+            waterRepresentation: waterRepresentation,
+            molstarQuality: molstarQuality,
+            usesMesoscaleViewer: usesMesoscaleViewer
+        )
+        try Data("window.BuretteConfig = \(configJSON);\n".utf8)
             .write(to: runtimeDirectory.appendingPathComponent("preview-config.js"), options: [.atomic])
         let dataScript = "window.BuretteDataBase64 = '\(data.base64EncodedString())';\n"
         try Data(dataScript.utf8)
             .write(to: runtimeDirectory.appendingPathComponent("preview-data.js"), options: [.atomic])
 
         completed = true
+        pruneStalePreviewDirectories(in: previewsDirectory, keeping: runtimeDirectory, fileManager: fileManager)
         return Preview(indexURL: runtimeDirectory.appendingPathComponent("index.html"), readAccessURL: previewsDirectory)
     }
 
@@ -791,21 +806,21 @@ struct MobilePreviewRuntime {
         into previewsDirectory: URL,
         fileManager: FileManager
     ) throws -> URL {
+        stagingLock.lock()
+        defer { stagingLock.unlock() }
         let assetsDirectory = previewsDirectory.appendingPathComponent("assets", isDirectory: true)
         if !fileManager.fileExists(atPath: assetsDirectory.path) {
-            try fileManager.copyItem(at: webDirectory, to: assetsDirectory)
-        }
-        for name in ["svg-sanitizer.js", "viewer.js", "viewer-react.js", "native-viewer-menus.js"] {
-            let source = webDirectory.appendingPathComponent(name)
-            if fileManager.fileExists(atPath: source.path) {
-                let current = try Data(contentsOf: source)
-                try current.write(to: assetsDirectory.appendingPathComponent(name), options: [.atomic])
-            }
+            let stagingDirectory = previewsDirectory.appendingPathComponent(".assets-staging-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fileManager.removeItem(at: stagingDirectory) }
+            try fileManager.copyItem(at: webDirectory, to: stagingDirectory)
+            try fileManager.moveItem(at: stagingDirectory, to: assetsDirectory)
         }
         return assetsDirectory
     }
 
     private static func stageRDKitWasmScript(in assetsDirectory: URL, fileManager: FileManager) throws {
+        stagingLock.lock()
+        defer { stagingLock.unlock() }
         let rdkitDir = assetsDirectory.appendingPathComponent("rdkit", isDirectory: true)
         let wasmScriptURL = rdkitDir.appendingPathComponent("rdkit-wasm.js")
         if fileManager.fileExists(atPath: wasmScriptURL.path) { return }
@@ -816,6 +831,33 @@ struct MobilePreviewRuntime {
         let wasmData = try Data(contentsOf: wasmURL)
         let payload = "window.BuretteRDKitWasmBase64 = \"\(wasmData.base64EncodedString())\";\n"
         try Data(payload.utf8).write(to: wasmScriptURL, options: [.atomic])
+    }
+
+    private static func pruneStalePreviewDirectories(
+        in previewsDirectory: URL,
+        keeping currentDirectory: URL,
+        fileManager: FileManager
+    ) {
+        let entries = (try? fileManager.contentsOfDirectory(
+            at: previewsDirectory,
+            includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let documentDirectories = entries.filter { url in
+            let name = url.lastPathComponent
+            guard name != "assets", name != "rdkit-cards", url != currentDirectory else { return false }
+            return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        let maxOlder = max(0, retainedSessionPreviewDirectories - 1)
+        guard documentDirectories.count > maxOlder else { return }
+        let sorted = documentDirectories.sorted { lhs, rhs in
+            let leftDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let rightDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return leftDate > rightDate
+        }
+        for stale in sorted.dropFirst(maxOlder) {
+            try? fileManager.removeItem(at: stale)
+        }
     }
 
     private static func jsonStringLiteral(_ value: String) -> String {
@@ -959,7 +1001,7 @@ struct MobilePreviewRuntime {
         waterRepresentation: MobileWaterRepresentation,
         molstarQuality: MobileMolstarQuality,
         usesMesoscaleViewer: Bool
-    ) -> String {
+    ) throws -> String {
         let xyzFrameCount = document.xyzFrameCount()
         let trajectoryFrameCount = xyzFrameCount > 1 ? xyzFrameCount : 0
         let payload: [String: Any] = [
@@ -1017,7 +1059,7 @@ struct MobilePreviewRuntime {
             "canOpenInVesta": false,
             "molstarAvailable": true
         ]
-        let data = try! JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 

@@ -2455,6 +2455,7 @@
   }
 
   window.addEventListener('message', event => {
+    if (window.parent && event.source !== window.parent && event.source !== window) return;
     const body = event.data && event.data.source === 'burette-agent-host' ? event.data.body : null;
     if (body?.type === 'compositionVisibilityRequest') {
       if (typeof body.releaseId === 'string' && body.releaseId.length <= 128) molstarCompositionHierarchyRequests.delete(body.releaseId);

@@ -2006,12 +2006,13 @@ private struct MobileRDKitMoleculeView: UIViewRepresentable {
         context.coordinator.generation = generation
         let molblock = molblock
         let darkMode = darkMode
-        MobilePreviewRuntime.preparationQueue.async {
+        let coordinator = context.coordinator
+        MobilePreviewRuntime.preparationQueue.async { [weak webView, weak coordinator] in
             let result = Result {
                 try MobilePreviewRuntime.buildRDKitCard(molblock: molblock, darkMode: darkMode)
             }
-            DispatchQueue.main.async { [weak webView] in
-                guard let webView, context.coordinator.generation == generation else { return }
+            DispatchQueue.main.async { [weak webView, weak coordinator] in
+                guard let webView, let coordinator, coordinator.generation == generation else { return }
                 switch result {
                 case .success(let preview):
                     webView.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)

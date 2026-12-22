@@ -22,14 +22,19 @@ static SLEEP_PREVENTION: Mutex<SleepPrevention> = Mutex::new(SleepPrevention {
 /// Linux, a hidden PowerShell child on Windows) holds the idle-sleep assertion
 /// while any window asks for it, and exits with the app.
 #[tauri::command]
-pub(crate) fn set_sleep_prevention<R: Runtime>(
+pub(crate) async fn set_sleep_prevention<R: Runtime>(
     window: WebviewWindow<R>,
     active: bool,
 ) -> Result<(), String> {
-    SLEEP_PREVENTION
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .set_window_active(window.label(), active)
+    let label = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        SLEEP_PREVENTION
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .set_window_active(&label, active)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 pub(crate) fn window_destroyed(label: &str) {
