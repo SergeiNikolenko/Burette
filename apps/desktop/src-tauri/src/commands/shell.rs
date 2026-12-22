@@ -214,7 +214,6 @@ pub(crate) enum WorkspaceOpenTarget {
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)] // Keep existing command arguments compatible.
 pub(crate) fn open_new_workspace_window<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: WebviewWindow<R>,

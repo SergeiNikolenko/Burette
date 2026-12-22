@@ -21,7 +21,12 @@ try {
   // Execute the real release entrypoint until the build boundary; never build an app.
   const release = readFileSync(path.join(root, 'scripts/release.sh'), 'utf8');
   write('scripts/release.sh', release, true);
-  for (const [, asset] of release.matchAll(/^require_asset (.+)$/gm)) write(asset, '/* fixture */');
+  const viewerAssetsHelper = readFileSync(path.join(root, 'scripts/lib/viewer-web-assets.sh'), 'utf8');
+  write('scripts/lib/viewer-web-assets.sh', viewerAssetsHelper);
+  const requiredBlock = viewerAssetsHelper.match(/VIEWER_WEB_REQUIRED_FILES=\(([\s\S]*?)\)/)?.[1] ?? '';
+  for (const rel of requiredBlock.trim().split(/\s+/).filter(Boolean)) {
+    write(`PreviewExtension/Web/${rel}`, '/* fixture */');
+  }
   for (const tool of ['bun', 'ditto', 'hdiutil', 'shasum', 'xcrun']) write(`bin/${tool}`, '#!/bin/sh\nexit 0\n', true);
   write('scripts/build.sh', '#!/bin/sh\necho "build-mode=$BURETTE_BUILD_MODE;adhoc=$BURETTE_RELEASE_ALLOW_ADHOC"\nexit 77\n', true);
   for (const [mode, expectedStatus, expectedOutput] of [

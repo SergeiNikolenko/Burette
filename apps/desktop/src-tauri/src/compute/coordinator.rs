@@ -1600,7 +1600,6 @@ impl ComputeCoordinator {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn finish_conformer_submission(
         &self,
         ready: &ReadyCoordinator,

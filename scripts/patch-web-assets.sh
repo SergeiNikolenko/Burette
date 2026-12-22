@@ -47,31 +47,11 @@ require_tool ditto
 }
 [[ -f "$ENTITLEMENTS" ]] || { echo "error: preview entitlements missing: $ENTITLEMENTS" >&2; exit 1; }
 
-require_asset "$WEB_SOURCE/molstar.js"
-require_asset "$WEB_SOURCE/molstar.css"
-require_asset "$WEB_SOURCE/viewer-runtime.css"
-require_asset "$WEB_SOURCE/viewer-shell.js"
-require_asset "$WEB_SOURCE/molstar-preset-preview-controller.js"
-require_asset "$WEB_SOURCE/burette-agent.js"
-require_asset "$WEB_SOURCE/viewer.js"
-require_asset "$WEB_SOURCE/viewer-react.js"
-require_asset "$WEB_SOURCE/grid-ui.js"
-require_asset "$WEB_SOURCE/grid-viewer.js"
-require_asset "$WEB_SOURCE/grid.css"
-require_asset "$WEB_SOURCE/rdkit/RDKit_minimal.js"
-require_asset "$WEB_SOURCE/rdkit/RDKit_minimal.wasm"
+source "$ROOT/scripts/lib/viewer-web-assets.sh"
+verify_viewer_web_source_assets "$ROOT"
 require_asset "$GALLERY_SOURCE/caffeine_default.svg"
 require_asset "$GALLERY_SOURCE/asparagine_vdw.svg"
 require_asset "$GALLERY_SOURCE/mof5_faces_pore.svg"
-
-bun scripts/check-js-syntax.mjs \
-  PreviewExtension/Web/viewer.js \
-  PreviewExtension/Web/viewer-shell.js \
-  PreviewExtension/Web/molstar-preset-preview-controller.js \
-  PreviewExtension/Web/burette-agent.js \
-  PreviewExtension/Web/viewer-react.js \
-  PreviewExtension/Web/grid-ui.js \
-  PreviewExtension/Web/grid-viewer.js >/dev/null
 
 cat <<MSG
 Burette web asset patch
@@ -103,18 +83,7 @@ codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APPEX" >/dev/null
 codesign --force --sign - "$APP" >/dev/null
 codesign --verify --deep --strict "$APP"
 
-cmp -s "$WEB_SOURCE/viewer.js" "$APP_WEB/viewer.js" || { echo "error: app viewer.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/viewer.js" "$APPEX_WEB/viewer.js" || { echo "error: appex viewer.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/molstar-preset-preview-controller.js" "$APP_WEB/molstar-preset-preview-controller.js" || { echo "error: app preset preview controller does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/molstar-preset-preview-controller.js" "$APPEX_WEB/molstar-preset-preview-controller.js" || { echo "error: appex preset preview controller does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/viewer-react.js" "$APP_WEB/viewer-react.js" || { echo "error: app viewer-react.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/viewer-react.js" "$APPEX_WEB/viewer-react.js" || { echo "error: appex viewer-react.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/grid-ui.js" "$APP_WEB/grid-ui.js" || { echo "error: app grid-ui.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/grid-ui.js" "$APPEX_WEB/grid-ui.js" || { echo "error: appex grid-ui.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/grid-viewer.js" "$APP_WEB/grid-viewer.js" || { echo "error: app grid-viewer.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/grid-viewer.js" "$APPEX_WEB/grid-viewer.js" || { echo "error: appex grid-viewer.js does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/grid.css" "$APP_WEB/grid.css" || { echo "error: app grid.css does not match source." >&2; exit 1; }
-cmp -s "$WEB_SOURCE/grid.css" "$APPEX_WEB/grid.css" || { echo "error: appex grid.css does not match source." >&2; exit 1; }
+verify_installed_viewer_web_assets "$WEB_SOURCE" "$APP_WEB" "$APPEX_WEB"
 cmp -s "$GALLERY_SOURCE/caffeine_default.svg" "$APP_GALLERY/caffeine_default.svg" || { echo "error: app xyzrender gallery does not match source." >&2; exit 1; }
 cmp -s "$GALLERY_SOURCE/asparagine_vdw.svg" "$APP_GALLERY/asparagine_vdw.svg" || { echo "error: app xyzrender gallery does not match source." >&2; exit 1; }
 

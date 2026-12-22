@@ -3,7 +3,7 @@ import { Window } from "happy-dom";
 import React, { act } from "react";
 import { IDBFactory, forceCloseDatabase } from "fake-indexeddb";
 import { gzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import type { ViewerDocument } from "../apps/desktop/src/types";
 
 const factory = new IDBFactory(), databases: IDBDatabase[] = [];
@@ -64,7 +64,7 @@ async function fixture() {
 }
 
 
-const { spawn, execFileSync } = await import("node:child_process");
+const { spawn } = await import("node:child_process");
 const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
 const { tmpdir } = await import("node:os");
 const { join } = await import("node:path");
@@ -88,7 +88,7 @@ await new Promise<void>((resolve,reject)=>{let output="";child.stdout.on("data",
 const base=`http://127.0.0.1:${port}`, originalFetch=globalThis.fetch;
 const withFetchStatics = (handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>): typeof fetch => Object.assign(handler, { preconnect: originalFetch.preconnect });
 globalThis.fetch=withFetchStatics((input,init)=>originalFetch(new URL(String(input),base),{...init,headers:{...Object.fromEntries(new Headers(init?.headers)),Authorization:"Bearer scientific-startup-fixture"}}));
-afterAll(async()=>{globalThis.fetch=originalFetch;child.kill();await once(child,"exit");execFileSync("/usr/bin/trash",[workspace]);});
+afterAll(async()=>{globalThis.fetch=originalFetch;child.kill();await once(child,"exit");rmSync(workspace,{recursive:true,force:true});});
 const select=(path:string)=>browser.happyDOM.setURL(`${base}/?devFiles=${encodeURIComponent(path)}`);
 
 test("CLI devFiles uses the scientific importer through the real authorized prebuilt server",async()=>{

@@ -22,7 +22,14 @@ extension PreviewViewController {
         url: URL
     ) -> Bool {
         if let previewPlan {
-            return previewPlan.strategy == "custom" && previewPlan.renderer == "spectrum"
+            if previewPlan.strategy == "custom" && previewPlan.renderer == "spectrum" {
+                return true
+            }
+            let lowercasedExtension = fileExtension.lowercased()
+            if ["csv", "tsv"].contains(lowercasedExtension) {
+                return looksLikeTabularSpectrum(data: data, delimiter: lowercasedExtension == "tsv" ? "\t" : ",")
+            }
+            return false
         }
         return shouldTrySpectrumPreview(fileExtension: fileExtension, data: data, url: url)
     }

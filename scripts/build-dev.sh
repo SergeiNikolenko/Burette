@@ -44,14 +44,6 @@ Burette v10 dev build
 HDR
 
 require_tool() { command -v "$1" >/dev/null 2>&1 || { echo "error: $1 is required. $2" >&2; exit 1; }; }
-require_asset() {
-  local path="$1"
-  [[ -s "$path" ]] || {
-    echo "error: missing vendored web asset: $path" >&2
-    echo "Run: bun install --frozen-lockfile --ignore-scripts && bun run vendor:molstar && bun run vendor:rdkit" >&2
-    exit 1
-  }
-}
 clean_detritus() {
   local path="$1"
   [[ -e "$path" ]] || return 0
@@ -116,25 +108,8 @@ require_tool bun "Install it with: brew install oven-sh/bun/bun"
 require_tool xcodebuild "Install full Xcode from the App Store."
 require_tool ditto "ditto is normally present on macOS."
 
-require_asset PreviewExtension/Web/molstar.js
-require_asset PreviewExtension/Web/molstar.css
-require_asset PreviewExtension/Web/molstar-preset-preview-controller.js
-require_asset PreviewExtension/Web/burette-agent.js
-require_asset PreviewExtension/Web/viewer.js
-require_asset PreviewExtension/Web/viewer-react.js
-require_asset PreviewExtension/Web/grid-ui.js
-require_asset PreviewExtension/Web/grid-viewer.js
-require_asset PreviewExtension/Web/grid.css
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.js
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.wasm
-
-bun scripts/check-js-syntax.mjs \
-  PreviewExtension/Web/viewer.js \
-  PreviewExtension/Web/molstar-preset-preview-controller.js \
-  PreviewExtension/Web/burette-agent.js \
-  PreviewExtension/Web/viewer-react.js \
-  PreviewExtension/Web/grid-ui.js \
-  PreviewExtension/Web/grid-viewer.js >/dev/null
+source "$ROOT/scripts/lib/viewer-web-assets.sh"
+verify_viewer_web_source_assets "$ROOT"
 
 if [[ ! -d node_modules || ! -d node_modules/@hugeicons/react || ! -d node_modules/@tauri-apps/cli ]]; then
   bun install --frozen-lockfile --ignore-scripts

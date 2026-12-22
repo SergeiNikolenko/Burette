@@ -93,7 +93,7 @@ extension PreviewViewController {
         }
 
         func requiresPreparedConversion(previewPlan: BurettePreviewPlan?) -> Bool {
-            self == .convert && previewPlan?.converter?.required == true
+            (self == .convert || self == .external) && previewPlan?.converter?.required == true
         }
 
         func supportsFallbackRenderer(_ renderer: String, previewPlan: BurettePreviewPlan?) -> Bool {
@@ -117,7 +117,7 @@ extension PreviewViewController {
         diagnostics: inout [String]
     ) {
         func diag(_ message: String) { diagnostics.append("[build] " + message) }
-        guard strategy == .convert else { return }
+        guard strategy == .convert || strategy.requiresPreparedConversion(previewPlan: previewPlan) else { return }
         if state.renderer == BuretteRendererMode.molstar,
            let convertedStructure = preparedConversion {
             state.applyConvertedStructure(convertedStructure)
@@ -163,9 +163,8 @@ extension PreviewViewController {
         func diag(_ message: String) { diagnostics.append("[build] " + message) }
 
         let pathExtension = structurePathExtension(for: url)
-        let isSupportedStructure = BuretteCoreBridge.supportedExtension(pathExtension)
-            ?? BundledFormatRegistry.supportedExtension(pathExtension)
-            ?? false
+        let isSupportedStructure = (BuretteCoreBridge.supportedExtension(pathExtension) ?? false)
+            || pathExtension == "json"
         guard isSupportedStructure else {
             throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
         }
@@ -711,8 +710,6 @@ extension PreviewViewController {
             temporaryExternalDirectory: nil,
             xyzrenderControls: xyzrenderControlsOverride
         )
-        // Quick Look's sandbox denies process-fork, so the core bridge never returns a
-        // plan there. MD coordinate and topology files still look for their pair.
         let pairsTrajectory = structureStrategy == .trajectory || (previewPlan == nil
             && trajectoryCoordinateExtensions.union(trajectoryTopologyExtensions).contains(structurePathExtension(for: url)))
         let nativeTrajectoryPair = pairsTrajectory
@@ -735,6 +732,9 @@ extension PreviewViewController {
             fileExtension: pathExtension,
             label: url.lastPathComponent
         )
+        if pathExtension == "json", preparedConversion == nil {
+            throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
+        }
         prepareConvertStructurePreviewIfNeeded(
             state: &state,
             strategy: structureStrategy,
@@ -744,6 +744,7 @@ extension PreviewViewController {
             diagnostics: &diagnostics
         )
         if structureStrategy != .convert,
+           !structureStrategy.requiresPreparedConversion(previewPlan: previewPlan),
            (state.renderer == BuretteRendererMode.molstar || PreviewStructureTextConverter.shouldPreferConvertedMolstarData(fileExtension: pathExtension)),
            let convertedStructure = preparedConversion {
             state.applyConvertedStructure(convertedStructure)
@@ -1270,6 +1271,9 @@ extension PreviewViewController {
     static func canOpenInVesta(fileExtension: String, previewPlan: BurettePreviewPlan?) -> Bool {
         if let previewPlan {
             return previewPlan.capabilities.canOpenInVesta
+        }
+        if let resolved = BundledFormatRegistry.canOpenInVesta(fileExtension: fileExtension) {
+            return resolved
         }
         return ["xyz", "cub", "cube"].contains(fileExtension.lowercased())
     }

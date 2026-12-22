@@ -1,18 +1,5 @@
 import Foundation
 
-private struct BuretteCoreBridgeFormat: Decodable {
-    let molstarFormat: String
-    let isBinary: Bool
-    let externalOnly: Bool
-    let canOpenInVesta: Bool
-}
-
-private struct BuretteCoreBridgeRendererPolicy: Decodable {
-    let requestedMode: String
-    let renderer: String
-    let molstarAvailable: Bool
-}
-
 struct BurettePreviewPrimary: Decodable, Equatable {
     let role: String
     let format: String
@@ -62,39 +49,408 @@ private struct BundledFormatRegistryDocument: Decodable {
 private struct BundledFormatRegistryFormat: Decodable {
     let extensions: [String]
     let viewer: BundledFormatRegistryViewer?
+    let preview: BundledFormatRegistryPreview?
+    let quickLook: BundledFormatRegistryQuickLook?
+    let canOpenInVesta: Bool?
 }
 
 private struct BundledFormatRegistryViewer: Decodable {
     let molstarFormat: String
     let binary: Bool
-    let externalOnly: Bool
+    let externalOnly: Bool?
+}
+
+private struct BundledFormatRegistryQuickLook: Decodable {
+    let sizeLimitMiB: Int64?
+    let extensionSizeLimitMiB: [String: Int64]?
+}
+
+private struct BundledFormatRegistryCapabilities: Decodable {
+    let canSwitchRenderer: Bool?
+    let hasTrajectoryControls: Bool?
+    let hasGridSearch: Bool?
+    let hasStagedEntries: Bool?
+}
+
+private struct BundledFormatRegistryTrajectoryFormats: Decodable {
+    let coordinatesBinary: [String]?
+    let coordinatesText: [String]?
+    let topologyText: [String]?
+}
+
+private struct BundledFormatRegistryPreview: Decodable {
+    let strategy: String
+    let renderer: String
+    let primary: BurettePreviewPrimary?
+    let converter: BurettePreviewConverter?
+    let staged: [BurettePreviewStagedEntry]?
+    let fallbacks: [BurettePreviewFallback]?
+    let capabilities: BundledFormatRegistryCapabilities?
+    let formats: BundledFormatRegistryTrajectoryFormats?
+}
+
+private struct BundledTrajectoryFormat {
+    let info: BuretteRendererFormat
+    let role: String
+    let hasTrajectoryControls: Bool
 }
 
 enum BundledFormatRegistry {
     private static let registryName = "preview-formats"
+    private static let mib: Int64 = 1024 * 1024
+    private static let defaultQuickLookSizeLimitMiB: Int64 = 20
+    private static let externalXyzrenderMolstarFormats: Set<String> = [
+        "sdf", "pdb", "pdbqt", "mmcif", "cifCore",
+    ]
+    private static let directFallbackExtensions: Set<String> = [
+        "pdb", "ent", "pdbqt", "pqr", "cif", "mmcif", "mcif", "sdf", "sd", "xyz",
+    ]
 
     static func supportedExtension(_ fileExtension: String) -> Bool? {
-        registry.map { $0.formats.contains { $0.extensions.map(normalizeExtension).contains(normalizeExtension(fileExtension)) } }
+        guard registry != nil else { return nil }
+        let normalized = normalizeExtension(fileExtension)
+        return formatsByExtension[normalized] != nil
+    }
+
+    static func canOpenInVesta(fileExtension: String) -> Bool? {
+        guard registry != nil else { return nil }
+        return registryFormat(for: normalizeExtension(fileExtension))?.canOpenInVesta ?? false
+    }
+
+    static func quickLookSizeLimit(fileExtension: String) -> Int64? {
+        guard registry != nil else { return nil }
+        let normalized = normalizeExtension(fileExtension)
+        let limitMiB = registryFormat(for: normalized)?.quickLook.flatMap {
+            $0.extensionSizeLimitMiB?[normalized] ?? $0.sizeLimitMiB
+        } ?? defaultQuickLookSizeLimitMiB
+        return limitMiB * mib
     }
 
     static func format(fileExtension: String) -> BuretteRendererFormat? {
-        guard let viewer = registry?.formats.first(where: {
-            $0.extensions.map(normalizeExtension).contains(normalizeExtension(fileExtension))
-        })?.viewer else { return nil }
+        let normalized = normalizeExtension(fileExtension)
+        if let trajectory = trajectoryFormat(for: normalized) {
+            return trajectory.info
+        }
+        guard let viewer = registryFormat(for: normalized)?.viewer else { return nil }
         return BuretteRendererFormat(
             molstarFormat: viewer.molstarFormat,
             isBinary: viewer.binary,
-            isExternalXyzrenderOnly: viewer.externalOnly
+            isExternalXyzrenderOnly: viewer.externalOnly ?? false
         )
     }
 
-    private static let registry: BundledFormatRegistryDocument? = {
-        guard let url = registryURL(),
-              let data = try? Data(contentsOf: url),
-              let registry = try? JSONDecoder().decode(BundledFormatRegistryDocument.self, from: data) else {
+    static func resolveRenderer(
+        fileExtension: String,
+        requestedMode: String
+    ) -> BuretteRendererPolicy? {
+        guard let formatInfo = format(fileExtension: fileExtension) else { return nil }
+        let normalizedRequest = normalizePlanRendererMode(requestedMode)
+        return BuretteRendererPolicy(
+            requestedMode: normalizedRequest,
+            renderer: resolveRendererName(format: formatInfo, requested: normalizedRequest),
+            molstarAvailable: !formatInfo.isExternalXyzrenderOnly
+        )
+    }
+
+    static func previewPlan(
+        fileExtension: String,
+        requestedMode: String
+    ) -> BurettePreviewPlan? {
+        guard registry != nil else { return nil }
+        let normalized = normalizeExtension(fileExtension)
+        let requested = normalizePlanRendererMode(requestedMode)
+
+        if ["csv", "tsv", "smi", "smiles"].contains(normalized)
+            || (requested == "grid2d" && ["sdf", "sd"].contains(normalized)) {
+            return gridPreviewPlan(extension: normalized)
+        }
+
+        if let entry = registryFormat(for: normalized), let preview = entry.preview {
+            return previewPlan(from: preview, entry: entry, extension: normalized, requested: requested)
+        }
+
+        guard let formatInfo = format(fileExtension: normalized) else { return nil }
+        let canOpenInVesta = registryFormat(for: normalized)?.canOpenInVesta ?? false
+        if formatInfo.isExternalXyzrenderOnly {
+            return BurettePreviewPlan(
+                sourceExtension: normalized,
+                strategy: "external",
+                renderer: resolveRendererName(format: formatInfo, requested: requested),
+                primary: BurettePreviewPrimary(
+                    role: "external-artifact",
+                    format: formatInfo.molstarFormat,
+                    binary: formatInfo.isBinary
+                ),
+                converter: nil,
+                staged: [],
+                fallbacks: [BurettePreviewFallback(renderer: BuretteRendererMode.molstar, converter: "text-coordinates-to-pdb")],
+                capabilities: BurettePreviewCapabilities(
+                    canOpenInVesta: canOpenInVesta,
+                    canSwitchRenderer: true,
+                    hasTrajectoryControls: false,
+                    hasGridSearch: false,
+                    hasStagedEntries: false
+                )
+            )
+        }
+
+        let canSwitch = canUseExternalXyzrender(formatInfo)
+            || (formatInfo.molstarFormat == "xyz" && !formatInfo.isBinary)
+            || ["sdf", "sd"].contains(normalized)
+        let fallbacks: [BurettePreviewFallback] = directFallbackExtensions.contains(normalized)
+            ? [BurettePreviewFallback(renderer: BuretteRendererMode.xyzrenderExternal, converter: nil)]
+            : []
+        return BurettePreviewPlan(
+            sourceExtension: normalized,
+            strategy: "direct",
+            renderer: resolveRendererName(format: formatInfo, requested: requested),
+            primary: BurettePreviewPrimary(
+                role: "structure",
+                format: formatInfo.molstarFormat,
+                binary: formatInfo.isBinary
+            ),
+            converter: nil,
+            staged: [],
+            fallbacks: fallbacks,
+            capabilities: BurettePreviewCapabilities(
+                canOpenInVesta: canOpenInVesta,
+                canSwitchRenderer: canSwitch,
+                hasTrajectoryControls: false,
+                hasGridSearch: ["sdf", "sd"].contains(normalized),
+                hasStagedEntries: false
+            )
+        )
+    }
+
+    private static func previewPlan(
+        from preview: BundledFormatRegistryPreview,
+        entry: BundledFormatRegistryFormat,
+        extension ext: String,
+        requested: String
+    ) -> BurettePreviewPlan? {
+        let canOpenInVesta = entry.canOpenInVesta ?? false
+        let staged = preview.staged ?? []
+        let fallbacks = preview.fallbacks ?? []
+        let caps = preview.capabilities
+        func makeCapabilities(hasTrajectoryControls: Bool? = nil) -> BurettePreviewCapabilities {
+            BurettePreviewCapabilities(
+                canOpenInVesta: canOpenInVesta,
+                canSwitchRenderer: caps?.canSwitchRenderer ?? false,
+                hasTrajectoryControls: hasTrajectoryControls ?? (caps?.hasTrajectoryControls ?? false),
+                hasGridSearch: caps?.hasGridSearch ?? false,
+                hasStagedEntries: caps?.hasStagedEntries ?? false
+            )
+        }
+
+        switch preview.strategy {
+        case "grid":
+            return gridPreviewPlan(extension: ext)
+        case "trajectory":
+            guard let trajectory = trajectoryFormat(for: ext) else { return nil }
+            return BurettePreviewPlan(
+                sourceExtension: ext,
+                strategy: "trajectory",
+                renderer: preview.renderer,
+                primary: preview.primary ?? BurettePreviewPrimary(
+                    role: trajectory.role,
+                    format: trajectory.info.molstarFormat,
+                    binary: trajectory.info.isBinary
+                ),
+                converter: preview.converter,
+                staged: staged,
+                fallbacks: fallbacks,
+                capabilities: makeCapabilities(
+                    hasTrajectoryControls: trajectory.hasTrajectoryControls && (caps?.hasTrajectoryControls ?? false)
+                )
+            )
+        case "external":
+            guard let formatInfo = format(fileExtension: ext) else { return nil }
+            let renderer = (requested == BuretteRendererMode.xyzrenderExternal
+                && fallbacks.contains { $0.renderer == BuretteRendererMode.xyzrenderExternal })
+                ? BuretteRendererMode.xyzrenderExternal
+                : preview.renderer
+            return BurettePreviewPlan(
+                sourceExtension: ext,
+                strategy: "external",
+                renderer: renderer,
+                primary: preview.primary ?? BurettePreviewPrimary(
+                    role: "external-artifact",
+                    format: formatInfo.molstarFormat,
+                    binary: formatInfo.isBinary
+                ),
+                converter: preview.converter,
+                staged: staged,
+                fallbacks: fallbacks,
+                capabilities: makeCapabilities()
+            )
+        case "convert":
+            let renderer = (requested == BuretteRendererMode.xyzrenderExternal
+                && fallbacks.contains { $0.renderer == BuretteRendererMode.xyzrenderExternal })
+                ? BuretteRendererMode.xyzrenderExternal
+                : preview.renderer
+            return BurettePreviewPlan(
+                sourceExtension: ext,
+                strategy: "convert",
+                renderer: renderer,
+                primary: preview.primary,
+                converter: preview.converter,
+                staged: staged,
+                fallbacks: fallbacks,
+                capabilities: makeCapabilities()
+            )
+        case "custom", "text":
+            return BurettePreviewPlan(
+                sourceExtension: ext,
+                strategy: preview.strategy,
+                renderer: preview.renderer,
+                primary: preview.primary,
+                converter: preview.converter,
+                staged: staged,
+                fallbacks: fallbacks,
+                capabilities: makeCapabilities()
+            )
+        case "direct":
+            guard let formatInfo = format(fileExtension: ext) else { return nil }
+            return BurettePreviewPlan(
+                sourceExtension: ext,
+                strategy: "direct",
+                renderer: resolveRendererName(format: formatInfo, requested: requested),
+                primary: preview.primary ?? BurettePreviewPrimary(
+                    role: "structure",
+                    format: formatInfo.molstarFormat,
+                    binary: formatInfo.isBinary
+                ),
+                converter: preview.converter,
+                staged: staged,
+                fallbacks: fallbacks,
+                capabilities: makeCapabilities()
+            )
+        default:
             return nil
         }
-        return registry
+    }
+
+    private static func gridPreviewPlan(extension ext: String) -> BurettePreviewPlan {
+        let formatName: String
+        switch ext {
+        case "smi", "smiles": formatName = "smiles"
+        case "sdf", "sd": formatName = "sdf"
+        default: formatName = ext
+        }
+        let isSdf = ["sdf", "sd"].contains(ext)
+        return BurettePreviewPlan(
+            sourceExtension: ext,
+            strategy: "grid",
+            renderer: "grid2d",
+            primary: BurettePreviewPrimary(role: "grid-records", format: formatName, binary: false),
+            converter: nil,
+            staged: [],
+            fallbacks: isSdf ? [BurettePreviewFallback(renderer: BuretteRendererMode.molstar, converter: nil)] : [],
+            capabilities: BurettePreviewCapabilities(
+                canOpenInVesta: false,
+                canSwitchRenderer: isSdf,
+                hasTrajectoryControls: false,
+                hasGridSearch: true,
+                hasStagedEntries: false
+            )
+        )
+    }
+
+    private static func trajectoryFormat(for normalizedExtension: String) -> BundledTrajectoryFormat? {
+        guard let entry = registryFormat(for: normalizedExtension),
+              let preview = entry.preview,
+              preview.strategy == "trajectory",
+              let formats = preview.formats else {
+            return nil
+        }
+        if formats.coordinatesBinary?.contains(normalizedExtension) == true {
+            return BundledTrajectoryFormat(
+                info: BuretteRendererFormat(molstarFormat: normalizedExtension, isBinary: true, isExternalXyzrenderOnly: false),
+                role: "trajectory-coordinates",
+                hasTrajectoryControls: true
+            )
+        }
+        if formats.coordinatesText?.contains(normalizedExtension) == true {
+            return BundledTrajectoryFormat(
+                info: BuretteRendererFormat(molstarFormat: normalizedExtension, isBinary: false, isExternalXyzrenderOnly: false),
+                role: "trajectory-coordinates",
+                hasTrajectoryControls: true
+            )
+        }
+        if formats.topologyText?.contains(normalizedExtension) == true {
+            return BundledTrajectoryFormat(
+                info: BuretteRendererFormat(molstarFormat: normalizedExtension, isBinary: false, isExternalXyzrenderOnly: false),
+                role: "trajectory-topology",
+                hasTrajectoryControls: false
+            )
+        }
+        return nil
+    }
+
+    private static func canUseExternalXyzrender(_ format: BuretteRendererFormat) -> Bool {
+        !format.isBinary && externalXyzrenderMolstarFormats.contains(format.molstarFormat)
+    }
+
+    private static func resolveRendererName(format: BuretteRendererFormat, requested: String) -> String {
+        if format.isExternalXyzrenderOnly {
+            return requested == BuretteRendererMode.molstar && format.molstarFormat != "cjson"
+                ? BuretteRendererMode.molstar
+                : BuretteRendererMode.xyzrenderExternal
+        }
+        let canUseXyzrender = (format.molstarFormat == "xyz" && !format.isBinary) || canUseExternalXyzrender(format)
+        switch requested {
+        case BuretteRendererMode.molstar:
+            return BuretteRendererMode.molstar
+        case BuretteRendererMode.xyzrenderExternal:
+            return canUseXyzrender ? BuretteRendererMode.xyzrenderExternal : BuretteRendererMode.molstar
+        default:
+            return BuretteRendererMode.molstar
+        }
+    }
+
+    private static func normalizePlanRendererMode(_ raw: String) -> String {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "grid2d", "grid", "grid-2d":
+            return "grid2d"
+        case "molstar", "mol*", "interactive":
+            return BuretteRendererMode.molstar
+        case "xyzrender-external", "external-xyzrender", "xyzrender":
+            return BuretteRendererMode.xyzrenderExternal
+        default:
+            return BuretteRendererMode.auto
+        }
+    }
+
+    private static func registryFormat(for normalizedExtension: String) -> BundledFormatRegistryFormat? {
+        formatsByExtension[normalizedExtension]
+    }
+
+    private static let formatsByExtension: [String: BundledFormatRegistryFormat] = {
+        guard let registry else { return [:] }
+        var map: [String: BundledFormatRegistryFormat] = [:]
+        for entry in registry.formats {
+            for ext in entry.extensions {
+                let normalized = normalizeExtension(ext)
+                if map[normalized] == nil {
+                    map[normalized] = entry
+                }
+            }
+        }
+        return map
+    }()
+
+    private static let registry: BundledFormatRegistryDocument? = {
+        guard let url = registryURL() else {
+            NSLog("[Burette] BundledFormatRegistry: preview-formats.json not found in bundle")
+            return nil
+        }
+        do {
+            let data = try Data(contentsOf: url)
+            return try JSONDecoder().decode(BundledFormatRegistryDocument.self, from: data)
+        } catch {
+            NSLog("[Burette] BundledFormatRegistry decode failed: %@", String(describing: error))
+            return nil
+        }
     }()
 
     private static func registryURL() -> URL? {
@@ -113,96 +469,27 @@ enum BundledFormatRegistry {
 }
 
 enum BuretteCoreBridge {
-    private static let executableName = "burette-core-bridge"
-    private static let processTimeout: TimeInterval = 1.0
-
     static func supportedExtension(_ fileExtension: String) -> Bool? {
-        runText(arguments: ["supported-extension", fileExtension]).flatMap { output in
-            switch output {
-            case "true": return true
-            case "false": return false
-            default: return nil
-            }
-        }
+        BundledFormatRegistry.supportedExtension(fileExtension)
     }
 
     static func quickLookSizeLimit(fileExtension: String) -> Int64? {
-        runText(arguments: ["size-limit", fileExtension]).flatMap { Int64($0) }
+        BundledFormatRegistry.quickLookSizeLimit(fileExtension: fileExtension)
     }
 
     static func format(fileExtension: String) -> BuretteRendererFormat? {
-        guard let response: BuretteCoreBridgeFormat = runJSON(arguments: ["format", fileExtension]) else {
-            // Quick Look can deny a helper process in its sandbox. The bundled
-            // registry still owns parser selection, including binary volumes.
-            return BundledFormatRegistry.format(fileExtension: fileExtension)
-        }
-        return BuretteRendererFormat(
-            molstarFormat: response.molstarFormat,
-            isBinary: response.isBinary,
-            isExternalXyzrenderOnly: response.externalOnly
-        )
+        BundledFormatRegistry.format(fileExtension: fileExtension)
     }
 
-    static func resolveRenderer(fileExtension: String, requestedMode: String) -> BuretteRendererPolicy? {
-        guard let response: BuretteCoreBridgeRendererPolicy = runJSON(arguments: ["resolve-renderer", fileExtension, requestedMode]) else {
-            return nil
-        }
-        return BuretteRendererPolicy(
-            requestedMode: response.requestedMode,
-            renderer: response.renderer,
-            molstarAvailable: response.molstarAvailable
-        )
+    static func resolveRenderer(
+        fileExtension: String,
+        requestedMode: String
+    ) -> BuretteRendererPolicy? {
+        BundledFormatRegistry.resolveRenderer(fileExtension: fileExtension, requestedMode: requestedMode)
     }
 
     static func previewPlan(fileExtension: String, requestedMode: String) -> BurettePreviewPlan? {
-        runJSON(arguments: ["preview-plan", fileExtension, requestedMode])
-    }
-
-    private static func runJSON<T: Decodable>(arguments: [String]) -> T? {
-        guard let data = runData(arguments: arguments) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
-    }
-
-    private static func runText(arguments: [String]) -> String? {
-        guard let data = runData(arguments: arguments),
-              let output = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return output.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func runData(arguments: [String]) -> Data? {
-        guard let executableURL = bridgeExecutableURL() else { return nil }
-        let process = Process()
-        process.executableURL = executableURL
-        process.arguments = arguments
-
-        let outputPipe = Pipe()
-        let errorPipe = Pipe()
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
-
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-
-        let deadline = Date().addingTimeInterval(processTimeout)
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
-        }
-        if process.isRunning {
-            process.terminate()
-            return nil
-        }
-        guard process.terminationStatus == 0 else { return nil }
-        return outputPipe.fileHandleForReading.readDataToEndOfFile()
-    }
-
-    private static func bridgeExecutableURL() -> URL? {
-        Bundle(for: PreviewViewController.self).url(forResource: executableName, withExtension: nil)
-            ?? Bundle.main.url(forResource: executableName, withExtension: nil)
+        BundledFormatRegistry.previewPlan(fileExtension: fileExtension, requestedMode: requestedMode)
     }
 }
 
@@ -273,7 +560,6 @@ struct BuretteRendererPolicy: Equatable {
             case BuretteRendererMode.xyzrenderExternal:
                 renderer = canUseXyzrender ? BuretteRendererMode.xyzrenderExternal : BuretteRendererMode.molstar
             default:
-                // Matches the shared core plan, which resolves "auto" to Mol*.
                 renderer = BuretteRendererMode.molstar
             }
         }

@@ -581,7 +581,6 @@ fn finish_remote_conformer_run<R: Runtime>(
 }
 
 /// Collects artifacts and writes the report once the tool has ended, here or on a host.
-#[allow(clippy::too_many_arguments)]
 fn finish_conformer_run(
     inputs: &ConformerInputs,
     job_id: Option<&str>,

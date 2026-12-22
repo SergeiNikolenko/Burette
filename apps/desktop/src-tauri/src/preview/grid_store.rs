@@ -3151,7 +3151,6 @@ fn parse_delimited_table_batch(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn parse_delimited_table_with_inference(
     text: &str,
     separator: char,

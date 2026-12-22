@@ -306,7 +306,6 @@ if [[ -d "$LOCAL_XYZRENDER_ENV" ]]; then
   }
 fi
 python3 "$ROOT/scripts/deduplicate-web-resources.py" "$STAGING_DEST"
-codesign "${CODESIGN_ARGS[@]}" "$STAGING_APPEX/Contents/Resources/burette-core-bridge" >/dev/null
 codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$STAGING_APPEX" >/dev/null
 codesign "${CODESIGN_ARGS[@]}" "$STAGING_DEST" >/dev/null
 if [[ -d "$LOCAL_XYZRENDER_ENV" ]]; then
@@ -331,38 +330,8 @@ if [[ ! -d "$DEST/Contents" ]]; then
   echo "error: installed app has invalid bundle layout: $DEST/Contents is missing" >&2
   exit 1
 fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/grid-viewer.js" "$DEST/Contents/Resources/ViewerWeb/grid-viewer.js"; then
-  echo "error: installed app grid viewer does not match PreviewExtension/Web/grid-viewer.js" >&2
-  exit 1
-fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/grid-viewer.js" "$DEST_APPEX/Contents/Resources/Web/grid-viewer.js"; then
-  echo "error: installed Quick Look grid viewer does not match PreviewExtension/Web/grid-viewer.js" >&2
-  exit 1
-fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/viewer-react.js" "$DEST/Contents/Resources/ViewerWeb/viewer-react.js"; then
-  echo "error: installed app viewer React runtime does not match PreviewExtension/Web/viewer-react.js" >&2
-  exit 1
-fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/viewer-react.js" "$DEST_APPEX/Contents/Resources/Web/viewer-react.js"; then
-  echo "error: installed Quick Look viewer React runtime does not match PreviewExtension/Web/viewer-react.js" >&2
-  exit 1
-fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/grid-ui.js" "$DEST/Contents/Resources/ViewerWeb/grid-ui.js"; then
-  echo "error: installed app grid UI does not match PreviewExtension/Web/grid-ui.js" >&2
-  exit 1
-fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/grid-ui.js" "$DEST_APPEX/Contents/Resources/Web/grid-ui.js"; then
-  echo "error: installed Quick Look grid UI does not match PreviewExtension/Web/grid-ui.js" >&2
-  exit 1
-fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/grid.css" "$DEST/Contents/Resources/ViewerWeb/grid.css"; then
-  echo "error: installed app grid CSS does not match PreviewExtension/Web/grid.css" >&2
-  exit 1
-fi
-if ! cmp -s "$ROOT/PreviewExtension/Web/grid.css" "$DEST_APPEX/Contents/Resources/Web/grid.css"; then
-  echo "error: installed Quick Look grid CSS does not match PreviewExtension/Web/grid.css" >&2
-  exit 1
-fi
+source "$ROOT/scripts/lib/viewer-web-assets.sh"
+verify_installed_viewer_web_assets "$ROOT/PreviewExtension/Web" "$DEST/Contents/Resources/ViewerWeb" "$DEST_APPEX/Contents/Resources/Web"
 if ! cmp -s "$GALLERY_SOURCE/caffeine_default.svg" "$DEST/Contents/Resources/xyzrender-gallery/caffeine_default.svg"; then
   echo "error: installed app xyzrender gallery does not match source assets" >&2
   exit 1

@@ -49,11 +49,36 @@ if [[ "$SCOPE" == "all" || "$SCOPE" == "js" ]]; then
   bun run test:tauri-structure
   bun run test:compute-metal
   bun run test:compute-reliability
-  plutil -lint apps/desktop/src-tauri/AppMetadata.plist apps/desktop/src-tauri/Info.plist PreviewExtension/Info.plist PreviewExtension/BurettePreview.entitlements
+  PLIST_FILES=(
+    apps/desktop/src-tauri/AppMetadata.plist
+    apps/desktop/src-tauri/Info.plist
+    PreviewExtension/Info.plist
+    PreviewExtension/ThumbnailInfo.plist
+    PreviewExtension/BurettePreview.entitlements
+    ios/BuretteMobile/Info.plist
+  )
+  if command -v plutil >/dev/null 2>&1; then
+    plutil -lint "${PLIST_FILES[@]}"
+  else
+    python3 -c 'import plistlib, sys; [plistlib.load(open(p, "rb")) for p in sys.argv[1:]]' "${PLIST_FILES[@]}"
+  fi
 fi
 
 if [[ "$SCOPE" == "all" || "$SCOPE" == "rust" ]]; then
   # clippy --all-targets type-checks every target, so a separate cargo check is redundant.
   bun run check:rust
   cargo test -j "${CARGO_BUILD_JOBS:-1}" --manifest-path apps/desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
+  if [[ "$SCOPE" == "rust" && "$(uname -s)" == "Darwin" ]]; then
+    # Fast PR Validation (js) runs on ubuntu-latest; keep macOS Swift/Quick Look contracts running on macos-latest.
+    bun tests/test-mobile-preview-runtime.mjs
+    bun tests/test-quicklook-native-regressions.mjs
+    bun tests/test-quicklook-registry-fallback.mjs
+    bun tests/test-thumbnail-runtime.mjs
+    bun tests/test-quicklook-style-runtime.mjs
+    bun tests/test-sar-preview-import.mjs
+    bun tests/test-metal-tanimoto-contract.mjs
+    bun tests/test-dmg-background.mjs
+    python3 -m unittest tests/test-deduplicate-web-resources.py
+    bun tests/test-browser-dev-path-boundaries.mjs
+  fi
 fi
