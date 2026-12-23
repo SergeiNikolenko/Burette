@@ -396,12 +396,83 @@ function ProjectTreeNodeView({
   toggleFolderPathRecursive: (path: string) => void;
   toggleShowAllFolderPath: (path: string) => void;
 }) {
-
-  const menus = useWorkspaceMenus();
   if (node.kind === "item") {
-    const renderItem = () => <ProjectItem item={node.item} state={state} actions={actions} depth={depth} />;
-    return virtualizeItems ? <VirtualProjectItem item={node.item} selected={menus.selected.has(node.item.path)} retainMounted={state.structureDragActive}>{renderItem}</VirtualProjectItem> : renderItem();
+    return (
+      <ProjectItemNodeView
+        item={node.item}
+        state={state}
+        actions={actions}
+        depth={depth}
+        virtualizeItems={virtualizeItems}
+      />
+    );
   }
+  return (
+    <ProjectFolderNodeView
+      node={node}
+      project={project}
+      state={state}
+      actions={actions}
+      depth={depth}
+      expandedFolderPaths={expandedFolderPaths}
+      showAllFolderPaths={showAllFolderPaths}
+      forceExpanded={forceExpanded}
+      virtualizeItems={virtualizeItems}
+      toggleFolderPath={toggleFolderPath}
+      toggleFolderPathRecursive={toggleFolderPathRecursive}
+      toggleShowAllFolderPath={toggleShowAllFolderPath}
+    />
+  );
+}
+
+function ProjectItemNodeView({
+  item,
+  state,
+  actions,
+  depth,
+  virtualizeItems,
+}: {
+  item: SidebarProjectItem;
+  state: ShellViewState;
+  actions: ShellActions;
+  depth: number;
+  virtualizeItems: boolean;
+}) {
+  const menus = useWorkspaceMenus();
+  const renderItem = () => <ProjectItem item={item} state={state} actions={actions} depth={depth} />;
+  return virtualizeItems
+    ? <VirtualProjectItem item={item} selected={menus.selected.has(item.path)} retainMounted={state.structureDragActive}>{renderItem}</VirtualProjectItem>
+    : renderItem();
+}
+
+function ProjectFolderNodeView({
+  node,
+  project,
+  state,
+  actions,
+  depth,
+  expandedFolderPaths,
+  showAllFolderPaths,
+  forceExpanded,
+  virtualizeItems,
+  toggleFolderPath,
+  toggleFolderPathRecursive,
+  toggleShowAllFolderPath,
+}: {
+  node: Extract<ProjectTreeNode, { kind: "folder" }>;
+  project: SidebarProject;
+  state: ShellViewState;
+  actions: ShellActions;
+  depth: number;
+  expandedFolderPaths: Set<string>;
+  showAllFolderPaths: Set<string>;
+  forceExpanded: boolean;
+  virtualizeItems: boolean;
+  toggleFolderPath: (path: string) => void;
+  toggleFolderPathRecursive: (path: string) => void;
+  toggleShowAllFolderPath: (path: string) => void;
+}) {
+  const menus = useWorkspaceMenus();
 
   const expanded = forceExpanded || expandedFolderPaths.has(node.path);
   const folderPath = project.rootPath ? `${project.rootPath}/${node.path}` : null;

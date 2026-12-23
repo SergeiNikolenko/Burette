@@ -63,6 +63,8 @@ const STATIC_MIME_TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ]);
 const RUNTIME_ASSET_PATHS = new Set([
+  'mesoscale.js',
+  'mesoscale.css',
   'viewer-runtime.css',
   'viewer-bootstrap.js',
   'viewer-shell.js',
@@ -408,8 +410,16 @@ async function handleAppIcon(res, method, url) {
     return;
   }
   const iconId = decodeURIComponent(url.pathname.replace('/__burette/app-icon/', '').replace(/^\/+/, '')).replace(/\.png$/u, '');
-  const iconPath = APP_ICONS[iconId];
+  const iconPath = Object.hasOwn(APP_ICONS, iconId) ? APP_ICONS[iconId] : null;
   if (!iconPath || !existsSync(iconPath)) {
+    sendJson(res, 404, { error: 'Icon not found' });
+    return;
+  }
+  if (iconPath.toLowerCase().endsWith('.png')) {
+    await sendStaticFile(res, method, iconPath, true);
+    return;
+  }
+  if (process.platform !== 'darwin' || !existsSync('/usr/bin/sips')) {
     sendJson(res, 404, { error: 'Icon not found' });
     return;
   }

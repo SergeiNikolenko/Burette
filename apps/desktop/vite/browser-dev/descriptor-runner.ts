@@ -386,11 +386,52 @@ export async function cancelBrowserDevDescriptorInstall() {
   return { ok: true };
 }
 
-function runBrowserDevDescriptorRunner(pythonPath: string, payload: Record<string, unknown>, timeoutMs: number): Promise<string> {
+const browserDevDescriptorJobControllers = new Map<string, AbortController>();
+
+export function cancelBrowserDevGridDescriptors(documentId: string): BrowserDevGridDescriptorJobStatus {
+  const controller = browserDevDescriptorJobControllers.get(documentId);
+  if (controller) {
+    browserDevDescriptorJobControllers.delete(documentId);
+    controller.abort();
+  }
+  const previous = browserDevDescriptorJobs.get(documentId);
+  const cancelled: BrowserDevGridDescriptorJobStatus = {
+    ...(previous ?? {
+      documentId,
+      totalRows: 0,
+      processedRows: 0,
+      calculatedRows: 0,
+      failedRows: 0,
+      startedAtMs: Date.now(),
+      summary: null,
+      rows: [],
+    }),
+    documentId,
+    status: "cancelled",
+    running: false,
+    message: "Descriptor calculation cancelled.",
+    finishedAtMs: Date.now(),
+  };
+  browserDevDescriptorJobs.set(documentId, cancelled);
+  return cancelled;
+}
+
+function runBrowserDevDescriptorRunner(pythonPath: string, payload: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<string> {
   return new Promise((resolvePromise, rejectPromise) => {
+    if (signal?.aborted) {
+      rejectPromise(new Error("Descriptor calculation cancelled."));
+      return;
+    }
     const child = spawn(pythonPath, ["-c", BROWSER_DEV_DESCRIPTOR_RUNNER], { stdio: ["pipe", "pipe", "pipe"] });
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
+    let aborted = false;
+    const onAbort = () => {
+      aborted = true;
+      child.kill("SIGTERM");
+      setTimeout(() => { if (child.exitCode === null) child.kill("SIGKILL"); }, 1_000).unref();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     const timeout = setTimeout(() => {
       child.kill();
       rejectPromise(new Error("Descriptor calculation timed out."));
@@ -399,17 +440,23 @@ function runBrowserDevDescriptorRunner(pythonPath: string, payload: Record<strin
     child.stderr.on("data", (chunk) => stderrChunks.push(Buffer.from(chunk)));
     child.on("error", (error) => {
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", onAbort);
       rejectPromise(error);
     });
-    child.on("close", (code, signal) => {
+    child.on("close", (code, signalName) => {
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", onAbort);
+      if (aborted) {
+        rejectPromise(new Error("Descriptor calculation cancelled."));
+        return;
+      }
       const stdout = Buffer.concat(stdoutChunks).toString("utf8").trim();
       const stderr = Buffer.concat(stderrChunks).toString("utf8").trim();
       if (code === 0 && stdout) {
         resolvePromise(stdout);
         return;
       }
-      rejectPromise(new Error(stderr || `Descriptor runner exited with ${signal || code}`));
+      rejectPromise(new Error(stderr || `Descriptor runner exited with ${signalName || code}`));
     });
     child.stdin.end(JSON.stringify(payload));
   });
@@ -465,6 +512,8 @@ export async function calculateBrowserDevGridDescriptors(
   const rows: BrowserDevGridDescriptorResultRow[] = [];
   let job = browserDevDescriptorJobStatus(documentId, "running", 0, rows, startedAtMs, "Preparing descriptors...");
   browserDevDescriptorJobs.set(documentId, job);
+  const controller = new AbortController();
+  browserDevDescriptorJobControllers.set(documentId, controller);
   // Cancellation replaces the stored snapshot; check ownership after every await.
   const isCurrent = () => browserDevDescriptorJobs.get(documentId) === job;
   const cancelled = () => browserDevDescriptorJobStatus(documentId, "cancelled", job.totalRows, rows, startedAtMs, "Descriptor calculation cancelled.");
@@ -490,7 +539,7 @@ export async function calculateBrowserDevGridDescriptors(
           text: record.molblock || record.smiles || "",
           sourceLabel: record.name,
         })),
-      }, DESCRIPTOR_GRID_BATCH_TIMEOUT_MS));
+      }, DESCRIPTOR_GRID_BATCH_TIMEOUT_MS, controller.signal));
       if (!isCurrent()) return cancelled();
       const resultRows = Array.isArray(result.rows) ? result.rows as Array<Record<string, unknown>> : [];
       for (const resultRow of resultRows) {
@@ -511,6 +560,10 @@ export async function calculateBrowserDevGridDescriptors(
   } catch (error) {
     if (!isCurrent()) return cancelled();
     job = browserDevDescriptorJobStatus(documentId, "failed", job.totalRows, rows, startedAtMs, error instanceof Error ? error.message : String(error));
+  } finally {
+    if (browserDevDescriptorJobControllers.get(documentId) === controller) {
+      browserDevDescriptorJobControllers.delete(documentId);
+    }
   }
   browserDevDescriptorJobs.set(documentId, job);
   return job;

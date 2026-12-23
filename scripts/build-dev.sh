@@ -97,7 +97,7 @@ with open(source_path, "rb") as source_file:
     source = plistlib.load(source_file)
 with open(target_path, "rb") as target_file:
     target = plistlib.load(target_file)
-for key in ("CFBundleDocumentTypes", "UTExportedTypeDeclarations"):
+for key in ("CFBundleDocumentTypes", "UTExportedTypeDeclarations", "CFBundleURLTypes"):
     target[key] = source[key]
 with open(target_path, "wb") as target_file:
     plistlib.dump(target, target_file, sort_keys=False)
@@ -114,10 +114,6 @@ verify_viewer_web_source_assets "$ROOT"
 if [[ ! -d node_modules || ! -d node_modules/@hugeicons/react || ! -d node_modules/@tauri-apps/cli ]]; then
   bun install --frozen-lockfile --ignore-scripts
 fi
-
-pushd apps/desktop >/dev/null
-../../node_modules/.bin/vp build --config vite.config.ts
-popd >/dev/null
 
 bun run build:tauri
 cargo build --release -p burette-compute-service --bin burette-compute-service
@@ -159,6 +155,9 @@ ditto --norsrc --noextattr "$QUICKLOOK_APPEX_SOURCE" "$TAURI_BUILT_APP/Contents/
 mark_regular_desktop_app "$TAURI_BUILT_APP"
 copy_app_plist_metadata "$TAURI_BUILT_APP"
 clean_detritus "$TAURI_BUILT_APP"
+codesign --force --sign - "$TAURI_BUILT_APP/Contents/Helpers/burette-compute-service" >/dev/null
+codesign --force --sign - --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BurettePreview.appex" >/dev/null
+codesign --force --sign - "$TAURI_BUILT_APP" >/dev/null
 
 rm -rf "$LOCAL_APP"
 mkdir -p "$(dirname "$LOCAL_APP")"

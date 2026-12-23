@@ -41,6 +41,7 @@ import {
   browserDevDescriptorStatus,
   calculateBrowserDevDescriptors,
   calculateBrowserDevGridDescriptors,
+  cancelBrowserDevGridDescriptors,
   cancelBrowserDevDescriptorInstall,
   installBrowserDevDescriptorRuntime,
 } from "./vite/browser-dev/descriptor-runner";
@@ -187,6 +188,7 @@ export function browserDevXyzrenderPlugin() {
       registerBrowserDevDescriptorRoutes(server, {
         calculate: calculateBrowserDevDescriptors,
         calculateGrid: (body) => calculateBrowserDevGridDescriptors(body, isDevFileReadAllowed),
+        cancelGrid: cancelBrowserDevGridDescriptors,
         cancelInstall: cancelBrowserDevDescriptorInstall,
         gridJobs: browserDevDescriptorJobs,
         gridSummary: (documentId, path) => browserDevDescriptorGridSummary(documentId, path, isDevFileReadAllowed),

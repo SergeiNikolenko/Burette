@@ -1,4 +1,5 @@
 import type { ShellActions } from "../components/types";
+import { isViewerFrameVisible } from "./viewer-frame-visibility";
 
 type WorkspaceHistoryDirection = "undo" | "redo";
 
@@ -18,9 +19,17 @@ function focusedViewerFrame() {
 
 function activeViewerFrame() {
   const focused = focusedViewerFrame();
-  if (focused) return focused;
-  return Array.from(document.querySelectorAll<HTMLIFrameElement>(".viewer-iframe"))
-    .find((frame) => frame.offsetParent !== null && !frame.hidden) ?? null;
+  if (focused && focused.dataset.readOnly !== "true") return focused;
+  const visible = Array.from(document.querySelectorAll<HTMLIFrameElement>(".viewer-iframe"))
+    .filter(isViewerFrameVisible);
+  const editable = (frame: HTMLIFrameElement) => frame.dataset.readOnly !== "true";
+  const active = (frame: HTMLIFrameElement) => Boolean(frame.closest('.page-surface[data-active]:not([data-active="false"])'));
+  return visible.find((frame) => active(frame) && editable(frame))
+    ?? visible.find(editable)
+    ?? focused
+    ?? visible.find(active)
+    ?? visible[0]
+    ?? null;
 }
 
 export function isKetcherWorkspaceTarget(target: EventTarget | null) {

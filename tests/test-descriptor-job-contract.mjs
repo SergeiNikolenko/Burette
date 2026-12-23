@@ -129,7 +129,7 @@ console.log("descriptor job contract OK");
 // booting Vite or starting a Python/chemistry workload.
 const descriptorRunnerSource = source("apps/desktop/vite/browser-dev/descriptor-runner.ts");
 const functions = new Set([
-  "calculateBrowserDevGridDescriptors", "browserDevDescriptorJobStatus",
+  "calculateBrowserDevGridDescriptors", "cancelBrowserDevGridDescriptors", "browserDevDescriptorJobStatus",
   "browserDevDescriptorValuesFromResult", "normalizeBrowserDevDescriptorRowIndexes", "chunkArray",
 ]);
 const declarations = [...descriptorRunnerSource.matchAll(/^(?:export )?(?:async )?function (\w+)/gm)];
@@ -143,9 +143,11 @@ const deferred = () => {
 };
 function fixture({ records, python, batch } = {}) {
   const jobs = new Map();
+  const controllers = new Map();
   let calls = 0;
   const dependencies = {
     browserDevDescriptorJobs: jobs,
+    browserDevDescriptorJobControllers: controllers,
     browserDevDescriptorGridRecords: records ?? (async () => [{ index: 0, name: "ethanol", smiles: "CCO" }]),
     browserDevDescriptorPython: python ?? (async () => "/fixture/python"),
     browserDevDescriptorInstallHint: () => "Install descriptor runtime",
@@ -154,9 +156,9 @@ function fixture({ records, python, batch } = {}) {
     DESCRIPTOR_GRID_BATCH_SIZE: 1,
     DESCRIPTOR_GRID_BATCH_TIMEOUT_MS: 1000,
   };
-  const run = new Function(...Object.keys(dependencies), `${runnerJs}; return calculateBrowserDevGridDescriptors;`)(...Object.values(dependencies));
+  const { calculateBrowserDevGridDescriptors: run, cancelBrowserDevGridDescriptors: cancelGrid } = new Function(...Object.keys(dependencies), `${runnerJs}; return { calculateBrowserDevGridDescriptors, cancelBrowserDevGridDescriptors };`)(...Object.values(dependencies));
   let route;
-  registerBrowserDevDescriptorRoutes({ middlewares: { use(_, handler) { route = handler; } } }, { gridJobs: jobs });
+  registerBrowserDevDescriptorRoutes({ middlewares: { use(_, handler) { route = handler; } } }, { gridJobs: jobs, cancelGrid });
   const cancel = async () => {
     const req = Object.assign(Readable.from([JSON.stringify({ documentId: "collection" })]), { method: "POST", url: "/grid-cancel" });
     const res = { setHeader() {}, end() {} };

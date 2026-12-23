@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -8,7 +8,14 @@ import { readJsonBody, sendJson, sendJsonError } from "./http";
 // Keep a real file as well as an HTTP attachment: embedded browsers may not
 // implement blob downloads. URLs are bounded to exports created by this server.
 export function registerXyzrenderExportRoute(server: ViteDevServer) {
-  const exports = new Map<string, { path: string; name: string; mime: string }>();
+  const exports = new Map<string, { dir: string; path: string; name: string; mime: string }>();
+  const removeExportDir = (dir: string) => {
+    void rm(dir, { recursive: true, force: true }).catch(() => {});
+  };
+  server.httpServer?.once("close", () => {
+    for (const entry of exports.values()) removeExportDir(entry.dir);
+    exports.clear();
+  });
   server.middlewares.use("/__burette/xyzrender-export", async (req, res) => {
     try {
       if (req.method === "POST") {
@@ -27,8 +34,15 @@ export function registerXyzrenderExportRoute(server: ViteDevServer) {
         const path = join(directory, name);
         await writeFile(path, bytes);
         const id = randomUUID();
-        exports.set(id, { path, name, mime: types[format] });
-        if (exports.size > 20) exports.delete(exports.keys().next().value!);
+        exports.set(id, { dir: directory, path, name, mime: types[format] });
+        if (exports.size > 20) {
+          const oldestKey = exports.keys().next().value;
+          if (oldestKey !== undefined) {
+            const evicted = exports.get(oldestKey);
+            exports.delete(oldestKey);
+            if (evicted) removeExportDir(evicted.dir);
+          }
+        }
         sendJson(res, 200, { path, name, downloadUrl: `/__burette/xyzrender-export/${id}` });
         return;
       }

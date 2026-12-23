@@ -42,12 +42,21 @@ export function registerBrowserDevAppIconRoute(
         sendJson(res, 404, { error: "Icon not found" });
         return;
       }
+      const source = appIcons[id];
+      const iconPath = typeof source === "function" ? await source() : source;
+      if (iconPath && iconPath.toLowerCase().endsWith(".png") && existsSync(iconPath)) {
+        const bytes = await readFile(iconPath);
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "image/png");
+        res.setHeader("Content-Length", String(bytes.length));
+        res.setHeader("Cache-Control", "no-cache");
+        res.end(method === "HEAD" ? undefined : bytes);
+        return;
+      }
       const cacheDir = join(homedir(), process.platform === "darwin" ? "Library/Caches" : ".cache", "Burette", "app-icons");
       const outputPath = join(cacheDir, `${id}.png`);
       if (!existsSync(outputPath)) {
-        const source = appIcons[id];
-        const iconPath = typeof source === "function" ? await source() : source;
-        if (!iconPath || !existsSync(iconPath)) {
+        if (!iconPath || !existsSync(iconPath) || process.platform !== "darwin" || !existsSync("/usr/bin/sips")) {
           sendJson(res, 404, { error: "Icon not found" });
           return;
         }

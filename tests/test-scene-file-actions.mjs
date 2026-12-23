@@ -9,6 +9,12 @@ const hostedFiles = new Set(JSON.parse(`[${hostedBuild.match(/const VIEWER_FILES
 const localScripts = [...browserDocuments.matchAll(/<script src="\$\{viewerAsset\("([^"]+\.js)"\)\}/g)]
   .map(match => match[1]).filter(name => name !== 'molstar.js');
 for (const script of localScripts) assert.ok(hostedFiles.has(script), `Hosted viewer must ship ${script}`);
+const viewerSource = readFileSync(new URL('../PreviewExtension/Web/viewer.js', import.meta.url), 'utf8');
+const ignoredLazyScripts = new Set(['molstar.js', 'preview-config.js', 'preview-data.js']);
+for (const match of viewerSource.matchAll(/loadScript\([^\n]*?['"](?:\.\/)?([a-z0-9-]+\.js)['"]/g)) {
+  if (ignoredLazyScripts.has(match[1])) continue;
+  assert.ok(hostedFiles.has(match[1]), `Hosted viewer must ship lazy-loaded ${match[1]}`);
+}
 const window = {};
 vm.runInNewContext(readFileSync(new URL('../PreviewExtension/Web/scene-file-actions.js', import.meta.url), 'utf8'), { window, TextEncoder, Set, WeakMap });
 const cells = new Map([['root', { transform: { parent: 'root' } }], ['protein', { transform: { parent: 'root' }, style: 'cartoon' }]]);

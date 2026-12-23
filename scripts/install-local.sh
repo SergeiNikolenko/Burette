@@ -25,12 +25,12 @@ DEST_DIR="$HOME/Applications"
 DEST="$DEST_DIR/$APP_BUNDLE_NAME"
 STAGING_DEST="$DEST_DIR/.${APP_BUNDLE_NAME%.app}.installing.app"
 GALLERY_SOURCE="$ROOT/apps/desktop/public/xyzrender-gallery"
-LOCAL_XYZRENDER_ENV="$HOME/.local/share/uv/tools/xyzrender"
+LOCAL_XYZRENDER_ENV="${BURETTE_XYZRENDER_ENV:-$HOME/.local/share/uv/tools/xyzrender}"
 DEST_XYZRENDER_ENV="$DEST/Contents/Resources/xyzrender-runtime"
 STAGING_XYZRENDER_ENV="$STAGING_DEST/Contents/Resources/xyzrender-runtime"
 DEST_XYZRENDER_PYTHON="$DEST/Contents/Resources/xyzrender-python"
 STAGING_XYZRENDER_PYTHON="$STAGING_DEST/Contents/Resources/xyzrender-python"
-LEGACY_OLD_DEST="$DEST_DIR/Bur""ette.app"
+LEGACY_OLD_DEST="$DEST_DIR/Burrete.app"
 LEGACY_BURET_DEST="$DEST_DIR/Buret.app"
 LEGACY_XYZ_DEST="$DEST_DIR/Burette XYZRender.app"
 STAGING_APPEX="$STAGING_DEST/Contents/PlugIns/BurettePreview.appex"
@@ -135,7 +135,7 @@ unregister_legacy_launch_services_bundles() {
         next
       }
       $1 == "identifier:" {
-        if ($2 ~ /^com\.local\.(Burette|Burette|MolstarQuickLook)/) {
+        if ($2 ~ /^com\.local\.(Burette|Burrete|MolstarQuickLook)/) {
           print path
         }
       }
@@ -191,19 +191,19 @@ if [[ "$IS_DEV_FLAVOR" != "1" ]]; then
   done
   while IFS= read -r OLD_ENTRY; do
     OLD_APPEX="${OLD_ENTRY##*$'\t'}"
-    if [[ "$OLD_APPEX" == *Burette*.appex || "$OLD_APPEX" == *Burette*.appex || "$OLD_APPEX" == *MolstarQuickLook*.appex ]]; then
+    if [[ "$OLD_APPEX" == *Burette*.appex || "$OLD_APPEX" == *Burrete*.appex || "$OLD_APPEX" == *MolstarQuickLook*.appex ]]; then
       pluginkit -r "$OLD_APPEX" 2>/dev/null || true
     fi
-  done < <(pluginkit -m -v -p com.apple.quicklook.preview 2>/dev/null | grep -Ei 'Burette|Burette|MolstarQuickLook' || true)
+  done < <(pluginkit -m -v -p com.apple.quicklook.preview 2>/dev/null | grep -Ei 'Burette|Burrete|MolstarQuickLook' || true)
   while IFS= read -r OLD_APPEX; do
     [[ "$OLD_APPEX" == "$DEST_APPEX" ]] && continue
-    if [[ "$OLD_APPEX" == *Burette*.appex || "$OLD_APPEX" == *Burette*.appex || "$OLD_APPEX" == *MolstarQuickLook*.appex ]]; then
+    if [[ "$OLD_APPEX" == *Burette*.appex || "$OLD_APPEX" == *Burrete*.appex || "$OLD_APPEX" == *MolstarQuickLook*.appex ]]; then
       pluginkit -r "$OLD_APPEX" 2>/dev/null || true
       if [[ "$OLD_APPEX" == */Contents/PlugIns/*.appex ]]; then
-        unregister_bundle "${OLD_APPEX%/Contents/PlugIns/*}.app"
+        unregister_bundle "${OLD_APPEX%/Contents/PlugIns/*}"
       fi
     fi
-  done < <(pluginkit -m -A -D -vvv -p com.apple.quicklook.preview 2>/dev/null | sed -n 's/^[[:space:]]*Path = //p' | grep -Ei 'Burette|Burette|MolstarQuickLook' || true)
+  done < <(pluginkit -m -A -D -vvv -p com.apple.quicklook.preview 2>/dev/null | sed -n 's/^[[:space:]]*Path = //p' | grep -Ei 'Burette|Burrete|MolstarQuickLook' || true)
 fi
 
 unregister_bundle "$DEST"
@@ -220,7 +220,7 @@ assert_bundled_xyzrender_runtime() {
   local runtime="$1"
   local python_root="$2"
   local stage="$3"
-  [[ -d "$LOCAL_XYZRENDER_ENV" ]] || return 0
+  [[ -d "$LOCAL_XYZRENDER_ENV" || -d "$runtime" ]] || return 0
   [[ -f "$runtime/bin/xyzrender" ]] || {
     echo "error: bundled xyzrender runtime disappeared $stage: $runtime/bin/xyzrender" >&2
     exit 1
@@ -261,6 +261,7 @@ assert_bundled_xyzrender_runner() {
   local runtime="$1"
   local python_root="$2"
   local stage="$3"
+  [[ -d "$LOCAL_XYZRENDER_ENV" || -d "$runtime" ]] || return 0
   assert_bundled_xyzrender_runtime "$runtime" "$python_root" "$stage"
   if [[ "$IS_DEV_FLAVOR" == "1" && "${BURETTE_SKIP_XYZRENDER_RUNNER_CHECK:-0}" == "1" ]]; then
     echo "warning: skipped bundled xyzrender runner check $stage" >&2
@@ -293,7 +294,7 @@ rm -rf "$STAGING_DEST/Contents/Resources/ViewerWeb" "$STAGING_APPEX/Contents/Res
 ditto --norsrc --noextattr "$ROOT/PreviewExtension/Web" "$STAGING_DEST/Contents/Resources/ViewerWeb"
 ditto --norsrc --noextattr "$ROOT/PreviewExtension/Web" "$STAGING_APPEX/Contents/Resources/Web"
 ditto --norsrc --noextattr "$GALLERY_SOURCE" "$STAGING_DEST/Contents/Resources/xyzrender-gallery"
-if [[ -d "$LOCAL_XYZRENDER_ENV" ]]; then
+if [[ -d "$LOCAL_XYZRENDER_ENV" || -d "$STAGING_XYZRENDER_ENV" ]]; then
   assert_bundled_xyzrender_runtime "$STAGING_XYZRENDER_ENV" "$STAGING_XYZRENDER_PYTHON" "from build output"
   [[ -x "$STAGING_APPEX/Contents/Resources/xyzrender-python3" ]] || {
     echo "error: built Quick Look xyzrender launcher is missing: $STAGING_APPEX/Contents/Resources/xyzrender-python3" >&2
@@ -308,7 +309,7 @@ fi
 python3 "$ROOT/scripts/deduplicate-web-resources.py" "$STAGING_DEST"
 codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$STAGING_APPEX" >/dev/null
 codesign "${CODESIGN_ARGS[@]}" "$STAGING_DEST" >/dev/null
-if [[ -d "$LOCAL_XYZRENDER_ENV" ]]; then
+if [[ -d "$LOCAL_XYZRENDER_ENV" || -d "$STAGING_XYZRENDER_ENV" ]]; then
   assert_bundled_xyzrender_runner "$STAGING_XYZRENDER_ENV" "$STAGING_XYZRENDER_PYTHON" "after app signing"
 fi
 codesign --verify --deep --strict "$STAGING_DEST" || {

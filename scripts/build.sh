@@ -638,9 +638,6 @@ pushd "$SAFE_ROOT" >/dev/null
 rm -rf build
 bun install --frozen-lockfile --ignore-scripts
 bun run build:agent-shell
-pushd apps/desktop >/dev/null
-../../node_modules/.bin/vp build --config vite.config.ts
-popd >/dev/null
 bun run build:tauri ${TAURI_BUILD_ARGS[@]+"${TAURI_BUILD_ARGS[@]}"}
 cargo build --release --bin burette-compute-service ${BUILD_TARGET:+--target "$BUILD_TARGET"}
 XCODE_SIGN_ARGS=(CODE_SIGN_IDENTITY="$SIGN_IDENTITY" CODE_SIGNING_ALLOWED=YES)

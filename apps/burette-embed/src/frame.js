@@ -43,13 +43,14 @@
   let appearance = {};
 
   function themeTokens(value = {}) {
-    document.documentElement.lang = typeof value.locale === 'string' && /^[a-z]{2}(?:-[A-Za-z0-9]+)*$/.test(value.locale) ? value.locale : 'en';
+    const input = value && typeof value === 'object' ? value : {};
+    document.documentElement.lang = typeof input.locale === 'string' && /^[a-z]{2}(?:-[A-Za-z0-9]+)*$/.test(input.locale) ? input.locale : 'en';
     const valid = { locale: document.documentElement.lang };
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     for (const key of ['background', 'foreground', 'accent', 'uiFont']) {
-      const text = value[key];
+      const text = input[key];
       if (typeof text !== 'string' || text.length > 256 || !CSS.supports(key === 'uiFont' ? 'font-family' : 'color', text)) continue;
       if (key === 'uiFont') {
         valid[key] = text;
@@ -58,6 +59,7 @@
       // The native theme resolver consumes sRGB hex, while host CSS may use
       // rgb(), oklch() or named colours. Resolve those in the browser once.
       context.clearRect(0, 0, 1, 1);
+      context.fillStyle = 'rgba(0, 0, 0, 0)';
       context.fillStyle = text;
       context.fillRect(0, 0, 1, 1);
       const rgba = context.getImageData(0, 0, 1, 1).data;
@@ -317,7 +319,7 @@
       window.dispatchEvent(new MessageEvent('message', {
         source: window.parent,
         origin: hostOrigin,
-        data: { source: 'burette-host', body: { type: 'setViewerTheme', value: window.BuretteConfig.theme, themeTokens: tokens } }
+        data: { source: 'burette-host', body: { type: 'setViewerTheme', value: window.BuretteConfig?.theme ?? 'auto', themeTokens: tokens } }
       }));
     },
     setPose: ({ index, sourceRecordId, file }) => {
