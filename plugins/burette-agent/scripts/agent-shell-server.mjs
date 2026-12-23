@@ -7,7 +7,7 @@ import { constants, existsSync, readFileSync, realpathSync, statSync, watch } fr
 import { mkdir, open, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
-import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeWorkbenchArtifact } from './workbench-artifact.mjs';
 import { resolveModelPython } from './model-runtime-path.mjs';
@@ -1169,7 +1169,7 @@ async function readAllowedFile(path) {
 
 function isWithin(path, root) {
   const relation = relative(root, path);
-  return relation === '' || (relation && !relation.startsWith('..') && !relation.startsWith('/'));
+  return relation === '' || (!isAbsolute(relation) && relation !== '..' && !relation.startsWith(`..${sep}`));
 }
 
 function fileExtension(path) {

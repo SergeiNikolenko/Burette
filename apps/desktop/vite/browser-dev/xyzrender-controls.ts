@@ -201,6 +201,7 @@ function splitCommandLine(value: string) {
 function sanitizedExtraArguments(value: string | null, stripFieldArguments = false, fieldOff = false) {
   if (!value) return [];
   const blockedValueFlags = new Set(["-o", "--output", "-go", "--gif-output", "--config", "--ref"]);
+  const blockedLongValueFlags = ["--output", "--gif-output", "--config", "--ref"];
   const blocked = new Set(blockedValueFlags);
   const blockedValueCounts = new Map<string, number>();
   blocked.add("--region");
@@ -223,6 +224,7 @@ function sanitizedExtraArguments(value: string | null, stripFieldArguments = fal
   }
   if (fieldOff) { for (const flag of ["--esp", "--nci-surf"]) { blocked.add(flag); blockedValueFlags.add(flag); } }
   const blockedPrefixes = [...blocked].map((flag) => `${flag}=`);
+  const blockedLongFlags = [...blocked].filter((flag) => flag.startsWith("--"));
   const result: string[] = [];
   let skipNext = 0;
   for (const token of splitCommandLine(value)) {
@@ -230,11 +232,26 @@ function sanitizedExtraArguments(value: string | null, stripFieldArguments = fal
       skipNext -= 1;
       continue;
     }
+    if (token === "--") continue;
     if (blocked.has(token)) {
       skipNext = blockedValueCounts.get(token) ?? (blockedValueFlags.has(token) ? 1 : 0);
       continue;
     }
     if (blockedPrefixes.some((flag) => token.startsWith(flag))) continue;
+    if (/^-(?:o|go|k).+/u.test(token)) continue;
+    if (token.startsWith("--")) {
+      const eqIndex = token.indexOf("=");
+      const optionName = eqIndex >= 0 ? token.slice(0, eqIndex) : token;
+      if (optionName.length >= 3 && blockedLongFlags.some((flag) => flag.startsWith(optionName))) {
+        if (eqIndex < 0) {
+          const matchedLong = blockedLongFlags.find((flag) => flag.startsWith(optionName));
+          const matchedValueFlag = blockedLongValueFlags.some((flag) => flag.startsWith(optionName));
+          skipNext = (matchedLong && blockedValueCounts.get(matchedLong))
+            ?? ((matchedValueFlag || (matchedLong && blockedValueFlags.has(matchedLong))) ? 1 : 0);
+        }
+        continue;
+      }
+    }
     result.push(token);
   }
   return result;

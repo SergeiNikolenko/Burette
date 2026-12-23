@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { installAgentServerIdleTimeout } from './agent-server-idle.mjs';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
-import { createReadStream, existsSync } from 'node:fs';
-import { basename, dirname, extname, join, resolve, normalize } from 'node:path';
+import { createReadStream, existsSync, realpathSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -65,13 +65,14 @@ It serves PreviewExtension/Web assets and generates preview-config.js/preview-da
 }
 
 function parseArgs(argv) {
-  const args = { host: '127.0.0.1', port: 5177, token: null, structure: null };
+  const args = { host: '127.0.0.1', port: 5177, token: null, structure: null, allow: [] };
   for (let i = 2; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') { args.help = true; continue; }
     if (arg === '--port') { args.port = Number(argv[++i]); continue; }
     if (arg === '--host') { args.host = String(argv[++i] || '127.0.0.1'); continue; }
     if (arg === '--token') { args.token = String(argv[++i] || '').trim(); continue; }
+    if (arg === '--allow') { args.allow.push(String(argv[++i] || '').trim()); continue; }
     if (!args.structure) args.structure = arg;
     else throw new Error(`Unexpected argument: ${arg}`);
   }
@@ -1390,8 +1391,25 @@ function validateAction(action) {
   return null;
 }
 
-async function prepareAction(action) {
-  if (action?.type === 'load_mvs') return prepareMvsAction(action);
+function canonicalExistingPath(targetPath) {
+  const resolved = resolve(targetPath);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+function isPathWithinAllowedRoots(targetPath, allowedRoots) {
+  const canonicalTarget = canonicalExistingPath(targetPath);
+  return allowedRoots.some((root) => {
+    const relation = relative(root, canonicalTarget);
+    return relation === '' || (!isAbsolute(relation) && relation !== '..' && !relation.startsWith(`..${sep}`));
+  });
+}
+
+async function prepareAction(action, allowedRoots) {
+  if (action?.type === 'load_mvs') return prepareMvsAction(action, allowedRoots);
   if (action?.type !== 'render_panel') return action;
   if (typeof action.content === 'string') {
     return {
@@ -1405,6 +1423,9 @@ async function prepareAction(action) {
     };
   }
   const file = resolve(String(action.file));
+  if (!isPathWithinAllowedRoots(file, allowedRoots)) {
+    throw new Error(`render_panel file is outside allowed directories: ${file}`);
+  }
   const info = await stat(file);
   if (!info.isFile()) throw new Error(`${file} is not a file.`);
   if (info.size > renderPanelReadLimit) {
@@ -1424,9 +1445,12 @@ async function prepareAction(action) {
   };
 }
 
-async function prepareMvsAction(action) {
+async function prepareMvsAction(action, allowedRoots) {
   if (typeof action.file !== 'string') return action;
   const file = resolve(String(action.file));
+  if (!isPathWithinAllowedRoots(file, allowedRoots)) {
+    throw new Error(`load_mvs file is outside allowed directories: ${file}`);
+  }
   const info = await stat(file);
   if (!info.isFile()) throw new Error(`${file} is not a file.`);
   if (info.size > mvsReadLimit) {
@@ -1476,8 +1500,19 @@ async function main() {
     usage();
     process.exit(args.help ? 0 : 2);
   }
+  if (!['127.0.0.1', 'localhost', '::1'].includes(args.host)) {
+    console.error('agent-preview must bind to a loopback host (127.0.0.1, localhost, or ::1).');
+    process.exit(2);
+  }
+  const serverOrigin = `http://${args.host.includes(':') ? `[${args.host}]` : args.host}:${args.port}`;
+  const expectedHostHeader = new URL(serverOrigin).host;
 
   const structurePath = resolve(args.structure);
+  const allowedRoots = Array.from(new Set([
+    dirname(structurePath),
+    process.cwd(),
+    ...args.allow.filter(Boolean).map((entry) => resolve(entry)),
+  ].map(canonicalExistingPath)));
   const sourceBytes = await readFile(structurePath);
   const st = await stat(structurePath);
   const preview = await amberNcPreviewPayload(structurePath)
@@ -1508,7 +1543,7 @@ async function main() {
     canvasBackground: 'auto'
   };
   const dataBase64 = preview.bytes.toString('base64');
-  const token = args.token || Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const token = args.token || randomBytes(32).toString('base64url');
   const tokenCookieName = 'BuretteAgentPreviewToken';
   let liveReport = null;
   let nextActionId = 1;
@@ -1525,7 +1560,13 @@ async function main() {
 
   const server = createServer(async (req, res) => {
     try {
-      const url = new URL(req.url || '/', `http://${args.host}:${args.port}`);
+      if ((req.headers.host && req.headers.host !== expectedHostHeader)
+        || (req.headers.origin && req.headers.origin !== serverOrigin)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden request source.');
+        return;
+      }
+      const url = new URL(req.url || '/', serverOrigin);
       const hasValidToken = url.searchParams.get('token') === token || cookieValue(req.headers.cookie, tokenCookieName) === token;
       if (url.pathname === '/healthz') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1611,7 +1652,7 @@ async function main() {
         }
         let preparedAction = action;
         try {
-          preparedAction = await prepareAction(action);
+          preparedAction = await prepareAction(action, allowedRoots);
         } catch (error) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, apiVersion: agentControlApiVersion, error: { code: 'INVALID_ACTION', message: error?.message || String(error) } }));
@@ -1717,7 +1758,7 @@ async function main() {
       await stat(file);
       const headers = { 'Content-Type': contentType(file) };
       if (url.pathname === '/' || url.pathname.endsWith('.html')) {
-        headers['Set-Cookie'] = `${tokenCookieName}=${encodeURIComponent(token)}; Path=/; SameSite=Strict`;
+        headers['Set-Cookie'] = `${tokenCookieName}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict`;
         if (config.textPreview) {
           res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
           res.end(textPreviewHtml({

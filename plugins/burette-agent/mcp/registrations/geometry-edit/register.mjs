@@ -1,4 +1,4 @@
-import { access, readFile, writeFile } from "node:fs/promises";
+import { access, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
@@ -6,6 +6,8 @@ import { z } from "zod";
 import { packSmallMoleculeCif } from "../../lib/crystal-pack.mjs";
 import { editGeometryFile, GeometryEditError } from "../../lib/geometry-edit.mjs";
 import { toolText } from "../../lib/tool-response.mjs";
+
+const MAX_PACK_CIF_BYTES = 16 * 1024 * 1024;
 
 function errorResult(toolName, error) {
   const code = error instanceof GeometryEditError ? error.code : "edit_failed";
@@ -145,6 +147,16 @@ export function registerGeometryEdit(server) {
     async ({ file, writeFile: shouldWrite = true }) => {
       try {
         const resolved = path.resolve(file);
+        if (path.extname(resolved).toLowerCase() !== ".cif") {
+          return errorResult("burette.pack_crystal_cif", new GeometryEditError("invalid_format", `pack_crystal_cif requires a .cif file: ${resolved}`));
+        }
+        const info = await stat(resolved);
+        if (!info.isFile()) {
+          return errorResult("burette.pack_crystal_cif", new GeometryEditError("not_a_file", `Not a regular file: ${resolved}`));
+        }
+        if (info.size > MAX_PACK_CIF_BYTES) {
+          return errorResult("burette.pack_crystal_cif", new GeometryEditError("file_too_large", `CIF file exceeds ${MAX_PACK_CIF_BYTES} bytes: ${resolved}`));
+        }
         const text = await readFile(resolved, "utf8");
         const packed = packSmallMoleculeCif(text);
         if (!packed) {

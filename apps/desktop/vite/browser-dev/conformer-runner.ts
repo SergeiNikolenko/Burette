@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
-import { basename as pathBasename, dirname, join, relative, resolve } from "node:path";
+import { basename as pathBasename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { canonicalExistingPath } from "./file-discovery";
 
 import { conformerPythonStatusCandidates } from "./conformer-inline-runner";
 import { DEV_FILE_SIZE_LIMIT, fileExtension, fileTitle } from "./file-helpers";
@@ -287,8 +288,8 @@ function browserDevConformerOutputRoot(
 }
 
 function isPathAtOrUnder(path: string, root: string) {
-  const relation = relative(root, path);
-  return relation === "" || (relation && !relation.startsWith("..") && !relation.startsWith("/"));
+  const relation = relative(canonicalExistingPath(root), canonicalExistingPath(path));
+  return relation === "" || (!isAbsolute(relation) && relation !== ".." && !relation.startsWith(`..${sep}`));
 }
 
 async function createBrowserDevConformerRunDir(parentDir: string, operation: "crest-generate" | "prism-prune") {

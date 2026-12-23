@@ -29,6 +29,7 @@ type BrowserDevXyzrenderRouteOptions = {
     controls: any,
   ) => string[];
   execFileAsync: ExecFileAsync;
+  isDevFileReadAllowed: (path: string) => boolean;
   normalizeControls: (value: unknown) => any;
   normalizeInputExtension: (value: string | null) => string;
   normalizeOrientationRef: (value: string | null) => string | null;
@@ -113,6 +114,14 @@ export function registerBrowserDevXyzrenderRoute(server: ViteDevServer, options:
       const inputData = typeof body.inputDataBase64 === "string"
         ? Buffer.from(body.inputDataBase64, "base64")
         : null;
+      if (!inputData?.length && !options.isDevFileReadAllowed(inputPath)) {
+        sendJson(res, 403, { error: "Forbidden path" });
+        return;
+      }
+      if (preset === "custom" && controls.customConfigPath && !options.isDevFileReadAllowed(controls.customConfigPath)) {
+        sendJson(res, 403, { error: "Forbidden config path" });
+        return;
+      }
       const inputExtension = options.normalizeInputExtension(typeof body.inputExtension === "string" ? body.inputExtension : null);
       const animation = body.animation;
       const animationMode = animation && typeof animation === "object" && "mode" in animation ? animation.mode : undefined;

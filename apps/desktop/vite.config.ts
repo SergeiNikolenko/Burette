@@ -230,6 +230,7 @@ export function browserDevXyzrenderPlugin() {
       registerBrowserDevXyzrenderRoute(server, {
         buildArgs: buildXyzrenderArgs,
         execFileAsync,
+        isDevFileReadAllowed,
         normalizeControls: normalizeXyzrenderControls,
         normalizeInputExtension: normalizeXyzrenderInputExtension,
         normalizeOrientationRef,

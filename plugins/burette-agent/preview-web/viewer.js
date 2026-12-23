@@ -4397,6 +4397,7 @@
     const data = event.data || {};
     const body = data.source === 'burette-host' ? data.body : null;
     if (!body) return;
+    if (window.parent && event.source !== window.parent) return;
     if (event.source === window.parent && body.type === 'unlinkPredictionView' && predictionLink?.token === body.token) {
       predictionLink?.close();
       return;
@@ -16472,6 +16473,7 @@ SOFTWARE.
       void addSheetItems(entries, toStagePoint(event.clientX, event.clientY));
     };
     const onMessage = event => {
+      if (window.parent && event.source !== window.parent) return;
       const data = event.data || {};
       const body = data.body || {};
       if (data.source === 'burette-host' && (
