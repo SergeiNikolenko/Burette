@@ -2773,7 +2773,20 @@ pub(crate) async fn sync_viewer_preferences(
     });
     #[cfg(target_os = "macos")]
     {
+        use std::sync::{
+            atomic::{AtomicU64, Ordering},
+            Mutex,
+        };
+        static PREFS_SYNC_SEQ: AtomicU64 = AtomicU64::new(0);
+        static PREFS_SYNC_LOCK: Mutex<()> = Mutex::new(());
+        let seq = PREFS_SYNC_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
         tauri::async_runtime::spawn_blocking(move || {
+            let _guard = PREFS_SYNC_LOCK
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if PREFS_SYNC_SEQ.load(Ordering::Acquire) != seq {
+                return Ok(());
+            }
             objc::rc::autoreleasepool(|| sync_viewer_preferences_macos(&preferences))
         })
         .await

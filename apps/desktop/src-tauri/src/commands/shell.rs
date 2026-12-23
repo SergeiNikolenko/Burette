@@ -485,7 +485,11 @@ fn resolve_viewer_runtime_directory(
     let runtime_directory = index_path
         .parent()
         .ok_or_else(|| "Preview runtime directory is unavailable".to_string())?;
-    if !index_path.starts_with(&canonical_root) || !runtime_directory.starts_with(&canonical_root) {
+    if !index_path.starts_with(&canonical_root)
+        || !runtime_directory.starts_with(&canonical_root)
+        || runtime_directory == canonical_root
+        || index_path.file_name() != Some(std::ffi::OsStr::new("index.html"))
+    {
         return Err("Preview runtime path is outside the preview cache directory".into());
     }
     Ok(runtime_directory.to_path_buf())
@@ -495,9 +499,14 @@ fn normalize_runtime_relative_path(path: &str) -> Result<PathBuf, String> {
     let normalized = PathBuf::from(path.replace('\\', "/"));
     if normalized.as_os_str().is_empty()
         || normalized.is_absolute()
-        || normalized
-            .components()
-            .any(|component| matches!(component, std::path::Component::ParentDir))
+        || normalized.components().any(|component| {
+            matches!(
+                component,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
     {
         return Err("Invalid runtime file path".into());
     }

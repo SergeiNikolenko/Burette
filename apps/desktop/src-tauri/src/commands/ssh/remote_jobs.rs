@@ -385,6 +385,35 @@ fn zip_u32(bytes: &[u8], offset: usize) -> Option<u32> {
     ))
 }
 
+fn is_windows_reserved_name(component: &str) -> bool {
+    let stem = component.split('.').next().unwrap_or("");
+    matches!(
+        stem.to_ascii_uppercase().as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 fn safe_remote_zip_path(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= MAX_REMOTE_ENTRY_NAME_BYTES
@@ -392,9 +421,14 @@ fn safe_remote_zip_path(path: &str) -> bool {
         && !path.contains(':')
         && !path.chars().any(char::is_control)
         && path.split('/').count() <= MAX_REMOTE_PATH_DEPTH
-        && path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
+        && path.split('/').all(|part| {
+            !part.is_empty()
+                && part != "."
+                && part != ".."
+                && !part.ends_with('.')
+                && !part.ends_with(' ')
+                && !is_windows_reserved_name(part)
+        })
 }
 
 fn ensure_no_symlink_components(base: &Path, relative: &str) -> Result<PathBuf, String> {
@@ -431,7 +465,12 @@ fn extract_remote_results_zip(bytes: &[u8], work_dir: &Path) -> Result<(), Strin
     let search_from = bytes.len().saturating_sub(22 + 65_535);
     let eocd = (search_from..bytes.len().saturating_sub(21))
         .rev()
-        .find(|&offset| zip_u32(bytes, offset) == Some(0x0605_4b50))
+        .find(|&offset| {
+            zip_u32(bytes, offset) == Some(0x0605_4b50)
+                && zip_u16(bytes, offset + 20).is_some_and(|comment_len| {
+                    offset + 22 + usize::from(comment_len) == bytes.len()
+                })
+        })
         .ok_or(INVALID)?;
     let (disk, cd_disk) = (zip_u16(bytes, eocd + 4), zip_u16(bytes, eocd + 6));
     let (on_disk, total) = (zip_u16(bytes, eocd + 8), zip_u16(bytes, eocd + 10));
@@ -480,9 +519,17 @@ fn extract_remote_results_zip(bytes: &[u8], work_dir: &Path) -> Result<(), Strin
         {
             return Err(INVALID.into());
         }
-        let unix_mode = if made_by >> 8 == 3 { external >> 16 } else { 0 };
-        if unix_mode & 0o170_000 == 0o120_000 {
+        let unix_mode = if matches!(made_by >> 8, 3 | 19) {
+            external >> 16
+        } else {
+            0
+        };
+        let file_type = unix_mode & 0o170_000;
+        if file_type == 0o120_000 {
             return Err("Remote results archive contains a symbolic link.".into());
+        }
+        if !matches!(file_type, 0 | 0o040_000 | 0o100_000) {
+            return Err("Remote results archive contains an unsupported special file.".into());
         }
         let directory = name.ends_with('/');
         let trimmed = name.trim_end_matches('/');
@@ -502,6 +549,9 @@ fn extract_remote_results_zip(bytes: &[u8], work_dir: &Path) -> Result<(), Strin
         }
         let local_name = usize::from(zip_u16(bytes, local + 26).ok_or(INVALID)?);
         let local_extra = usize::from(zip_u16(bytes, local + 28).ok_or(INVALID)?);
+        if bytes.get(local + 30..local + 30 + local_name) != Some(name.as_bytes()) {
+            return Err("Remote results archive header path mismatch.".into());
+        }
         let data_offset = local
             .checked_add(30 + local_name + local_extra)
             .ok_or(INVALID)?;
@@ -534,31 +584,61 @@ fn extract_remote_results_zip(bytes: &[u8], work_dir: &Path) -> Result<(), Strin
             fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
         let data = &bytes[entry.data_offset..entry.data_offset + entry.compressed];
-        let mut output = Vec::new();
-        let read = if entry.method == 0 {
-            if data.len() as u64 != entry.expanded {
+        let temp_path =
+            destination.with_extension(format!("burette-part-{}", uuid::Uuid::new_v4().simple()));
+        let write_result = (|| -> Result<u64, String> {
+            let mut file = fs::File::create(&temp_path)
+                .map_err(|e| format!("{}: {e}", temp_path.display()))?;
+            let mut crc = flate2::Crc::new();
+            let mut entry_written = 0_u64;
+            if entry.method == 0 {
+                if data.len() as u64 != entry.expanded {
+                    return Err(INVALID.into());
+                }
+                crc.update(data);
+                file.write_all(data)
+                    .map_err(|e| format!("{}: {e}", temp_path.display()))?;
+                entry_written = data.len() as u64;
+            } else {
+                let mut decoder =
+                    flate2::read::DeflateDecoder::new(data).take(entry.expanded.saturating_add(1));
+                let mut buffer = [0_u8; 64 * 1024];
+                loop {
+                    let read = decoder.read(&mut buffer).map_err(|_| INVALID.to_string())?;
+                    if read == 0 {
+                        break;
+                    }
+                    let chunk = &buffer[..read];
+                    entry_written = entry_written
+                        .checked_add(read as u64)
+                        .filter(|&sum| sum <= entry.expanded)
+                        .ok_or_else(|| INVALID.to_string())?;
+                    crc.update(chunk);
+                    file.write_all(chunk)
+                        .map_err(|e| format!("{}: {e}", temp_path.display()))?;
+                }
+            }
+            if entry_written != entry.expanded || crc.sum() != entry.crc32 {
                 return Err(INVALID.into());
             }
-            output.extend_from_slice(data);
-            Ok(data.len())
-        } else {
-            flate2::read::DeflateDecoder::new(data)
-                .take(entry.expanded.saturating_add(1))
-                .read_to_end(&mut output)
-        };
-        let mut crc = flate2::Crc::new();
-        crc.update(&output);
-        if read.is_err() || output.len() as u64 != entry.expanded || crc.sum() != entry.crc32 {
-            return Err(INVALID.into());
+            written_total = written_total
+                .checked_add(entry_written)
+                .filter(|&sum| sum <= MAX_REMOTE_EXPANDED_BYTES)
+                .ok_or("Remote results archive expands beyond the 512 MiB limit.")?;
+            Ok(entry_written)
+        })();
+        if let Err(err) = write_result {
+            let _ = fs::remove_file(&temp_path);
+            return Err(err);
         }
-        written_total = written_total
-            .checked_add(output.len() as u64)
-            .filter(|&sum| sum <= MAX_REMOTE_EXPANDED_BYTES)
-            .ok_or("Remote results archive expands beyond the 512 MiB limit.")?;
-        let mut file = fs::File::create(&destination)
-            .map_err(|e| format!("{}: {e}", destination.display()))?;
-        file.write_all(&output)
-            .map_err(|e| format!("{}: {e}", destination.display()))?;
+        #[cfg(windows)]
+        if destination.exists() {
+            let _ = fs::remove_file(&destination);
+        }
+        if let Err(err) = fs::rename(&temp_path, &destination) {
+            let _ = fs::remove_file(&temp_path);
+            return Err(format!("{}: {err}", destination.display()));
+        }
     }
     Ok(())
 }
@@ -747,6 +827,10 @@ mod tests {
             build_test_zip(&[("/abs/escape.txt", b"x", 0o100_644, false)]),
             build_test_zip(&[("a\\b.txt", b"x", 0o100_644, false)]),
             build_test_zip(&[("link", b"/etc/passwd", 0o120_777, false)]),
+            build_test_zip(&[("CON", b"x", 0o100_644, false)]),
+            build_test_zip(&[("nested/nul.txt", b"x", 0o100_644, false)]),
+            build_test_zip(&[("foo.", b"x", 0o100_644, false)]),
+            build_test_zip(&[("bar ", b"x", 0o100_644, false)]),
         ] {
             assert!(extract_remote_results_zip(&bad, &root).is_err());
         }

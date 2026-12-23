@@ -185,6 +185,9 @@ pub(crate) fn install(
 }
 
 pub(crate) fn remove(root: &Path, name: &str) -> Result<(), String> {
+    if !super::index::valid_name(name) {
+        return Err("The plugin name is not valid".into());
+    }
     let dir = root.join(name);
     if !dir.exists() {
         return Ok(());
