@@ -216,3 +216,22 @@ test("starter artwork follows canonical links and never guesses by local filenam
   expect(recentArtwork("1crn.pdb")).toBe(images[2]);
   expect(exampleArtwork("/pdb/UNKNOWN")).toBeFalsy();
 });
+
+test("Remote recent files display their host and open with host query", async () => {
+  const opened: string[] = [];
+  await homeFixture(async (mount, render) => {
+    await render(homeStub({
+      recent: async () => [
+        { path: "/home/u/work/spell/ood50.pdb", label: "ood50.pdb", format: "pdb", openedAt: new Date().toISOString(), host: "Lobachevsky" },
+        { path: "/home/u/work/spell/ood50.pdb", label: "ood50.pdb", format: "pdb", openedAt: new Date().toISOString(), host: "Gauss" },
+      ],
+      open: async link => { opened.push(link); },
+    }));
+    const buttons = Array.from(mount.querySelectorAll<HTMLButtonElement>(".native-home-recent"));
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0].querySelector(".native-home-row-folder")?.textContent).toBe("Lobachevsky · work/spell");
+    expect(buttons[1].querySelector(".native-home-row-folder")?.textContent).toBe("Gauss · work/spell");
+    await act(async () => buttons[0].click());
+    expect(opened).toEqual(["/open?path=%2Fhome%2Fu%2Fwork%2Fspell%2Food50.pdb&host=Lobachevsky"]);
+  });
+});

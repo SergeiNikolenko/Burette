@@ -121,7 +121,7 @@ html[data-hosted-entrypoint="global"] .native-workspace-home {
   grid-column: 1 / -1;
   height: clamp(102px, 17cqi, 132px);
   margin-bottom: 8px;
-  padding: 12px;
+  padding: 8px;
   border-radius: 12px;
 }
 .native-home-example img, .native-home-thumbnail img { width: 100%; height: 100%; object-fit: contain; }

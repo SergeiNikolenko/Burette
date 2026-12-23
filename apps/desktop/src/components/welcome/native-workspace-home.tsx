@@ -116,8 +116,12 @@ export function NativeWorkspaceHome({ actions, home, active = true }: { actions:
     }
   };
 
-  const open = (file: NativeWorkspaceRecentFile) =>
-    openTarget(file.path, `/open?path=${encodeURIComponent(file.path)}`);
+  const open = (file: NativeWorkspaceRecentFile) => {
+    const query = file.host
+      ? `/open?path=${encodeURIComponent(file.path)}&host=${encodeURIComponent(file.host)}`
+      : `/open?path=${encodeURIComponent(file.path)}`;
+    return openTarget(recentKey(file), query);
+  };
 
   const openStructure = (item: NativeWorkspaceStructureLink) =>
     openTarget(item.uri, item.uri);
@@ -206,17 +210,21 @@ export function NativeWorkspaceHome({ actions, home, active = true }: { actions:
                 {loading ? <div role="status" className="flex items-center gap-2 px-2 py-[5px] text-sm text-(--color-text-secondary)"><Spinner aria-hidden />Loading recent files…</div> : null}
                 {showRecentEmptyState ? <PanelEmptyState title="No recent files" icon={<FileBlank />} /> : null}
                 {recent.length > 0 ? <ul className="native-home-list">
-                  {recent.map(file => <li key={file.path}>
-                    <button type="button" className="native-home-row native-home-recent" disabled={pending !== null} aria-label={`Open ${file.label}`} aria-busy={pending === file.path}
-                      onClick={() => void open(file)} title={file.path}>
-                      <RecentThumbnail home={home} path={file.path} />
-                      <span className="native-home-row-name">{file.label}</span>
-                      {folderOf(file.path) ? <span className="native-home-row-folder">{folderOf(file.path)}</span> : null}
-                      <span className="native-home-row-time">
-                        {pending === file.path ? <Spinner aria-label="Opening file" /> : openedAgo(file.openedAt)}
-                      </span>
-                    </button>
-                  </li>)}
+                  {recent.map(file => {
+                    const key = recentKey(file);
+                    const location = recentLocation(file);
+                    return <li key={key}>
+                      <button type="button" className="native-home-row native-home-recent" disabled={pending !== null} aria-label={file.host ? `Open ${file.label} on ${file.host}` : `Open ${file.label}`} aria-busy={pending === key}
+                        onClick={() => void open(file)} title={file.host ? `${file.host}:${file.path}` : file.path}>
+                        <RecentThumbnail home={home} path={file.path} />
+                        <span className="native-home-row-name">{file.label}</span>
+                        {location ? <span className="native-home-row-folder">{location}</span> : null}
+                        <span className="native-home-row-time">
+                          {pending === key ? <Spinner aria-label="Opening file" /> : openedAgo(file.openedAt)}
+                        </span>
+                      </button>
+                    </li>;
+                  })}
                 </ul> : null}
               </section>
             ) : null}
@@ -294,6 +302,16 @@ function StructureRowList({
 
 // Downloaded PDB entries and bundled examples live in cache folders whose
 // names mean nothing to the user.
+function recentKey(file: Pick<NativeWorkspaceRecentFile, "path" | "host">) {
+  return file.host ? `${file.host}:${file.path}` : file.path;
+}
+
+function recentLocation(file: Pick<NativeWorkspaceRecentFile, "path" | "host">) {
+  const folder = folderOf(file.path);
+  if (!file.host) return folder;
+  return folder ? `${file.host} · ${folder}` : file.host;
+}
+
 function folderOf(path: string) {
   const folders = path.split(/[\\/]/u).slice(1, -1);
   if (folders[folders.length - 1] === "burette-pdb-entries") return "Protein Data Bank";
