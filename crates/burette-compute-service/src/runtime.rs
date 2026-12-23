@@ -33,13 +33,12 @@ use burette_compute_protocol::{
     SimilarityCutoff, WorkerCommand, WorkerControlRequest, WorkerControlResponse, WorkerExchange,
     WorkerOperation, WorkerResult, WorkflowTemplateId, MAX_PACK_BYTES,
 };
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::binary_codec::{push_f32, push_f64, push_i32, push_u32, push_u64, Cursor};
 use super::capability::{
-    available_capability_report, current_executable_sha256, reason_code_for_runtime_error,
-    unavailable_capability_report,
+    available_capability_report, current_executable_sha256, parse_runtime_root,
+    reason_code_for_runtime_error, sha256_hex, unavailable_capability_report,
 };
 use super::conformer;
 use super::etk;
@@ -793,7 +792,8 @@ impl BoundedAuthorizedJobs {
 }
 
 pub fn run_compute_service() -> Result<(), String> {
-    let runtime_root = parse_runtime_root()?;
+    let runtime_root = parse_runtime_root("burette-compute-service", "compute service")
+        .map_err(|error| error.to_string())?;
     let session_token = SessionToken::new(
         std::env::var(SESSION_ENV).map_err(|_| "compute service session token is missing")?,
     )
@@ -920,21 +920,6 @@ fn respond_error(
         ),
     )
     .map_err(|error| error.to_string())
-}
-
-fn parse_runtime_root() -> Result<PathBuf, String> {
-    let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(std::ffi::OsStr::new("--runtime-root")) {
-        return Err("usage: burette-compute-service --runtime-root <directory>".into());
-    }
-    let root = args
-        .next()
-        .map(PathBuf::from)
-        .ok_or("compute service runtime root is missing")?;
-    if args.next().is_some() || !root.is_dir() {
-        return Err("compute service runtime root is invalid".into());
-    }
-    Ok(root)
 }
 
 fn capability_report(
@@ -1850,13 +1835,6 @@ fn receive_exchange_fd(socket: &mut UnixStream) -> Result<(Uuid, RawFd), String>
         return Err("compute exchange descriptor message has an invalid envelope".into());
     }
     Ok((Uuid::from_bytes(bytes), raw_fd))
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn capability_entries(

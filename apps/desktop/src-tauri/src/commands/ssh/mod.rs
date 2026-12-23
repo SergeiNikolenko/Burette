@@ -193,47 +193,51 @@ fn run_worker(
 
 #[tauri::command]
 pub(crate) async fn ssh_hosts() -> Result<Vec<Host>, String> {
-    // Literal aliases are suggestions; OpenSSH resolves Include, Match and ProxyJump on connection.
-    let home = crate::preview::runtime_utils::home_dir().ok_or("No home folder")?;
-    let mut config = String::new();
-    if let Ok(file) = std::fs::File::open(home.join(".ssh").join("config")) {
-        file.take(512 * 1024)
-            .read_to_string(&mut config)
-            .map_err(|e| e.to_string())?;
-    }
-    let mut aliases = std::collections::BTreeSet::new();
-    for line in config.lines().take(10000) {
-        let mut words = line
-            .split('#')
-            .next()
-            .unwrap_or_default()
-            .split_whitespace();
-        if !words
-            .next()
-            .is_some_and(|key| key.eq_ignore_ascii_case("host"))
-        {
-            continue;
+    tauri::async_runtime::spawn_blocking(move || {
+        // Literal aliases are suggestions; OpenSSH resolves Include, Match and ProxyJump on connection.
+        let home = crate::preview::runtime_utils::home_dir().ok_or("No home folder")?;
+        let mut config = String::new();
+        if let Ok(file) = std::fs::File::open(home.join(".ssh").join("config")) {
+            file.take(512 * 1024)
+                .read_to_string(&mut config)
+                .map_err(|e| e.to_string())?;
         }
-        for alias in words {
-            if !alias.contains(['*', '?', '!'])
-                && validate(&Request {
-                    host: alias.into(),
-                    root: String::new(),
-                    path: String::new(),
-                    chemical: false,
-                    archive: false,
-                })
-                .is_ok()
+        let mut aliases = std::collections::BTreeSet::new();
+        for line in config.lines().take(10000) {
+            let mut words = line
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split_whitespace();
+            if !words
+                .next()
+                .is_some_and(|key| key.eq_ignore_ascii_case("host"))
             {
-                aliases.insert(alias.to_owned());
+                continue;
+            }
+            for alias in words {
+                if !alias.contains(['*', '?', '!'])
+                    && validate(&Request {
+                        host: alias.into(),
+                        root: String::new(),
+                        path: String::new(),
+                        chemical: false,
+                        archive: false,
+                    })
+                    .is_ok()
+                {
+                    aliases.insert(alias.to_owned());
+                }
             }
         }
-    }
-    Ok(aliases
-        .into_iter()
-        .take(100)
-        .map(|alias| Host { alias })
-        .collect())
+        Ok(aliases
+            .into_iter()
+            .take(100)
+            .map(|alias| Host { alias })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

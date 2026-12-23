@@ -8,7 +8,9 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Manager};
 
-use super::descriptors::{resolve_python_executable, run_python_script_with_env};
+use super::descriptors::{
+    resolve_python_executable, run_python_script_with_env, PythonScriptError,
+};
 use crate::preview::xyzrender::xyzrender_runtime_python;
 
 // The 2D ligand interaction diagram is computed in Python: gemmi reads the
@@ -119,10 +121,11 @@ fn run_engine(payload: Value) -> Result<Value, String> {
         envs.push((name, "1".into()));
     }
     run_python_script_with_env(&python, &envs, RUNNER, payload, RUN_TIMEOUT).map_err(|error| {
-        if error.contains("ModuleNotFoundError") {
-            "Interaction maps need the Python runtime that comes with Burette".into()
-        } else {
-            error
+        match error {
+            PythonScriptError::MissingModule { .. } => {
+                "Interaction maps need the Python runtime that comes with Burette".into()
+            }
+            other => other.to_string(),
         }
     })
 }

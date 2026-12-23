@@ -817,7 +817,7 @@ fn should_use_converted_molstar_data(
 }
 
 fn xyzrender_available_for_document(format: &FormatInfo, data: &[u8]) -> bool {
-    if format.external_only || !can_use_external_xyzrender(format) {
+    if format.external_only || !burette_core::can_use_external_xyzrender(format) {
         return true;
     }
     if !matches!(
@@ -828,14 +828,6 @@ fn xyzrender_available_for_document(format: &FormatInfo, data: &[u8]) -> bool {
     }
     let atom_count = protein_like_atom_record_count(data);
     atom_count == 0 || atom_count <= XYZRENDER_LARGE_STRUCTURE_ATOM_LIMIT
-}
-
-fn can_use_external_xyzrender(format: &FormatInfo) -> bool {
-    !format.is_binary
-        && matches!(
-            format.molstar_format.as_str(),
-            "sdf" | "pdb" | "pdbqt" | "mmcif" | "cifCore"
-        )
 }
 
 fn protein_like_atom_record_count(data: &[u8]) -> usize {

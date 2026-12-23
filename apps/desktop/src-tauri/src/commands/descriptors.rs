@@ -1170,7 +1170,42 @@ pub(crate) fn run_python_script(
     payload: Value,
     timeout: Duration,
 ) -> Result<Value, String> {
-    run_python_script_with_env(python_path, &[], script, payload, timeout)
+    run_python_script_with_env(python_path, &[], script, payload, timeout).map_err(String::from)
+}
+
+#[derive(Debug)]
+pub(crate) enum PythonScriptError {
+    MissingModule {
+        status: std::process::ExitStatus,
+        stderr: String,
+    },
+    NonZeroExit {
+        status: std::process::ExitStatus,
+        stderr: String,
+    },
+    Other(String),
+}
+
+impl std::fmt::Display for PythonScriptError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingModule { status, stderr } | Self::NonZeroExit { status, stderr } => {
+                write!(
+                    f,
+                    "The Python runtime exited with status {status}: {stderr}"
+                )
+            }
+            Self::Other(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for PythonScriptError {}
+
+impl From<PythonScriptError> for String {
+    fn from(error: PythonScriptError) -> Self {
+        error.to_string()
+    }
 }
 
 // The same transport for an interpreter that needs its runtime's environment,
@@ -1181,8 +1216,9 @@ pub(crate) fn run_python_script_with_env(
     script: &str,
     payload: Value,
     timeout: Duration,
-) -> Result<Value, String> {
-    let input = serde_json::to_vec(&payload).map_err(|err| err.to_string())?;
+) -> Result<Value, PythonScriptError> {
+    let input =
+        serde_json::to_vec(&payload).map_err(|err| PythonScriptError::Other(err.to_string()))?;
     let mut child = crate::preview::runtime_utils::background_command(python_path)
         .arg("-c")
         .arg(script)
@@ -1192,7 +1228,9 @@ pub(crate) fn run_python_script_with_env(
         .env("PYTHONNOUSERSITE", "1")
         .envs(envs.iter().map(|(key, value)| (*key, value.as_str())))
         .spawn()
-        .map_err(|err| format!("Failed to launch the Python runtime: {err}"))?;
+        .map_err(|err| {
+            PythonScriptError::Other(format!("Failed to launch the Python runtime: {err}"))
+        })?;
     let stdout_reader = spawn_pipe_reader(child.stdout.take());
     let stderr_reader = spawn_pipe_reader(child.stderr.take());
     let stdin_writer = child
@@ -1201,7 +1239,10 @@ pub(crate) fn run_python_script_with_env(
         .map(|mut stdin| thread::spawn(move || stdin.write_all(&input)));
     let start = Instant::now();
     loop {
-        if let Some(status) = child.try_wait().map_err(|err| err.to_string())? {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|err| PythonScriptError::Other(err.to_string()))?
+        {
             let stdout_bytes = stdout_reader.join().unwrap_or_default();
             let stderr_bytes = stderr_reader.join().unwrap_or_default();
             let write_result = stdin_writer.map(|handle| {
@@ -1211,25 +1252,28 @@ pub(crate) fn run_python_script_with_env(
                     .and_then(|res| res)
             });
             if !status.success() {
-                return Err(format!(
-                    "The Python runtime exited with status {}: {}",
-                    status,
-                    String::from_utf8_lossy(&stderr_bytes).trim()
-                ));
+                let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_string();
+                return Err(if stderr.contains("ModuleNotFoundError") {
+                    PythonScriptError::MissingModule { status, stderr }
+                } else {
+                    PythonScriptError::NonZeroExit { status, stderr }
+                });
             }
             if let Some(Err(err)) = write_result {
-                return Err(format!("Failed to send input to the Python runtime: {err}"));
+                return Err(PythonScriptError::Other(format!(
+                    "Failed to send input to the Python runtime: {err}"
+                )));
             }
             let stdout = String::from_utf8_lossy(&stdout_bytes);
-            return parse_descriptor_runner_output(&stdout);
+            return parse_descriptor_runner_output(&stdout).map_err(PythonScriptError::Other);
         }
         if start.elapsed() >= timeout {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!(
+            return Err(PythonScriptError::Other(format!(
                 "The Python runtime timed out after {} seconds",
                 timeout.as_secs()
-            ));
+            )));
         }
         thread::sleep(Duration::from_millis(25));
     }

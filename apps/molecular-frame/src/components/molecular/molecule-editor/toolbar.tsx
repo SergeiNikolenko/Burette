@@ -97,7 +97,7 @@ type TopProps = {
 
 export const TopPanel = memo(function TopPanel({ state, view3d, fullscreen, container, onCommand, on3d, onFullscreen, onOpenFile }: TopProps) {
   const { t: mt } = useLocale()
-  const command = (id: CommandId, label: string, icon: ReactNode, extra?: Partial<ToolButtonProps>) =>
+  const command = (id: CommandId, label: string, icon: ReactNode, extra: Partial<ToolButtonProps>) =>
     <ToolButton label={label} disabled={view3d} onClick={() => onCommand(id)} {...extra}>{icon}</ToolButton>
   return <Panel edge="top" label={view3d ? '3D view' : 'Structure'} container={container}>
     {onOpenFile && <Button variant="ghost" size="sm" onClick={onOpenFile}>{mt('Open')}</Button>}

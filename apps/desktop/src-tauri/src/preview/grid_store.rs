@@ -3001,11 +3001,9 @@ fn parse_delimited_batch(
             max_records,
         ));
     }
-    parse_delimited_table_batch(text, separator, cursor, start_index, max_records, options).or_else(
-        |error| {
-            if error != "missing smiles column" || options.smiles_column.is_some() {
-                return Err(error);
-            }
+    match parse_delimited_table_batch(text, separator, cursor, start_index, max_records, options) {
+        Ok(batch) => Ok(batch),
+        Err(DelimitedTableError::MissingSmilesColumn) if options.smiles_column.is_none() => {
             parse_delimited_rows_as_smiles_batch(
                 text,
                 separator,
@@ -3014,8 +3012,9 @@ fn parse_delimited_batch(
                 start_index,
                 max_records,
             )
-        },
-    )
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 fn is_generic_delimited_table(text: &str, separator: char) -> bool {
@@ -3132,6 +3131,23 @@ fn parse_generic_delimited_table_batch(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum DelimitedTableError {
+    MissingSmilesColumn,
+    UnknownStructureColumn(String),
+}
+
+impl std::fmt::Display for DelimitedTableError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingSmilesColumn => f.write_str("missing smiles column"),
+            Self::UnknownStructureColumn(column) => write!(f, "unknown structure column: {column}"),
+        }
+    }
+}
+
+impl std::error::Error for DelimitedTableError {}
+
 fn parse_delimited_table_batch(
     text: &str,
     separator: char,
@@ -3139,7 +3155,7 @@ fn parse_delimited_table_batch(
     start_index: usize,
     max_records: usize,
     options: &GridParseOptions,
-) -> Result<ParsedGridBatch, String> {
+) -> Result<ParsedGridBatch, DelimitedTableError> {
     parse_delimited_table_with_inference(
         text,
         separator,
@@ -3159,7 +3175,7 @@ fn parse_delimited_table_with_inference(
     max_records: usize,
     options: &GridParseOptions,
     inference: Option<&[usize]>,
-) -> Result<ParsedGridBatch, String> {
+) -> Result<ParsedGridBatch, DelimitedTableError> {
     let Some((header_line, after_header)) = first_non_empty_line(text) else {
         return Ok(ParsedGridBatch {
             records: Vec::new(),
@@ -3192,7 +3208,7 @@ fn parse_delimited_table_with_inference(
     if !is_likely_delimited_header(&headers)
         && (inferred_smiles_indexes.is_empty() || first_row_looks_like_data)
     {
-        return Err("missing smiles column".to_string());
+        return Err(DelimitedTableError::MissingSmilesColumn);
     }
     let normalized_headers: Vec<_> = headers
         .iter()
@@ -3600,7 +3616,7 @@ fn resolve_smiles_columns(
     normalized_headers: &[String],
     explicit_column: Option<&str>,
     inferred_indexes: &[usize],
-) -> Result<Vec<usize>, String> {
+) -> Result<Vec<usize>, DelimitedTableError> {
     if let Some(column) = explicit_column
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -3629,7 +3645,7 @@ fn resolve_smiles_columns(
     }
     indexes.sort_unstable();
     if indexes.is_empty() {
-        Err("missing smiles column".to_string())
+        Err(DelimitedTableError::MissingSmilesColumn)
     } else {
         Ok(indexes)
     }
@@ -3639,7 +3655,7 @@ fn explicit_smiles_column_index(
     headers: &[String],
     normalized_headers: &[String],
     column: &str,
-) -> Result<usize, String> {
+) -> Result<usize, DelimitedTableError> {
     let normalized_column = normalize_column_name(column);
     if let Some(index) = normalized_headers
         .iter()
@@ -3652,7 +3668,9 @@ fn explicit_smiles_column_index(
             return Ok(index - 1);
         }
     }
-    Err(format!("unknown structure column: {column}"))
+    Err(DelimitedTableError::UnknownStructureColumn(
+        column.to_string(),
+    ))
 }
 
 // Walks the data rows once, counting per column, and stops as soon as every

@@ -151,7 +151,7 @@ export function normalizeFormatFromFileName(fileName?: string | null): Telemetry
   return EXTENSION_FORMAT_MAP.get(trimmed.slice(dot + 1)) ?? "other";
 }
 
-export function normalizeFormatToken(token?: string | null): TelemetryFormat {
+export function normalizeFormatToken(token: string): TelemetryFormat {
   if (!token) return "other";
   return EXTENSION_FORMAT_MAP.get(token.trim().toLowerCase()) ?? "other";
 }

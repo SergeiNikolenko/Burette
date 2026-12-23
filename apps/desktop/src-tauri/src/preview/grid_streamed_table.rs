@@ -220,7 +220,7 @@ impl TableStream {
                     limit,
                 )
             } else {
-                parse_delimited_table_with_inference(
+                match parse_delimited_table_with_inference(
                     &self.buffer,
                     separator,
                     self.cursor,
@@ -228,20 +228,22 @@ impl TableStream {
                     limit,
                     &self.options,
                     Some(&self.inference),
-                )
-                .or_else(|error| {
-                    if error != "missing smiles column" || self.options.smiles_column.is_some() {
-                        return Err(error);
+                ) {
+                    Ok(batch) => batch,
+                    Err(DelimitedTableError::MissingSmilesColumn)
+                        if self.options.smiles_column.is_none() =>
+                    {
+                        parse_delimited_rows_as_smiles_batch(
+                            &self.buffer,
+                            separator,
+                            &self.extension,
+                            self.cursor,
+                            start,
+                            limit,
+                        )?
                     }
-                    parse_delimited_rows_as_smiles_batch(
-                        &self.buffer,
-                        separator,
-                        &self.extension,
-                        self.cursor,
-                        start,
-                        limit,
-                    )
-                })?
+                    Err(error) => return Err(error.to_string()),
+                }
             }
         } else {
             parse_grid_batch_with_options(

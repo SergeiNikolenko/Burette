@@ -716,7 +716,7 @@ pub fn resolve_renderer(format: &FormatInfo, requested: &str) -> String {
     }
 }
 
-fn can_use_external_xyzrender(format: &FormatInfo) -> bool {
+pub fn can_use_external_xyzrender(format: &FormatInfo) -> bool {
     !format.is_binary
         && matches!(
             format.molstar_format.as_str(),

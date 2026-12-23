@@ -572,7 +572,7 @@ impl HashedFile {
         self.file.sync_all().map_err(|error| error.to_string())?;
         Ok(PackedFileDescriptor {
             relative_path: relative_path.into(),
-            sha256: digest_hex(self.digest.finalize()),
+            sha256: burette_compute_protocol::encode_hex(self.digest.finalize()),
             byte_length: self.byte_length,
             media_type: media_type.into(),
         })
@@ -620,13 +620,4 @@ fn hex_nibble(value: u8) -> Result<u8, String> {
         b'a'..=b'f' => Ok(value - b'a' + 10),
         _ => Err("Grid molecule hash is not a lowercase SHA-256".into()),
     }
-}
-
-fn digest_hex(digest: impl AsRef<[u8]>) -> String {
-    let mut encoded = String::with_capacity(64);
-    for byte in digest.as_ref() {
-        use std::fmt::Write;
-        write!(&mut encoded, "{byte:02x}").expect("writing to String cannot fail");
-    }
-    encoded
 }

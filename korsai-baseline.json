@@ -1,0 +1,1930 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::avogadro_plugins::avogadro_plugin_install",
+      "fingerprint": "4562f562f89d7d8d"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::avogadro_plugins::avogadro_plugin_prepare",
+      "fingerprint": "855029bca26b34d5"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::avogadro_plugins::avogadro_plugin_remove",
+      "fingerprint": "29baaae970c7b612"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::avogadro_plugins::avogadro_plugin_run",
+      "fingerprint": "3aeacf3e3f567f0f"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::conformer::prepare_conformer_job",
+      "fingerprint": "c7e779bd3d787124"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::conformer::run_conformer_job",
+      "fingerprint": "19d7c8325b78a8ba"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::database::database_search",
+      "fingerprint": "1607660e9a213eab"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::descriptors::descriptor_calculate",
+      "fingerprint": "01c6b255ca6e4496"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::classify_open_paths",
+      "fingerprint": "f2bfe7868a4aec64"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::fetch_pdb_structure",
+      "fingerprint": "86f5075d8a76ad4f"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::fetch_remote_structure",
+      "fingerprint": "d5406a889e4d2975"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::generate_3d_conformer",
+      "fingerprint": "7494db8fbbe8b8e1"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::list_project_structure_files",
+      "fingerprint": "ad7f14a23a8fde14"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::open_delimited_grid_document",
+      "fingerprint": "9404177bd35a2ffb"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::open_docking_document",
+      "fingerprint": "0bc479b4d6fe8eda"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::open_documents",
+      "fingerprint": "77443deb79d2a191"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::open_merged_collection",
+      "fingerprint": "7ba768c81f65e16e"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::pick_open_targets",
+      "fingerprint": "ffcae3d3be6f8717"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::read_structure_text",
+      "fingerprint": "747549b2306419ac"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::render_xyzrender_sheet_item",
+      "fingerprint": "3d8974e99dd478ca"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::render_xyzrender_sheet_items",
+      "fingerprint": "650a61f73009225b"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::replace_delimited_collection_cell",
+      "fingerprint": "60a71232674a119e"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::save_molecule_collection_as",
+      "fingerprint": "a639aaba123f3034"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::documents::save_text_as",
+      "fingerprint": "f97525cee9aac2e6"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::file_drag::start_file_drag",
+      "fingerprint": "ec575d94479febff"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::file_operations::operate_sidebar_file",
+      "fingerprint": "863a845e19f4cba1"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::folder_contents::read_folder_contents",
+      "fingerprint": "725997b93bc065bd"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::grid::grid_append_delimited_records",
+      "fingerprint": "8b7d833359718672"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::grid::grid_append_records",
+      "fingerprint": "cc7b3fd0c739420a"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::grid::grid_delimited_columns",
+      "fingerprint": "1218ea393f2ce35e"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::grid::grid_fetch_page",
+      "fingerprint": "feffa34f63896549"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::interaction_diagram::interaction_diagram",
+      "fingerprint": "fa445e4cdcca4aea"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::job_host::set_sleep_prevention",
+      "fingerprint": "8f4023038de6f03d"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ketcher_pdb::prepare_ketcher_pdb",
+      "fingerprint": "c77a672f0aa8667c"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::mdsmooth::run_mdsmooth",
+      "fingerprint": "22d68aa4b67451c8"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::popout_scene::save_popout_scene",
+      "fingerprint": "d72926ff443cdf3c"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::popout_scene::save_popout_sheet",
+      "fingerprint": "0b7e283aa9429a17"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::preview_cache::clear_preview_cache",
+      "fingerprint": "2886b2c5695754be"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::preview_cache::preview_cache_size",
+      "fingerprint": "e8f3838754d2e3f8"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::quicklook::reset_quick_look",
+      "fingerprint": "cd81a0d6b8d45cb5"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::recent_documents::pause_and_drain",
+      "fingerprint": "de36cdcaec15d8dd"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::recent_documents::update_recent_documents",
+      "fingerprint": "a5795fe4cfc83590"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::rgroup_results::rgroup_store_results",
+      "fingerprint": "f64497eb633d810c"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::rgroups::rgroup_decompose",
+      "fingerprint": "196af26005f1e943"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::shell::existing_paths",
+      "fingerprint": "a0f3d253ef881df6"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::shell::export_diagnostics_bundle",
+      "fingerprint": "1053a8f0052b69e6"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::shell::read_external_preview_svg",
+      "fingerprint": "b398d8291bd80b08"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::shell::read_viewer_runtime_file_base64",
+      "fingerprint": "415a39cad1456eef"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::shell::write_base64_file",
+      "fingerprint": "b420a91fcb92d0e2"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::shell::write_text_file",
+      "fingerprint": "ce1934e4fdc187b2"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ssh::download::ssh_download",
+      "fingerprint": "92944463a74adbff"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ssh::remote_jobs::remote_job_list",
+      "fingerprint": "1f2dbb830ff3b8da"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ssh::remote_jobs::remote_job_resume",
+      "fingerprint": "095dc33fe09e77c9"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ssh::ssh_delete_folder",
+      "fingerprint": "32ce6a8c67d38141"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ssh::ssh_hosts",
+      "fingerprint": "d20d6459b4159a76"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ssh::ssh_list",
+      "fingerprint": "a53c9239b9aa91bf"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::ssh::ssh_preview",
+      "fingerprint": "374217bb80bd8541"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::telemetry::statistics_consent",
+      "fingerprint": "d14c5839af33764f"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::telemetry::statistics_export",
+      "fingerprint": "a42ab65ba88c9235"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::telemetry::statistics_flush",
+      "fingerprint": "8573c1746687204b"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::text_files::open_text_files",
+      "fingerprint": "5e501d59f3f006e1"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::text_files::read_document_file",
+      "fingerprint": "7efe09bc8bacdb3e"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::text_files::read_text_file",
+      "fingerprint": "f41c8195db054e2c"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::updater::install_update",
+      "fingerprint": "42de016516409162"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::workspace_page::grid_transfer_source_version",
+      "fingerprint": "56264fd2595ad0de"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::xtb::install_xtb",
+      "fingerprint": "6796ca66c0387ac2"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::xtb::run_xtb_job",
+      "fingerprint": "edcab5db3c507770"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::commands::xyzrender_editor::render_xyzrender_editor",
+      "fingerprint": "990a76d153d75e89"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_align_grid_poses",
+      "fingerprint": "f40c722b0f9bbeae"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_begin_cluster_execution",
+      "fingerprint": "b2aa647b522262ee"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_begin_conformer_submission",
+      "fingerprint": "5ab5e3b38574605d"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_cancel_job",
+      "fingerprint": "d492e63c2606a6db"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_capabilities",
+      "fingerprint": "2977dbe1b9fa07eb"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_cluster_chemical_space",
+      "fingerprint": "641a30c319e698eb"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_evaluate_grid_semiempirical",
+      "fingerprint": "8018dfd0fdb628e6"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_execute_chemical_space",
+      "fingerprint": "16a0bb696e534a40"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_execute_cluster",
+      "fingerprint": "3379f5761c931499"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_execute_conformer_distance",
+      "fingerprint": "5290763d51d3e5cc"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_execute_conformer_stereo",
+      "fingerprint": "04d92335f4baffff"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_execute_learned_chemical_space",
+      "fingerprint": "80a850f6767d9ebc"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_export_cluster_representatives",
+      "fingerprint": "03ae6116c28790cb"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_find_similar",
+      "fingerprint": "f8152ea9410feec8"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_get_artifact_manifest",
+      "fingerprint": "ebcaf950147a70ae"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_get_job",
+      "fingerprint": "2e8f34e4be65ec1f"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_list_jobs",
+      "fingerprint": "7a327b4134cbd776"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_publish_cluster",
+      "fingerprint": "032d1a0ef6068361"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_publish_conformer",
+      "fingerprint": "3f034c832b18db36"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_purge_job",
+      "fingerprint": "e937ee0be93e821c"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_register_inline_source",
+      "fingerprint": "41ccdbc0660e74d0"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_submit_fingerprint_chunk",
+      "fingerprint": "8daffc8da849c64c"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_submit_job",
+      "fingerprint": "f2a75f4e51908ecd"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::compute::commands::compute_validate_conformer_reference",
+      "fingerprint": "cc544284d76fdce3"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::menu::quit::confirm_exit",
+      "fingerprint": "8886cdad3194bea5"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::menu::quit::show_unsaved_changes_dialog",
+      "fingerprint": "775c23508af2f21b"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::menu::quit::validate_exit_permit",
+      "fingerprint": "ece9a6b0f799ab4f"
+    },
+    {
+      "rule": "blocking-in-async",
+      "key": "burette_lib::preview::trajectory::read_indexed_trajectory_frame",
+      "fingerprint": "cf2c35d03a060aff"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::capabilities",
+      "fingerprint": "c61ce9613427d61b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::shutdown",
+      "fingerprint": "eefa46b9e7a8123f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::agent_integration::candidate_base_paths",
+      "fingerprint": "76185b131d903f6a"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::agent_integration::normalize_path",
+      "fingerprint": "b4020670ed60caad"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::agent_integration::version_key",
+      "fingerprint": "2cef83d539d9be36"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::alphafold_db::fetch_alphafold_structure",
+      "fingerprint": "b307c03aa364966a"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::avogadro_plugins::avogadro_plugin_cancel",
+      "fingerprint": "5ad439838c8bc920"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::avogadro_plugins::fetch_avogadro_plugin_index",
+      "fingerprint": "be4a82368dc388bd"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::avogadro_plugins::store::discard",
+      "fingerprint": "2a882455fac166cb"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::avogadro_plugins::store::install",
+      "fingerprint": "decb28549e663f4e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::avogadro_plugins::store::remove",
+      "fingerprint": "60ed93f63ccce3fb"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::chemical_space_model_runtime_install",
+      "fingerprint": "a9d25de11b44181e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::chemical_space_model_runtime_status",
+      "fingerprint": "0928b48b67468251"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::chemical_space_represent_start",
+      "fingerprint": "1f978a11badbbcab"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::cleanup_stale_stagings",
+      "fingerprint": "47bce98f2cdd38f7"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::ensure_not_cancelled",
+      "fingerprint": "24ef032739aef942"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::promote_staging",
+      "fingerprint": "75fd4149f79a1778"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::run_install_step",
+      "fingerprint": "e6186421817ec6ca"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::run_managed_install",
+      "fingerprint": "e4982906cfae7615"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::run_represent_worker",
+      "fingerprint": "673e15a30f928d2b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::chemical_space_models::set_install_line",
+      "fingerprint": "6ece0acb779c7d41"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::append_captured_log",
+      "fingerprint": "9c6b1c81077eaa67"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::append_file_to_log",
+      "fingerprint": "f4f7b882667fa4db"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::conformer_job_was_cancelled",
+      "fingerprint": "f0852b9451961a3e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::finish_conformer_run",
+      "fingerprint": "0cc64d5b676cbf68"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::finish_remote_conformer_run",
+      "fingerprint": "309b2db68657cad3"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::infer_sdf_formal_charge",
+      "fingerprint": "e215b4c2f4160532"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::run_conformer_job_blocking",
+      "fingerprint": "a44b30e938348014"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::sdf_atom_block_stats",
+      "fingerprint": "21fa06a6792447c0"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::unregister_conformer_job",
+      "fingerprint": "db186ef898fa43bb"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::valid_conformer_artifact",
+      "fingerprint": "9b4f37852fe65390"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::conformer::valid_xyz_ensemble_text",
+      "fingerprint": "82613ce8908ab83f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::context_menu::macos::value_changed",
+      "fingerprint": "d41d91c0d4bfbfd0"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::database::chembl::ChemblActivity::pchembl_number",
+      "fingerprint": "60bdfed431faf63b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::database::sql::run_postgres_query",
+      "fingerprint": "be2b0c48f1eee733"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::DescriptorGridJob::is_running",
+      "fingerprint": "5090ca29be7c7acc"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::DescriptorGridJob::update",
+      "fingerprint": "d64646a8830f6df1"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::descriptor_install_cancelled",
+      "fingerprint": "bef7f98e785a6305"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::descriptor_runtime_install",
+      "fingerprint": "24639f24a11510de"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::descriptor_runtime_status",
+      "fingerprint": "091b89cd211cbb11"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::parse_descriptor_runner_output",
+      "fingerprint": "b430187f20b85688"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::run_descriptor_grid_job",
+      "fingerprint": "accdf1ecddaa4028"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::run_descriptor_install_step",
+      "fingerprint": "99f461babf2c4d82"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::run_python_script_with_env",
+      "fingerprint": "32a19c3942caa447"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::set_descriptor_install_line",
+      "fingerprint": "eca4a7eb1880c36f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::descriptors::spawn_pipe_reader",
+      "fingerprint": "a1baafc77248aff2"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::ProjectStructureScan::collect",
+      "fingerprint": "997d99ee6ee93607"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::conformer_python_candidates",
+      "fingerprint": "3521868135149233"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::conformer_python_status_probe",
+      "fingerprint": "14bef989a17b1102"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::finish_provisional_open",
+      "fingerprint": "ad83e95f9e64f963"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::open_documents",
+      "fingerprint": "bc998fc8ea4b68fd"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::open_with_provisional_claim",
+      "fingerprint": "394fdb0b955c3bff"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::open_with_provisional_read_claims",
+      "fingerprint": "efb705e3ef3153a3"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::reject_private_fetch_target",
+      "fingerprint": "63d9808ef3faa1b0"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::documents::write_collection_with_provisional_claim",
+      "fingerprint": "b53fbd748fcd72bb"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::energy_models::close_where",
+      "fingerprint": "e98e724142dd786f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::energy_models::script::ScriptSession::failure",
+      "fingerprint": "6b3aaecb7275e8b7"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::energy_models::script::ScriptSession::start",
+      "fingerprint": "7333057454ac6305"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::energy_models::script::wait_until_read",
+      "fingerprint": "3ab195c62a204da1"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::energy_models::xtb::XtbSession::evaluate",
+      "fingerprint": "7d4a0ab1d4c70770"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::file_operations::copy_new",
+      "fingerprint": "aef41ad3a9cadee7"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::file_operations::operate_sidebar_file",
+      "fingerprint": "a485dfaf755c355d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::folding_results::collect_files",
+      "fingerprint": "c97ae385c932a274"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::interaction_diagram::remember_diagram",
+      "fingerprint": "bd5e1e636bc5e4e5"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::job_host::window_destroyed",
+      "fingerprint": "44217951f49ad124"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::mdsmooth::run_mdsmooth_blocking",
+      "fingerprint": "db924c06b90fe6da"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::popout_scene::relay_popout_handoff",
+      "fingerprint": "9982703a2ddfdefa"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::popout_scene::write_source_descriptor",
+      "fingerprint": "f3d510759a39810b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::preview_cache::clear_preview_cache_dir",
+      "fingerprint": "2b32afb0ffcdb49e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::preview_cache::path_size",
+      "fingerprint": "ebd7dda7be31b9cc"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::recent_documents::persist_snapshot",
+      "fingerprint": "98c06588b966faed"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::recent_documents::publish_snapshot",
+      "fingerprint": "487ddf2e8b538e60"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::shell::watch_project_roots",
+      "fingerprint": "949484878059110f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::source_editing::replace_source_atomically",
+      "fingerprint": "f4769b8ec19535b6"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::ssh::remote_jobs::Attached::detached",
+      "fingerprint": "2a336bb225b13715"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::ssh::remote_jobs::cancel",
+      "fingerprint": "978f13221fb621f9"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::ssh::remote_jobs::remote_job_list",
+      "fingerprint": "1a17ca62313108ce"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::ssh::remote_jobs::wait",
+      "fingerprint": "13e4d970a1cfb966"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::ssh::run_worker",
+      "fingerprint": "75feef9148ac97bc"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::ssh::ssh_hosts",
+      "fingerprint": "7287bb8253c55132"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::telemetry::statistics_consent",
+      "fingerprint": "9c9d48a55b4f10eb"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::telemetry::statistics_flush",
+      "fingerprint": "77f6fcd68171ebc7"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::text_files::open_text_file_with_provisional_claim",
+      "fingerprint": "fe502400e0159893"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::update_progress::close",
+      "fingerprint": "61cccaa4b3c4ed25"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::update_progress::close_platform",
+      "fingerprint": "4dbb12e06c04511d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::update_progress::ensure_progress_window",
+      "fingerprint": "ec5c82d489f3df06"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::update_progress::show_platform",
+      "fingerprint": "56318fab35910368"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::update_progress::show_with_detail",
+      "fingerprint": "dd453561696c0401"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::updater::find_downloaded_app",
+      "fingerprint": "f859f9ccb3f43c9c"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::updater::parse_version",
+      "fingerprint": "67138d94fc8ec9d5"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::append_xtb_prep_log",
+      "fingerprint": "121ba303a0bc9c30"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::collect_xtb_artifacts",
+      "fingerprint": "90af1eaea6ee6317"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::collect_xtb_log",
+      "fingerprint": "b1e0272066132b86"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::finish_remote_xtb_run",
+      "fingerprint": "18f8ff85d5ba950d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::read_xtb_fukui_rows",
+      "fingerprint": "eab2aac1388c452e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::read_xtb_summary",
+      "fingerprint": "598ad316910b3dca"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::unregister_xtb_job",
+      "fingerprint": "af16523798949c3b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb::xtb_job_was_cancelled",
+      "fingerprint": "4159e75eaef177b0"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb_runtime::cleanup_inactive_managed_runtimes",
+      "fingerprint": "4bc3df0bd3f06563"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb_runtime::install_managed",
+      "fingerprint": "83cb53f29f153748"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb_runtime::promote_staged_runtime",
+      "fingerprint": "33784c0271c8752f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xtb_runtime::registered_conda_environment_candidates",
+      "fingerprint": "2f9541a5be3fa3e0"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::commands::xyzrender_editor::render_xyzrender_editor",
+      "fingerprint": "417b2839291f479d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::alignment_workflow::input_validation::ParsedMolfile::validate_energy_input",
+      "fingerprint": "f03774db93428abf"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::alignment_workflow::parse_v2000",
+      "fingerprint": "a9bbe00b267fe912"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::artifact_publisher::materialize_analysis_artifact",
+      "fingerprint": "6c7799a2824e6247"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::artifact_publisher::materialize_cluster_artifact",
+      "fingerprint": "c9def047318b128b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::artifact_publisher::materialize_conformer_artifact",
+      "fingerprint": "b1a8f9ef22097c16"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::commands::compute_align_grid_poses",
+      "fingerprint": "915de42b4ea058ba"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::commands::compute_evaluate_grid_semiempirical",
+      "fingerprint": "539e99bb0e984c5a"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::compute::coordinator::ComputeCoordinator::spawn_background_init",
+      "fingerprint": "dea35d84a294ffb3"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::deep_links::receive",
+      "fingerprint": "c026cd601952913d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::intro::platform::after",
+      "fingerprint": "0d9cec414e8ad9a1"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::intro::platform::begin",
+      "fingerprint": "5467aaa8e6b01336"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::intro::platform::hold",
+      "fingerprint": "e0b9bbc6206671d0"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::intro::platform::lift_dims",
+      "fingerprint": "25f9bab577e1404a"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::intro::platform::remove_dims",
+      "fingerprint": "e1debfcb6ddb9f01"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::intro::platform::settle",
+      "fingerprint": "1016ed8a1b4cecb2"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::intro::platform::show_dims",
+      "fingerprint": "8b3b89fcc2b7394a"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::macos::keep_traffic_lights_inset",
+      "fingerprint": "073b4418aaeda3bc"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::macos::memory_pressure_event_handler",
+      "fingerprint": "f70d3017e0831e04"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::macos::reposition_traffic_lights",
+      "fingerprint": "fbf1d5205aa5def3"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::dock::build_menu",
+      "fingerprint": "2353ef0d125eceae"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::dock::dock_menu",
+      "fingerprint": "e8d85132def94443"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::dock::select",
+      "fingerprint": "a99aed13c114c5a4"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::events::PendingNativeMenuCommands::window_destroyed",
+      "fingerprint": "ae403d35f9d2d94b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::events::emit_command_to_window",
+      "fingerprint": "126ab6d8ba8418ea"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::events::focused_window",
+      "fingerprint": "db658e5ecd090218"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::events::handle_event",
+      "fingerprint": "ff953d19fe96d96f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::quit::confirm_exit",
+      "fingerprint": "15d12cddd553d559"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::quit::focus_dirty_window",
+      "fingerprint": "ca70f393900e6ed4"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::quit::validate_exit_permit",
+      "fingerprint": "b8a49af039b8405b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::quit::window_destroyed",
+      "fingerprint": "8873e652e29c576c"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::state::OpenDocumentRegistry::remove_window",
+      "fingerprint": "908028f76099695b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::state::QuitGuard::exit_is_authorized",
+      "fingerprint": "f8e194917b7d5243"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::state::QuitGuard::finish_prompt",
+      "fingerprint": "2d182f44cc8e42e2"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::state::QuitGuard::revoke_exit_authorization",
+      "fingerprint": "8a0eec013cca4c39"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::state::QuitGuard::transition_is_active",
+      "fingerprint": "c625befd67d6ecaf"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::state::normalized_document_path",
+      "fingerprint": "e7ed8f7b0263fad7"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::menu::window_destroyed",
+      "fingerprint": "00a15ddb1218b6ab"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::perf_trace::watch_main_queue",
+      "fingerprint": "109db073a93de6a0"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::perf_trace::write_lines",
+      "fingerprint": "950f5874f4241e98"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_page_cache::put",
+      "fingerprint": "19a0204114fc4bc4"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::build_grid_store_from_file_with_options",
+      "fingerprint": "8baee5315782cebf"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::build_grid_store_with_options",
+      "fingerprint": "2fc00962b21fe84b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::fts_candidates_cover_exact_result",
+      "fingerprint": "856a5b4e447aa1f8"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::initialize_schema",
+      "fingerprint": "5b125ce3d4569666"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::record_grid_ingest_failure",
+      "fingerprint": "2c14eb6117d6529c"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::record_sdf_ingest_failure",
+      "fingerprint": "618e7d7d083f9a55"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::spawn_grid_ingest_worker",
+      "fingerprint": "0608b4ec0069f66a"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::grid_store::spawn_sdf_file_ingest_worker",
+      "fingerprint": "fd143be7f66672fc"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::runtime::document_identity_path",
+      "fingerprint": "c9330067d8537f3e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::runtime::open_document_with_grid_options_guarded",
+      "fingerprint": "cb4af14e3283c394"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::runtime::renderable_docking_receptor_path",
+      "fingerprint": "733c459c3f996f6b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::runtime_utils::prune_runtime_dirs",
+      "fingerprint": "3155444782bbb15e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::runtime_utils::prune_runtime_dirs_at",
+      "fingerprint": "5863169b493e6346"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::runtime_viewer::destination_matches_source",
+      "fingerprint": "517f3a1897900521"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::snapshot_fs::platform::cleanup_tree",
+      "fingerprint": "207a559cb2718b4c"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::text_xyz::parse_amber_restart_atoms",
+      "fingerprint": "75f430182a71cb63"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::text_xyz::parse_moe_ph4_constraints",
+      "fingerprint": "bb4819c84ad81a82"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::text_xyz::parse_moe_ph4_preview",
+      "fingerprint": "328c9696c284de62"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::trajectory::prepare_desmond",
+      "fingerprint": "0d3872bc99c54d7d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::canonical_path_string",
+      "fingerprint": "bb253253f8dbc919"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::collect_xyzrender_log",
+      "fingerprint": "db49bc33d886f73e"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::create_xyzrender_artifact",
+      "fingerprint": "f8510928f0a61f22"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::create_xyzrender_card_batch_artifacts",
+      "fingerprint": "1426af8a8b7d297d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::editor::render",
+      "fingerprint": "5e13d9741627e472"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::prune_xyzrender_cache",
+      "fingerprint": "60008918366e8c78"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::read_cached_xyzrender_artifact",
+      "fingerprint": "5eb1974ca75f48c9"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::run_xyzrender_cli_or_command",
+      "fingerprint": "72c2e18ddb8875e9"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender::write_xyzrender_cache_entry",
+      "fingerprint": "22b5413bc8394dac"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender_pool::Worker::captured_stderr",
+      "fingerprint": "0656750f01cf2f73"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::preview::xyzrender_pool::shutdown",
+      "fingerprint": "7af5df839b5b69cc"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::run",
+      "fingerprint": "0d7671ea67aef94d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::startup::emit_agent_session",
+      "fingerprint": "03c5c43b209dfaf7"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::startup::file_arg_to_path",
+      "fingerprint": "4cc9bd5e07facff6"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::startup::flush_external_open_documents",
+      "fingerprint": "b97cdbfcc2e369e3"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::startup::signal_open_documents_for_window",
+      "fingerprint": "990be5cb8d41301c"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::WindowStateRegistry::apply_geometry",
+      "fingerprint": "d23d46a478b782c1"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::WindowStateRegistry::apply_window_mode",
+      "fingerprint": "78fc786f39c9c45d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::WindowStateRegistry::capture",
+      "fingerprint": "aec8b93cfdb685e6"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::WindowStateRegistry::capture_open_windows",
+      "fingerprint": "f451627bb5797ec5"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::WindowStateRegistry::handle_event",
+      "fingerprint": "6e40766a59066c2d"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::WindowStateRegistry::remove",
+      "fingerprint": "df4b33881c915bb4"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::WindowStateRegistry::set_active",
+      "fingerprint": "f54d5a8b1a71b78b"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::window_state::current_geometry",
+      "fingerprint": "c0af650ad0b0cf30"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::windows::attach_window_cleanup",
+      "fingerprint": "dbb19b3556ebd782"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::windows::focus_or_create_workspace_window",
+      "fingerprint": "055f11f665fa54c5"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::windows::focused_window_label",
+      "fingerprint": "7b2f9fcaafc3f9b6"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::windows::hide_workspace_application",
+      "fingerprint": "58546593182c2b46"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::windows::normalize_workspace_window",
+      "fingerprint": "214c5b53f87b531f"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_lib::windows::restore_workspace_windows",
+      "fingerprint": "80c25a9c631a8079"
+    },
+    {
+      "rule": "silent-error",
+      "key": "burette_mdsmooth::io::field",
+      "fingerprint": "6a42e0394721b4fe"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::capability::current_executable_sha256",
+      "fingerprint": "bf6c18db69465619"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::align_and_score",
+      "fingerprint": "da186db7fe197b2e"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::build_tanimoto_graph",
+      "fingerprint": "a4ca7ad157cfc431"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::capabilities",
+      "fingerprint": "8bcf92568bea9a8a"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::embed_distance_bounds",
+      "fingerprint": "200fca444400249b"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::evaluate_semiempirical",
+      "fingerprint": "87852385e4c57dce"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::launch",
+      "fingerprint": "ca84735eb7f34ba7"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::optimize_etk",
+      "fingerprint": "0af09efd77af1472"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::optimize_mmff",
+      "fingerprint": "21cb5b70ba0a1b96"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::ComputeServiceClient::validate_stereo",
+      "fingerprint": "b561ceddf3e1f3db"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::runtime::run_compute_service",
+      "fingerprint": "a05e3106620aca7e"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_compute_service::semiempirical::evaluate_semiempirical_molecule",
+      "fingerprint": "c2549713e132994c"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::PreviewLifecycle::transition",
+      "fingerprint": "1a114c92c593e180"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::collection_merge::MergeSlot::acquire",
+      "fingerprint": "ebbee05b12c47e0c"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::collection_merge::merge_collection_files",
+      "fingerprint": "4c2b276c3f526025"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::collection_merge::merge_collection_text",
+      "fingerprint": "4cccf3db1f3d5cd9"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::collection_merge::read_bounded",
+      "fingerprint": "92a4e471fa4a0592"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::collection_merge::with_generated_output",
+      "fingerprint": "8e1707a7eb509dee"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::format_for_extension",
+      "fingerprint": "f942baa7f5475526"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::is_supported_extension",
+      "fingerprint": "f670db24531082a4"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::preview_plan_for_extension",
+      "fingerprint": "1aac6e8e10a11da7"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_core::supported_structure_extensions",
+      "fingerprint": "0ed16a1c82cc7f4c"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_lib::run_compute_dev_backend",
+      "fingerprint": "ccf29bc840f97b1d"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_lib::run_compute_service",
+      "fingerprint": "6c7a51a0b1ca606e"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_mdsmooth::filter::filter_signal",
+      "fingerprint": "b4c22e5d4610df90"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_mdsmooth::filter::power_spectrum",
+      "fingerprint": "eea12aa801f9e2c0"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_mdsmooth::io::read_dcd",
+      "fingerprint": "22b019df4ac157e7"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_mdsmooth::io::read_pdb",
+      "fingerprint": "d0af29dfad85613e"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_mdsmooth::io::read_xyz",
+      "fingerprint": "151783dfd4043b37"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_mdsmooth::io::write_dcd",
+      "fingerprint": "a37a3b18136fa1ce"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "burette_mdsmooth::run",
+      "fingerprint": "ac4e8d9255965d50"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_core::bounded_process::tests::cancellation_kills_the_process_group_promptly",
+      "fingerprint": "3233f1fb6c5e01f3"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_core::bounded_process::tests::deadline_kills_inherited_pipes_and_unblocks_stdin",
+      "fingerprint": "8d79d54a885ce88e"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_core::bounded_process::tests::input_failure_and_nonzero_exit_are_distinct",
+      "fingerprint": "dc48a8cc7fec271a"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_core::bounded_process::tests::stdout_and_stderr_overflow_fail_without_waiting_for_eof",
+      "fingerprint": "efbc72fa3ac39e8e"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_core::bounded_resolver::tests::sequential_lookups_share_the_original_deadline",
+      "fingerprint": "571e1feddbb2819b"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_lib::commands::conformer_process::tests::kills_process_group_at_deadline",
+      "fingerprint": "4b7354f5c1908b70"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_lib::commands::source_editing::tests::revision_changes_after_atomic_replace",
+      "fingerprint": "d8979cf3396cf096"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "burette_lib::preview::grid_store::tests::unregister_does_not_wait_for_a_slow_ingest_worker",
+      "fingerprint": "d9a429ff36c1c4dd"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::ButinaOptions::max_memory_bytes",
+      "fingerprint": "4a25f35069d68555"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::ButinaOptions::max_undirected_edges",
+      "fingerprint": "1ce44f9ac6cc0bb8"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::Fingerprint2048::words",
+      "fingerprint": "ce20b6e0f15195e5"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::SymmetricCsr::neighbors",
+      "fingerprint": "36c8f678c820fa86"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::TanimotoKnn::neighbors",
+      "fingerprint": "383bea3a978c4c85"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::TanimotoKnn::vertex_count",
+      "fingerprint": "943a76905f89b670"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::TanimotoKnnOptions::from_resource_limits",
+      "fingerprint": "f37dfe17606e09d2"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::alignment::AlignmentError::message",
+      "fingerprint": "593710d51cb0783d"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::conformer_engine::ConformerDistanceEngine::distance_term_starts",
+      "fingerprint": "7304a813b69f66c8"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::conformer_engine::ConformerDistanceEngine::molecule_atom_starts",
+      "fingerprint": "f6fa0c12b3ac4dc6"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::conformer_engine::ConformerDistanceEngine::record_count",
+      "fingerprint": "cc7aba4cabc4a1f3"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::conformer_engine::ConformerDistanceEngine::record_validity",
+      "fingerprint": "791b57518b60ed0e"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::conformer_engine::ConformerDistanceEngine::total_atom_count",
+      "fingerprint": "c2c5a65ba864acec"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::conformer_engine::ConformerDistanceEngine::total_distance_constraint_count",
+      "fingerprint": "39be534d34cfbfd8"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::SemiempiricalMethod::ALL",
+      "fingerprint": "af70e7dfb90724a6"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::SemiempiricalMethod::uses_d_orbitals",
+      "fingerprint": "a614a6387def529b"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::parameters::rm1_parameters",
+      "fingerprint": "cda21fa6614bdfd1"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::pm6_wigner_d::pm6_rotate_dd_overlap",
+      "fingerprint": "3b2dde02f8907c2f"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::rm1::evaluate_rm1",
+      "fingerprint": "2709286f9d652810"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::rm1_nuclear_repulsion_energy",
+      "fingerprint": "8d5361f61d566736"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::solve_closed_shell_scf",
+      "fingerprint": "9c72c605d6b5b706"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::semiempirical::solve_closed_shell_scf_with_initial_density",
+      "fingerprint": "e809fd52d033593b"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::tmap::TmapLayout::into_positions",
+      "fingerprint": "e0424c9b43ae7169"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::tmap::TmapLayout::positions",
+      "fingerprint": "16607fbbb0935704"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::tmap::TmapLayout::tree_edges",
+      "fingerprint": "d020b0c22c9d04a9"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_core::umap::UmapOptions::standard_2d",
+      "fingerprint": "e5c616d88f86eef4"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_metal::runtime::MetalComputeRuntime::build_graph",
+      "fingerprint": "9c50043d30986cd7"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_metal::runtime::MetalComputeRuntime::evaluate_distance_constraints_profiled",
+      "fingerprint": "269b15b43d343942"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_metal::runtime::MetalComputeRuntime::evaluate_etk_profiled",
+      "fingerprint": "59e2d400e026c554"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_metal::runtime::MetalComputeRuntime::evaluate_mmff_profiled",
+      "fingerprint": "6c7facb6dc12ed00"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_metal::runtime::MetalComputeRuntime::optimize_umap_profiled",
+      "fingerprint": "e98d4b5c0a8aa25b"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_metal::runtime::MetalComputeRuntime::score_query",
+      "fingerprint": "b83fb8175cd45995"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_metal::runtime::Pm6D3H4Correction::total_energy_ev",
+      "fingerprint": "77c12b1cee126c51"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::ARTIFACT_MANIFEST_SCHEMA_V1",
+      "fingerprint": "b89c90cf23fc0947"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::CAPABILITY_REPORT_SCHEMA_V1",
+      "fingerprint": "72e3f61056c5d0ac"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::COMPUTE_JOB_SCHEMA_V1",
+      "fingerprint": "05b9102cef929590"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::COMPUTE_JOB_SNAPSHOT_SCHEMA_V1",
+      "fingerprint": "fc925537f338b6f5"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::capability::ComputeCapabilityReport::verify_against",
+      "fingerprint": "59d7a140ba5aacc5"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::control::auth::JobCapabilityToken::as_str",
+      "fingerprint": "5e010ca4a470cce5"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::control::client::ControlRequest::new",
+      "fingerprint": "2703e7fa7deb9c7a"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::control::client::ControlRequest::protocol_version",
+      "fingerprint": "e373f2d7d9d59c87"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::control::client::ControlResponse::new",
+      "fingerprint": "8badbf9a303d1f06"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::control::client::ControlResponse::protocol_version",
+      "fingerprint": "f28c02a32ab30e23"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::control::worker::WorkerControlRequest::protocol_version",
+      "fingerprint": "1ea830a19a32d94c"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::control::worker::WorkerControlResponse::protocol_version",
+      "fingerprint": "53f1fe5cdce02f56"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::decode_frame",
+      "fingerprint": "ca055c5aa5a021f4"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::wire::encode_frame",
+      "fingerprint": "ef10a7c25530d96c"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::workflow::AlignmentV1SubmitRequest::canonical_sha256",
+      "fingerprint": "635f8951f0ee6bd5"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::workflow::ComputeSubmitRequest::as_alignment",
+      "fingerprint": "21f60d6bb38a3ddc"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::workflow::ComputeSubmitRequest::as_semiempirical",
+      "fingerprint": "86a1c31c8015cee3"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_compute_protocol::workflow::SemiempiricalV1SubmitRequest::canonical_sha256",
+      "fingerprint": "b440deed11fe5460"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_core::PreviewLifecycle::state",
+      "fingerprint": "15d66fba99404085"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_core::is_supported_extension",
+      "fingerprint": "dd4dcf576230df87"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_core::quick_look_size_limit_for_extension",
+      "fingerprint": "89fb732f4f89683b"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_lib::preview::text_xyz::parse_moe_ph4_features",
+      "fingerprint": "69e9a0547a5c5aa3"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_lib::preview::text_xyz::parse_pharmit_json_features",
+      "fingerprint": "798fec7286e711c3"
+    },
+    {
+      "rule": "unwired-code",
+      "key": "burette_lib::run_compute_service",
+      "fingerprint": "e6d9982229d13029"
+    }
+  ]
+}
