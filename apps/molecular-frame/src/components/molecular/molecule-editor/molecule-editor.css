@@ -125,8 +125,8 @@
 }
 .me-panel[data-edge='top'] { top: 10px; }
 .me-panel[data-edge='bottom'] { bottom: 10px; }
-.me-panel[data-edge='left'] { left: 10px; }
-.me-panel[data-edge='right'] { right: 10px; }
+.me-panel[data-edge='left'] { left: max(10px, calc(50% - 540px)); }
+.me-panel[data-edge='right'] { right: max(10px, calc(50% - 540px)); }
 .me-root[data-view='3d'] .me-3d { top: 56px; }
 .me-divider {
   flex: none;
@@ -172,8 +172,8 @@
 
 .me-zoom {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: max(10px, calc(50% - 540px));
+  bottom: max(10px, calc(50% - 360px));
   z-index: 3;
   display: flex;
   align-items: center;

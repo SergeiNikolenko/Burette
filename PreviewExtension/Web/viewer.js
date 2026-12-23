@@ -7408,7 +7408,7 @@
   function initBuretToolbar(viewer) {
     const toolbar = document.getElementById('buret-toolbar');
     if (!toolbar) return;
-    window.BuretteNativeViewerMenus.styleToolbar(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
+    window.BuretteNativeViewerMenus?.styleToolbar?.(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
 
     if (toolbar.dataset.panelTogglesBound !== '1') {
       toolbar.querySelectorAll('[data-buret-toggle]').forEach(button => {
@@ -13325,14 +13325,14 @@ SOFTWARE.
       rail.dataset.viewportControlsBound = '1';
       initViewportRailDrag(rail, document.getElementById('buret-toolbar'));
       viewportRailControls?.dispose();
-      viewportRailControls = window.BuretteNativeViewerMenus.mountViewportToolbar(rail, {
+      viewportRailControls = window.BuretteNativeViewerMenus?.mountViewportToolbar?.(rail, {
         read: viewportRailState,
         onAction: runViewportRailAction,
-        styleSurface: element => window.BuretteNativeViewerMenus.styleControls(element, activeConfig?.themeTokens, resolveViewerTheme())
-      });
+        styleSurface: element => window.BuretteNativeViewerMenus?.styleControls?.(element, activeConfig?.themeTokens, resolveViewerTheme())
+      }) ?? null;
       viewportSelectionControls?.dispose();
-      window.BuretteNativeViewerMenus.styleControls(bar, activeConfig?.themeTokens, resolveViewerTheme());
-      viewportSelectionControls = window.BuretteNativeViewerMenus.mountSelectionToolbar(bar, {
+      window.BuretteNativeViewerMenus?.styleControls?.(bar, activeConfig?.themeTokens, resolveViewerTheme());
+      viewportSelectionControls = window.BuretteNativeViewerMenus?.mountSelectionToolbar?.(bar, {
         read: () => {
           const stats = viewportPlugin()?.managers?.structure?.selection?.stats;
           return { level: molstarSelectionLevel(), label: stats?.elementCount ? stats.label : 'Nothing selected' };
@@ -13340,7 +13340,7 @@ SOFTWARE.
         levels: VIEWPORT_GRANULARITIES,
         onLevel: level => { setMolstarSelectionLevel(level); updateSelectionBar(); },
         onAction: runSelectionBarAction
-      });
+      }) ?? null;
       // The menu is portalled to <body> so the bar cannot clip it, which puts both
       // its clicks and its dismissal on the document.
       document.addEventListener('click', event => {
@@ -15824,7 +15824,7 @@ SOFTWARE.
   function initStaticRendererToolbar() {
     const toolbar = document.getElementById('buret-toolbar');
     if (!toolbar) return;
-    window.BuretteNativeViewerMenus.styleToolbar(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
+    window.BuretteNativeViewerMenus?.styleToolbar?.(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
     toolbar.querySelectorAll('.buret-panel-toggle').forEach(button => { button.classList.add('hidden'); });
     bindThemeButton(toolbar, null);
     bindMolstarLassoButton(toolbar);
