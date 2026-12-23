@@ -32,7 +32,12 @@ export function registerXyzrenderExportRoute(server: ViteDevServer) {
         const name = String(body.name || 'molecule').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100).replace(/\.(gif|svg|png|pdf|tiff)$/i, '') + '.' + format;
         const directory = await mkdtemp(join(tmpdir(), "burette-gif-export-"));
         const path = join(directory, name);
-        await writeFile(path, bytes);
+        try {
+          await writeFile(path, bytes);
+        } catch (error) {
+          removeExportDir(directory);
+          throw error;
+        }
         const id = randomUUID();
         exports.set(id, { dir: directory, path, name, mime: types[format] });
         if (exports.size > 20) {

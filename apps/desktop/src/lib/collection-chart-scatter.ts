@@ -200,8 +200,8 @@ export type ScatterLayer = {
 function blend(destination: number, color: number, coverage: number) {
   const rest = 256 - coverage;
   return 0xff000000
-    | ((((color & 0xff00ff) * coverage + (destination & 0xff00ff) * rest) >>> 8) & 0xff00ff)
-    | ((((color & 0x00ff00) * coverage + (destination & 0x00ff00) * rest) >>> 8) & 0x00ff00);
+    | (((Math.imul(color & 0xff00ff, coverage) + Math.imul(destination & 0xff00ff, rest)) >>> 8) & 0xff00ff)
+    | (((Math.imul(color & 0x00ff00, coverage) + Math.imul(destination & 0x00ff00, rest)) >>> 8) & 0x00ff00);
 }
 
 export function drawScatterLayer(raster: ScatterRaster, screenX: Float32Array, screenY: Float32Array, layer: ScatterLayer) {
@@ -234,9 +234,16 @@ export function drawScatterLayer(raster: ScatterRaster, screenX: Float32Array, s
         const paint = 0xff000000 | color;
         for (let cell = 0; cell < cells; cell += 1) pixels[center + linear[cell]] = paint;
       } else {
+        const colorRB = color & 0xff00ff;
+        const colorG = color & 0x00ff00;
         for (let cell = 0; cell < cells; cell += 1) {
           const pixelIndex = center + linear[cell];
-          pixels[pixelIndex] = blend(pixels[pixelIndex], color, alpha[cell]);
+          const destination = pixels[pixelIndex];
+          const coverage = alpha[cell];
+          const rest = 256 - coverage;
+          pixels[pixelIndex] = 0xff000000
+            | (((Math.imul(colorRB, coverage) + Math.imul(destination & 0xff00ff, rest)) >>> 8) & 0xff00ff)
+            | (((Math.imul(colorG, coverage) + Math.imul(destination & 0x00ff00, rest)) >>> 8) & 0x00ff00);
         }
       }
       continue;

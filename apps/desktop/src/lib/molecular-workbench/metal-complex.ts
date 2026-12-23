@@ -135,17 +135,19 @@ function polydentatePoses(template: LigandTemplate, sites: Vec3[]): Vec3[][] {
   const relative = template.atoms.map(atom => subtract(position(atom), template.metal));
   const donors = template.donors.map(index => unit(relative[index]));
   // Mirrored copies keep both centroids at the metal, so the motion is a rotation about it.
-  const fits = siteOrders(donors, sites).map(order => {
+  const fits = siteOrders(donors, sites).map((order, index) => {
     const targets = order.map(site => sites[site]);
     const { direction } = bestRigidMotion([...donors, ...donors.map(d => scale(d, -1))], [...targets, ...targets.map(s => scale(s, -1))]);
     const rotate = (point: Vec3) => direction(point) as Vec3;
-    return { deviation: Math.max(...donors.map((donor, k) => angle(rotate(donor), targets[k]))), points: relative.map(rotate) };
-  }).filter(fit => fit.deviation <= FIT_TOLERANCE).sort((a, b) => a.deviation - b.deviation);
+    return { index, deviation: Math.max(...donors.map((donor, k) => angle(rotate(donor), targets[k]))), points: relative.map(rotate) };
+  }).filter(fit => fit.deviation <= FIT_TOLERANCE);
   if (!fits.length) return [];
+  const bestDeviation = Math.min(...fits.map(fit => fit.deviation));
+  fits.sort((a, b) => Math.round((a.deviation - bestDeviation) * 1e6) - Math.round((b.deviation - bestDeviation) * 1e6) || a.index - b.index);
   // Equally good fits (within 5°) are kept for the contact search; symmetric duplicates are not.
   const kept: Vec3[][] = [];
   for (const fit of fits) {
-    if (fit.deviation > fits[0].deviation + 5 * Math.PI / 180 || kept.length === SPINS) break;
+    if (fit.deviation > bestDeviation + 5 * Math.PI / 180 || kept.length === SPINS) break;
     if (!kept.some(other => other.every((point, i) => Math.hypot(...subtract(point, fit.points[i])) < 0.1))) kept.push(fit.points);
   }
   return kept;

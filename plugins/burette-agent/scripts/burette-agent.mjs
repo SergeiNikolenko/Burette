@@ -504,7 +504,7 @@ async function openBrowserPreview(file, options, fallback = null) {
     childExit = { code, signal };
   });
   try {
-    await waitForHttpReady(new URL(`http://${host}:${port}/healthz`), 10000, {
+    await waitForHttpReady(new URL(`http://${hostForUrl(host)}:${port}/healthz`), 10000, {
       childExit: () => childExit || (child.exitCode !== null || child.signalCode ? { code: child.exitCode, signal: child.signalCode } : null),
       logPath,
       failureCode: 'BROWSER_PREVIEW_FAILED',

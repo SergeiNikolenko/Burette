@@ -198,6 +198,41 @@ function splitCommandLine(value: string) {
   return tokens;
 }
 
+const XYZRENDER_EXTRA_FILE_FLAGS = ["--overlay", "--esp", "--nci-surf", "--label", "--cmap", "--vector"] as const;
+
+function matchesExtraFileFlag(optionName: string): boolean {
+  return XYZRENDER_EXTRA_FILE_FLAGS.some((flag) => {
+    if (flag === optionName) return true;
+    if (optionName.length < 3) return false;
+    if (flag === "--nci-surf") return optionName.startsWith("--nci-") && flag.startsWith(optionName);
+    return flag.startsWith(optionName);
+  });
+}
+
+export function extractXyzrenderExtraFilePaths(value: string | null): string[] {
+  const tokens = sanitizedExtraArguments(value);
+  const paths: string[] = [];
+  let expectPath = false;
+  for (const token of tokens) {
+    if (expectPath) {
+      expectPath = false;
+      if (token) paths.push(token);
+      continue;
+    }
+    if (!token.startsWith("--")) continue;
+    const eqIndex = token.indexOf("=");
+    const optionName = eqIndex >= 0 ? token.slice(0, eqIndex) : token;
+    if (!matchesExtraFileFlag(optionName)) continue;
+    if (eqIndex >= 0) {
+      const inlineValue = token.slice(eqIndex + 1);
+      if (inlineValue) paths.push(inlineValue);
+    } else {
+      expectPath = true;
+    }
+  }
+  return paths;
+}
+
 function sanitizedExtraArguments(value: string | null, stripFieldArguments = false, fieldOff = false) {
   if (!value) return [];
   const blockedValueFlags = new Set(["-o", "--output", "-go", "--gif-output", "--config", "--ref"]);
@@ -209,7 +244,7 @@ function sanitizedExtraArguments(value: string | null, stripFieldArguments = fal
   blocked.add("--hull");
   ["--hull-opacity", "--pore-opacity"].forEach((flag) => { blocked.add(flag); blockedValueFlags.add(flag); });
   blocked.add("--pore");
-  ["--hy", "--no-hy", "--bo", "--no-bo", "-k"].forEach((flag) => blocked.add(flag));
+  ["--hy", "--no-hy", "--bo", "--no-bo", "-k", "-I", "--interactive", "--gif-rot", "--gif-bounce", "--gif-trj", "--gif-ts", "--gif-diffuse"].forEach((flag) => blocked.add(flag));
   if (stripFieldArguments) {
     if (!splitCommandLine(value).some((token) => token === "--overlay" || token === "--ensemble")) { blocked.add("--opacity"); blockedValueFlags.add("--opacity"); }
     ["--iso", "--surface-style", "--dens-color", "--cmap-palette"].forEach((flag) => {
@@ -238,10 +273,17 @@ function sanitizedExtraArguments(value: string | null, stripFieldArguments = fal
       continue;
     }
     if (blockedPrefixes.some((flag) => token.startsWith(flag))) continue;
-    if (/^-(?:o|go|k).+/u.test(token)) continue;
+    if (/^-[^-]/u.test(token)) {
+      const cluster = token.slice(1);
+      if (/[ogkI]/u.test(cluster)) {
+        if (/(?:o|g)$/u.test(cluster)) skipNext = 1;
+        continue;
+      }
+    }
     if (token.startsWith("--")) {
       const eqIndex = token.indexOf("=");
       const optionName = eqIndex >= 0 ? token.slice(0, eqIndex) : token;
+      if (optionName.startsWith("--gif-") || optionName === "--gif") continue;
       if (optionName.length >= 3 && blockedLongFlags.some((flag) => flag.startsWith(optionName))) {
         if (eqIndex < 0) {
           const matchedLong = blockedLongFlags.find((flag) => flag.startsWith(optionName));

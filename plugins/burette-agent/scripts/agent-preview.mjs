@@ -1472,7 +1472,13 @@ function cookieValue(cookieHeader, name) {
   const prefix = `${name}=`;
   for (const part of String(cookieHeader || '').split(';')) {
     const trimmed = part.trim();
-    if (trimmed.startsWith(prefix)) return decodeURIComponent(trimmed.slice(prefix.length));
+    if (trimmed.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      } catch {
+        return '';
+      }
+    }
   }
   return '';
 }
@@ -1560,7 +1566,7 @@ async function main() {
 
   const server = createServer(async (req, res) => {
     try {
-      if ((req.headers.host && req.headers.host !== expectedHostHeader)
+      if (req.headers.host !== expectedHostHeader
         || (req.headers.origin && req.headers.origin !== serverOrigin)) {
         res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Forbidden request source.');

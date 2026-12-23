@@ -3,9 +3,9 @@ import { Window } from "happy-dom";
 import React, { act } from "react";
 
 const browser = new Window();
-Object.defineProperty(globalThis, "HTMLFormElement", { configurable: true, value: browser.HTMLFormElement });
+Object.defineProperty(globalThis, "HTMLFormElement", { configurable: true, writable: true, value: browser.HTMLFormElement });
 for (const key of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "Element", "Node", "NodeFilter", "Event", "MouseEvent", "MessageEvent", "MutationObserver", "ResizeObserver", "getComputedStyle", "localStorage", "DOMRect", "CustomEvent", "KeyboardEvent", "PointerEvent", "FocusEvent", "requestAnimationFrame", "cancelAnimationFrame", "CSS"] as const) {
-  Object.defineProperty(globalThis, key, { configurable: true, value: key === "window" ? browser : browser[key] });
+  Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: key === "window" ? browser : browser[key] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

@@ -28,7 +28,10 @@ export function sdfFromGraph(atoms: MolecularAtom[], bonds: MolecularBond[], tit
   const name = title.replace(/[\r\n]/gu, " ").slice(0, 80);
   const order = (bond: MolecularBond) => bond.order === 1.5 ? 4 : bond.order;
   const decimals = options.coordinateDecimals ?? 4;
-  const coordinate = (value: number) => value.toFixed(decimals);
+  const coordinate = (value: number) => {
+    const formatted = value.toFixed(decimals);
+    return /^-0(?:\.0+)?$/u.test(formatted) ? formatted.slice(1) : formatted;
+  };
   const charged = charges.flatMap((charge, index) => charge ? [[index + 1, charge]] : []);
   if (decimals === 4 && atoms.length <= 999 && bonds.length + coordination.length <= 999) {
     const pad = (value: string | number, width: number) => String(value).padStart(width);

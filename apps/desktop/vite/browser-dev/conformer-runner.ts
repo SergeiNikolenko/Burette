@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { basename as pathBasename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonicalExistingPath } from "./file-discovery";
@@ -283,7 +283,13 @@ function browserDevConformerOutputRoot(
     : "";
   if (requested && context.isDevFileReadAllowed(requested)) return requested;
   const inputPath = typeof request.path === "string" && request.path.trim() ? resolve(request.path) : "";
-  if (inputPath && context.isDevFileReadAllowed(inputPath)) return dirname(inputPath);
+  if (inputPath && context.isDevFileReadAllowed(inputPath)) {
+    let candidate = dirname(inputPath);
+    try {
+      if (existsSync(inputPath) && statSync(inputPath).isDirectory()) candidate = inputPath;
+    } catch {}
+    if (context.isDevFileReadAllowed(candidate)) return candidate;
+  }
   return context.conformerJobsRoot;
 }
 

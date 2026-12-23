@@ -51,6 +51,7 @@ export function createXyzrenderWorker() {
           } catch { current.reject(new Error('Invalid renderer response')); }
         });
         const failed = (error: Error) => { if (child === process) { child = null; pending?.reject(error); pending = null; } };
+        process.stdin.on('error', () => {});
         process.on('error', failed);
         process.on('exit', () => { lines.close(); failed(new Error(stderr || 'Renderer stopped')); });
       }

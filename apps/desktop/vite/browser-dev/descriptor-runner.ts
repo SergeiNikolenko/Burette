@@ -426,26 +426,39 @@ function runBrowserDevDescriptorRunner(pythonPath: string, payload: Record<strin
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     let aborted = false;
+    let forceKillTimeout: ReturnType<typeof setTimeout> | null = null;
+    const terminate = () => {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+      if (!forceKillTimeout) {
+        forceKillTimeout = setTimeout(() => {
+          if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        }, 1_000);
+        forceKillTimeout.unref();
+      }
+    };
     const onAbort = () => {
       aborted = true;
-      child.kill("SIGTERM");
-      setTimeout(() => { if (child.exitCode === null) child.kill("SIGKILL"); }, 1_000).unref();
+      terminate();
     };
     signal?.addEventListener("abort", onAbort, { once: true });
     const timeout = setTimeout(() => {
-      child.kill();
+      terminate();
+      signal?.removeEventListener("abort", onAbort);
       rejectPromise(new Error("Descriptor calculation timed out."));
     }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timeout);
+      if (forceKillTimeout) clearTimeout(forceKillTimeout);
+      signal?.removeEventListener("abort", onAbort);
+    };
     child.stdout.on("data", (chunk) => stdoutChunks.push(Buffer.from(chunk)));
     child.stderr.on("data", (chunk) => stderrChunks.push(Buffer.from(chunk)));
     child.on("error", (error) => {
-      clearTimeout(timeout);
-      signal?.removeEventListener("abort", onAbort);
+      cleanup();
       rejectPromise(error);
     });
     child.on("close", (code, signalName) => {
-      clearTimeout(timeout);
-      signal?.removeEventListener("abort", onAbort);
+      cleanup();
       if (aborted) {
         rejectPromise(new Error("Descriptor calculation cancelled."));
         return;
@@ -458,6 +471,7 @@ function runBrowserDevDescriptorRunner(pythonPath: string, payload: Record<strin
       }
       rejectPromise(new Error(stderr || `Descriptor runner exited with ${signalName || code}`));
     });
+    child.stdin.on("error", () => {});
     child.stdin.end(JSON.stringify(payload));
   });
 }

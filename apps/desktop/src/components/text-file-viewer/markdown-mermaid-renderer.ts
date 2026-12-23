@@ -26,20 +26,39 @@ const BLOCKED_SVG_TAGS = new Set([
   "embed",
   "foreignobject",
   "animate",
+  "animatemotion",
+  "animatetransform",
   "set",
+  "handler",
+  "listener",
   "a",
+]);
+
+const URL_PRESENTATION_ATTRS = new Set([
+  "fill",
+  "stroke",
+  "filter",
+  "mask",
+  "clip-path",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
 ]);
 
 function sanitizeSvgStyleText(css: string): string {
   return css
     .replace(/@import\b[^;]*(?:;|$)/gi, "")
-    .replace(/url\(\s*(['"]?)(?:https?:|\/\/|javascript:|data:(?!image\/))[^)]*\1\s*\)/gi, "none")
+    .replace(/url\(\s*(['"]?)\s*(?!#)[^)]*\1\s*\)/gi, "none")
     .replace(/expression\s*\(/gi, "disabled(");
 }
 
 function isSafeSvgRef(value: string): boolean {
   const trimmed = value.trim();
-  return trimmed === "" || trimmed.startsWith("#") || /^data:image\//i.test(trimmed);
+  return (
+    trimmed === ""
+    || trimmed.startsWith("#")
+    || /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)
+  );
 }
 
 function sanitizeSvg(svg: string): string {
@@ -47,7 +66,12 @@ function sanitizeSvg(svg: string): string {
     return svg
       .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
       .replace(/<script\b[^>]*\/>/gi, "")
-      .replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (_m, css: string) => `<style>${sanitizeSvgStyleText(css)}</style>`);
+      .replace(/<(?:iframe|object|embed|foreignobject|animate|animatemotion|animatetransform|set|handler|listener|a)\b[^>]*>[\s\S]*?<\/(?:iframe|object|embed|foreignobject|animate|animatemotion|animatetransform|set|handler|listener|a)\s*>/gi, "")
+      .replace(/<(?:iframe|object|embed|foreignobject|animate|animatemotion|animatetransform|set|handler|listener|a)\b[^>]*\/>/gi, "")
+      .replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (_m, css: string) => `<style>${sanitizeSvgStyleText(css)}</style>`)
+      .replace(/\s+on[a-z]+\s*=\s*"[^"]*"/gi, "")
+      .replace(/\s+on[a-z]+\s*=\s*'[^']*'/gi, "")
+      .replace(/\s+on[a-z]+\s*=\s*[^\s>]+/gi, "");
   }
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = doc.documentElement;
@@ -75,6 +99,10 @@ function sanitizeSvg(svg: string): string {
         continue;
       }
       if (name === "style") {
+        element.setAttribute(attribute.name, sanitizeSvgStyleText(attribute.value));
+        continue;
+      }
+      if (URL_PRESENTATION_ATTRS.has(name) && /url\s*\(/i.test(attribute.value)) {
         element.setAttribute(attribute.name, sanitizeSvgStyleText(attribute.value));
       }
     }

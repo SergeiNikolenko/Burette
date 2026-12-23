@@ -167,8 +167,17 @@ export function registerGeometryEdit(server) {
         }
         let outputPath = null;
         if (shouldWrite) {
-          outputPath = await nextPackedCifPath(resolved);
-          await writeFile(outputPath, packed.text, { flag: "wx" });
+          for (let attempt = 0; attempt < 16; attempt += 1) {
+            const candidate = await nextPackedCifPath(resolved);
+            try {
+              await writeFile(candidate, packed.text, { flag: "wx" });
+              outputPath = candidate;
+              break;
+            } catch (writeError) {
+              if (writeError?.code === "EEXIST" && attempt < 15) continue;
+              throw writeError;
+            }
+          }
         }
         return {
           content: toolText(

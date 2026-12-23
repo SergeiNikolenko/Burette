@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, watch } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ViteDevServer } from "vite";
 import { installAgentServerIdleTimeout } from "../../../../scripts/agent-server-idle.mjs";
@@ -84,21 +85,23 @@ export function registerBrowserDevAgentSessionRoute(server: ViteDevServer) {
       return;
     }
     const expectedToken = readExpectedSessionToken(sessionDir);
-    if (expectedToken) {
-      const cookie = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
-      const bootstrapToken = url.searchParams.get("shellToken");
-      if (req.headers.authorization !== `Bearer ${expectedToken}`
-        && cookie !== expectedToken
-        && bootstrapToken !== expectedToken) {
-        sendJson(res, 401, { error: "Missing or invalid session token" });
-        return;
-      }
-      if (bootstrapToken === expectedToken) {
-        res.setHeader(
-          "Set-Cookie",
-          `${SESSION_COOKIE_NAME}=${encodeURIComponent(expectedToken)}; Path=/; HttpOnly; SameSite=Strict`,
-        );
-      }
+    if (!expectedToken) {
+      sendJson(res, 503, { error: "Agent shell session token is unavailable" });
+      return;
+    }
+    const cookie = readCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
+    const bootstrapToken = url.searchParams.get("shellToken");
+    if (req.headers.authorization !== `Bearer ${expectedToken}`
+      && cookie !== expectedToken
+      && bootstrapToken !== expectedToken) {
+      sendJson(res, 401, { error: "Missing or invalid session token" });
+      return;
+    }
+    if (bootstrapToken === expectedToken) {
+      res.setHeader(
+        "Set-Cookie",
+        `${SESSION_COOKIE_NAME}=${encodeURIComponent(expectedToken)}; Path=/; HttpOnly; SameSite=Strict`,
+      );
     }
     if (fileName === "events") {
       if (method !== "GET") {
@@ -153,7 +156,13 @@ export function registerBrowserDevAgentSessionRoute(server: ViteDevServer) {
         }
         const body = await readJsonBody(req);
         await mkdir(sessionDir, { recursive: true });
-        await writeFile(filePath, `${JSON.stringify(body, null, 2)}\n`);
+        const tempPath = resolve(sessionDir, `.${fileName}.${randomUUID()}.tmp`);
+        try {
+          await writeFile(tempPath, `${JSON.stringify(body, null, 2)}\n`);
+          await rename(tempPath, filePath);
+        } finally {
+          await rm(tempPath, { force: true }).catch(() => {});
+        }
         sendJson(res, 200, { ok: true });
         return;
       }

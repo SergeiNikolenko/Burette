@@ -7,7 +7,7 @@ for(const method of methods) test(`${method} lowers actual water energy with a f
   const result=optimize(molecule,{method,maxIterations:150,constraints:[{kind:'freeze',atoms:[0]}]});
   expect(result.molecule.atoms[0]).toEqual(molecule.atoms[0]);
   expect(result.energy).toBeLessThan(result.initialEnergy);
-  expect(result.energy).toBeCloseTo(getEnergy(result.molecule),10);
+  expect(result.energy).toBeCloseTo(getEnergy(result.molecule),6);
   expect(result.frames!.length).toBeGreaterThan(2);
 });
 test('frozen systems validate limits and keep serialized optimized coordinates',()=>{

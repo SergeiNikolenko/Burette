@@ -25,8 +25,8 @@ export function registerBrowserDevMdsmoothRoute(
     const abortOnClose = () => {
       if (!res.writableEnded) controller.abort();
     };
-    req.once("aborted", abortRequest);
-    res.once("close", abortOnClose);
+    req.once?.("aborted", abortRequest);
+    res.once?.("close", abortOnClose);
     try {
       const request = await readJsonBody(req);
       if (!request.operation || request.operation === "analyze") {
@@ -65,7 +65,17 @@ export function registerBrowserDevMdsmoothRoute(
             return;
           }
         }
-      } else if (request.operation !== "capabilities" && request.operation !== "installDeepTica") {
+      } else if (request.operation === "installDeepTica") {
+        if (request.indexUrl !== undefined && request.indexUrl !== null && request.indexUrl !== "") {
+          if (
+            typeof request.indexUrl !== "string"
+            || !/^https:\/\/download\.pytorch\.org\/whl\/[A-Za-z0-9._-]+$/u.test(request.indexUrl)
+          ) {
+            sendJson(res, 400, { error: "Unsupported PyTorch wheel index URL" }, "no-cache");
+            return;
+          }
+        }
+      } else if (request.operation !== "capabilities") {
         sendJson(res, 400, { error: "Unsupported MDSmooth operation" }, "no-cache");
         return;
       }
@@ -94,8 +104,8 @@ export function registerBrowserDevMdsmoothRoute(
         sendJsonError(res, 500, error, "no-cache");
       }
     } finally {
-      req.off("aborted", abortRequest);
-      res.off("close", abortOnClose);
+      req.off?.("aborted", abortRequest);
+      res.off?.("close", abortOnClose);
     }
   });
 }
@@ -174,6 +184,7 @@ function runMdsmooth(
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
+    child.stdin.on("error", () => {});
     child.stdin.end(JSON.stringify(request));
   });
 }

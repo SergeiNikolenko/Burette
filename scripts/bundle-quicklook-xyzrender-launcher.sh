@@ -82,9 +82,9 @@ chmod 755 "$DEST_PYTHON" "$DEST_LIBRARY"
 # Headers come from the interpreter being bundled, keeping PyConfig ABI aligned.
 BRIDGE_SOURCE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/PreviewExtension/EmbeddedXyzrender.c"
 DEST_BRIDGE="$DEST_LIB/burette-xyzrender-bridge.dylib"
-PYTHON_INCLUDE_DIR=""
-if [[ -d "$PYTHON_ROOT/include" ]]; then
-  PYTHON_INCLUDE_DIR="$(find "$PYTHON_ROOT/include" -maxdepth 1 -type d -name 'python3.*' | sort -r | head -n 1 || true)"
+PYTHON_INCLUDE_DIR="$("$PYTHON_EXE" -c 'import sysconfig; print(sysconfig.get_path("include") or "")' 2>/dev/null || true)"
+if [[ -z "$PYTHON_INCLUDE_DIR" || ! -d "$PYTHON_INCLUDE_DIR" ]] && [[ -d "$PYTHON_ROOT/include" ]]; then
+  PYTHON_INCLUDE_DIR="$(find "$PYTHON_ROOT/include" -maxdepth 1 -type d -name 'python3.*' | sort -t. -k2,2nr | head -n 1 || true)"
 fi
 PYTHON_INCLUDE_DIR="${PYTHON_INCLUDE_DIR:-$PYTHON_ROOT/include/python3.13}"
 xcrun clang -dynamiclib -O2 -fvisibility=hidden -mmacosx-version-min=12.0 \

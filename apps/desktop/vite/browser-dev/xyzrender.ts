@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { ViteDevServer } from "vite";
 
+import { extractXyzrenderExtraFilePaths } from "./xyzrender-controls";
 import { readJsonBody, sendJson, sendJsonError } from "./http";
 
 type ExecFileAsync = (
@@ -121,6 +122,12 @@ export function registerBrowserDevXyzrenderRoute(server: ViteDevServer, options:
       if (preset === "custom" && controls.customConfigPath && !options.isDevFileReadAllowed(controls.customConfigPath)) {
         sendJson(res, 403, { error: "Forbidden config path" });
         return;
+      }
+      for (const extraPath of extractXyzrenderExtraFilePaths(controls.extraArguments)) {
+        if (!options.isDevFileReadAllowed(extraPath)) {
+          sendJson(res, 403, { error: "Forbidden extra argument path" });
+          return;
+        }
       }
       const inputExtension = options.normalizeInputExtension(typeof body.inputExtension === "string" ? body.inputExtension : null);
       const animation = body.animation;
