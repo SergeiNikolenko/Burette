@@ -50,7 +50,7 @@ codesign --force --sign - \
   --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" \
   "$legacy_preview" >/dev/null
 codesign --force --sign - \
-  --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" \
+  --entitlements "$ROOT/PreviewExtension/BuretteThumbnail.entitlements" \
   "$legacy_thumbnail" >/dev/null
 codesign --force --sign - "$bridge_app" >/dev/null
 codesign --verify --deep --strict "$bridge_app"

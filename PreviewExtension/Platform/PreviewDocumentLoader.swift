@@ -934,6 +934,20 @@ extension PreviewViewController {
             ?? preferredTrajectoryCandidate(in: modelCandidates, extensions: trajectoryTopologyExtensions, sourceURL: url) else {
             return nil
         }
+        if coordinateURL.standardizedFileURL != url.standardizedFileURL {
+            let coordinateSize = (try? fileSize(for: coordinateURL, fileManager: fileManager)) ?? Int64.max
+            guard coordinateSize <= quickLookSizeLimit(for: coordinateURL) else {
+                diagnostics.append("[build] trajectory.pair.skipped.coordinateTooLarge bytes=\(coordinateSize)")
+                return nil
+            }
+        }
+        if modelURL.standardizedFileURL != url.standardizedFileURL {
+            let modelSize = (try? fileSize(for: modelURL, fileManager: fileManager)) ?? Int64.max
+            guard modelSize <= quickLookSizeLimit(for: modelURL) else {
+                diagnostics.append("[build] trajectory.pair.skipped.modelTooLarge bytes=\(modelSize)")
+                return nil
+            }
+        }
         let coordinateData = coordinateURL.standardizedFileURL == url.standardizedFileURL
             ? sourceData
             : try Data(contentsOf: coordinateURL)

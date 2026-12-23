@@ -23,7 +23,9 @@ enum EmbeddedXyzrender {
         }
         let libraryDirectory = extensionBundle.appendingPathComponent("Contents/lib")
         let bridgeURL = libraryDirectory.appendingPathComponent("burette-xyzrender-bridge.dylib")
-        let pythonURL = libraryDirectory.appendingPathComponent("libpython3.13.dylib")
+        guard let pythonURL = resolveBundledPythonLibrary(in: libraryDirectory) else {
+            throw failure("Bundled Python shared library is missing from Contents/lib.")
+        }
         guard let handle = dlopen(bridgeURL.path, RTLD_NOW | RTLD_LOCAL) else {
             let detail = dlerror().map { String(cString: $0) } ?? "unknown error"
             throw failure("Could not load bundled CJSON renderer: \(detail)")
@@ -54,5 +56,25 @@ enum EmbeddedXyzrender {
 
     private static func failure(_ message: String) -> NSError {
         NSError(domain: "BuretteEmbeddedXyzrender", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    private static func resolveBundledPythonLibrary(in libraryDirectory: URL) -> URL? {
+        if let entries = try? FileManager.default.contentsOfDirectory(
+            at: libraryDirectory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) {
+            let candidates = entries
+                .filter { url in
+                    let name = url.lastPathComponent
+                    return (name.hasPrefix("libpython3") && name.hasSuffix(".dylib")) || name == "Python"
+                }
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }
+            if let match = candidates.first {
+                return match
+            }
+        }
+        let fallback = libraryDirectory.appendingPathComponent("libpython3.13.dylib")
+        return FileManager.default.fileExists(atPath: fallback.path) ? fallback : nil
     }
 }

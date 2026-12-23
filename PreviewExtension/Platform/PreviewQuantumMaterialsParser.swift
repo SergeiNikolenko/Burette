@@ -230,7 +230,7 @@ extension PreviewStructureTextConverter {
               let c = parseVector(lines[4], scale: scale) else { return nil }
         let symbols = fields(lines[5])
         let counts = fields(lines[6]).compactMap(Int.init)
-        guard !symbols.isEmpty, symbols.count == counts.count else { return nil }
+        guard !symbols.isEmpty, symbols.count == counts.count, counts.allSatisfy({ $0 >= 0 }) else { return nil }
         var index = 7
         if index < lines.count && lines[index].trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("s") {
             index += 1
@@ -405,20 +405,22 @@ extension PreviewStructureTextConverter {
         guard lines.count >= 2,
               let atomCountText = fields(lines[1]).first,
               let atomCount = Int(atomCountText),
-              atomCount > 0 else {
+              atomCount > 0,
+              atomCount <= 1_000_000 else {
             return nil
         }
+        let expectedValues = atomCount * 3
         var values: [Double] = []
-        values.reserveCapacity(atomCount * 3)
+        values.reserveCapacity(min(expectedValues, max(0, lines.count - 2) * 6))
         for line in lines.dropFirst(2) {
             for token in fields(line) {
                 guard let value = Double(token) else { continue }
                 values.append(value)
-                if values.count >= atomCount * 3 { break }
+                if values.count >= expectedValues { break }
             }
-            if values.count >= atomCount * 3 { break }
+            if values.count >= expectedValues { break }
         }
-        guard values.count >= atomCount * 3 else { return nil }
+        guard values.count >= expectedValues else { return nil }
         return (0..<atomCount).map { index in
             Atom(symbol: "C", x: values[index * 3], y: values[index * 3 + 1], z: values[index * 3 + 2])
         }
@@ -448,6 +450,7 @@ extension PreviewStructureTextConverter {
 
     static func parseAtomeyeCFG(_ lines: [String]) -> [Atom]? {
         guard let atomCount = atomeyeCFGAtomCount(lines),
+              atomCount > 0,
               let h0 = atomeyeCFGH0(lines),
               let entryCount = atomeyeCFGEntryCount(lines),
               entryCount > 0,
@@ -457,7 +460,7 @@ extension PreviewStructureTextConverter {
         let scale = atomeyeCFGScale(lines) ?? 1
         var atoms: [Atom] = []
         var index = entryStart
-        while atoms.count < atomCount, index + entryCount <= lines.count {
+        while atoms.count < atomCount, index <= lines.count, entryCount <= lines.count - index {
             let entry = Array(lines[index..<(index + entryCount)])
             index += entryCount
             let symbol = entry.compactMap(elementSymbol(fromAtomName:)).first ?? "C"

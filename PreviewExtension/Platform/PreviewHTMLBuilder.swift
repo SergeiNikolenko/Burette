@@ -138,7 +138,7 @@ extension PreviewViewController {
           </script>
           <script src="preview-config.js"></script>
           <script src="preview-grid-records.js"></script>
-          <script src="preview-rdkit-wasm.js"></script>
+          <script src="../assets/rdkit/rdkit-wasm.js"></script>
           \(format == "dwar" ? #"<script src="../assets/openchemlib/openchemlib.js"></script>"# : "")
           <script src="../assets/rdkit/RDKit_minimal.js"></script>
           <script src="../assets/viewer-react.js"></script>
@@ -174,7 +174,7 @@ extension PreviewViewController {
         } else {
             initialStatus = "[web] HTML body created. Waiting for embedded data and Mol* script…"
             rdkitWasmAsset = """
-              <script src="preview-rdkit-wasm.js"></script>
+              <script>window.BuretteRDKitWasmDataURL = '../assets/rdkit/rdkit-wasm.js';</script>
             """
             rendererAssets = """
               <script>
@@ -296,8 +296,17 @@ extension PreviewViewController {
           <link rel="stylesheet" href="../assets/mesoscale.css" />
           <style>html,body,#app{width:100%;height:100%;margin:0;overflow:hidden}#status{position:fixed;left:16px;bottom:16px;z-index:10000;padding:10px 12px;border-radius:8px;background:#17191f;color:#fff;font:13px -apple-system,BlinkMacSystemFont,sans-serif}.hidden{display:none}</style>
           <script>
+            function postMesoscaleError(message) {
+              var payload = { type: 'error', message: String(message || 'Mesoscale script error') };
+              if (window.BuretteConfig && window.BuretteConfig.previewRequestID) payload.requestID = String(window.BuretteConfig.previewRequestID);
+              try { window.webkit.messageHandlers.burette.postMessage(payload); } catch (_) {}
+            }
             window.addEventListener('error', function (event) {
-              try { window.webkit.messageHandlers.burette.postMessage({ type: 'error', message: event.message || 'Mesoscale script error' }); } catch (_) {}
+              postMesoscaleError((event.error && event.error.stack) || event.message || 'Mesoscale script error');
+            });
+            window.addEventListener('unhandledrejection', function (event) {
+              var reason = event.reason || {};
+              postMesoscaleError(reason.stack || reason.message || String(reason));
             });
             window.BuretteDataURL = './preview-data.bin';
           </script>

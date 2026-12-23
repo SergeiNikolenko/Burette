@@ -55,6 +55,7 @@ if [[ "$SCOPE" == "all" || "$SCOPE" == "js" ]]; then
     PreviewExtension/Info.plist
     PreviewExtension/ThumbnailInfo.plist
     PreviewExtension/BurettePreview.entitlements
+    PreviewExtension/BuretteThumbnail.entitlements
     ios/BuretteMobile/Info.plist
   )
   if command -v plutil >/dev/null 2>&1; then

@@ -51,6 +51,7 @@ type MesoscaleConfig = {
   format?: string;
   graphicsMode?: GraphicsMode;
   label?: string;
+  previewRequestID?: string;
   sourceExtension?: string;
   uiMode?: "hosted" | "standalone" | "diagnostic";
   theme?: "auto" | "dark" | "light";
@@ -69,6 +70,7 @@ declare global {
     BuretteDataBase64?: string;
     BuretteDataURL?: string;
     BuretteMesoscale?: MesoscaleRuntimeApi;
+    BuretteReceiveNativeData?: (payload: { requestToken?: string; base64?: string; error?: string }) => void;
     webkit?: {
       messageHandlers?: {
         burette?: { postMessage: (body: Record<string, unknown>) => void };
@@ -85,6 +87,7 @@ function postHostMessage(payload: Record<string, unknown>) {
   const body = {
     ...payload,
     ...(config.documentId ? { documentId: config.documentId } : {}),
+    ...(config.previewRequestID ? { requestID: String(config.previewRequestID) } : {}),
   };
   const nativeBridge = window.webkit?.messageHandlers?.burette;
   if (nativeBridge) {
@@ -103,12 +106,58 @@ function bytesFromBase64(value: string) {
   return bytes;
 }
 
+function requestStructureDataFromNative(): Promise<Uint8Array> {
+  const nativeBridge = window.webkit?.messageHandlers?.burette;
+  if (!nativeBridge) return Promise.reject(new Error("Native structure data bridge is unavailable"));
+  return new Promise((resolveData, rejectData) => {
+    const requestToken = `meso-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const previousReceiver = window.BuretteReceiveNativeData;
+    const timer = window.setTimeout(() => {
+      if (window.BuretteReceiveNativeData === receiver) window.BuretteReceiveNativeData = previousReceiver;
+      rejectData(new Error("Timed out waiting for native mesoscale structure data"));
+    }, 30_000);
+    const receiver = (payload: { requestToken?: string; base64?: string; error?: string }) => {
+      if (!payload || payload.requestToken !== requestToken) {
+        previousReceiver?.(payload);
+        return;
+      }
+      window.clearTimeout(timer);
+      if (window.BuretteReceiveNativeData === receiver) window.BuretteReceiveNativeData = previousReceiver;
+      if (typeof payload.error === "string" && payload.error) {
+        rejectData(new Error(payload.error));
+        return;
+      }
+      if (typeof payload.base64 !== "string" || !payload.base64) {
+        rejectData(new Error("Native mesoscale structure data was empty"));
+        return;
+      }
+      resolveData(bytesFromBase64(payload.base64));
+    };
+    window.BuretteReceiveNativeData = receiver;
+    nativeBridge.postMessage({ type: "requestData", requestToken });
+  });
+}
+
 async function sourceBytes() {
   if (window.BuretteDataBase64) return bytesFromBase64(window.BuretteDataBase64);
+  if (window.location.protocol === "file:" && window.webkit?.messageHandlers?.burette) {
+    try {
+      return await requestStructureDataFromNative();
+    } catch {
+      // Fall back to fetch/XHR below if native IPC is not wired on this host.
+    }
+  }
   if (!window.BuretteDataURL) throw new Error("Mesoscale source data is unavailable");
-  const response = await fetch(window.BuretteDataURL);
-  if (!response.ok) throw new Error(`Mesoscale source returned HTTP ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
+  try {
+    const response = await fetch(window.BuretteDataURL);
+    if (!response.ok) throw new Error(`Mesoscale source returned HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  } catch (fetchError) {
+    if (window.webkit?.messageHandlers?.burette) {
+      return await requestStructureDataFromNative();
+    }
+    throw fetchError;
+  }
 }
 
 function normalizedExtension(config: MesoscaleConfig) {

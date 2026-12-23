@@ -70,16 +70,6 @@ extension PreviewViewController {
             try Data(gridRecordsScript.utf8)
                 .write(to: runtimeDirectory.appendingPathComponent("preview-grid-records.js"), options: [.atomic])
         }
-        if requiresRDKit {
-            let rdkitWasm = previewsDirectory
-                .appendingPathComponent("assets", isDirectory: true)
-                .appendingPathComponent("rdkit", isDirectory: true)
-                .appendingPathComponent("RDKit_minimal.wasm")
-            let wasmData = try Data(contentsOf: rdkitWasm)
-            try Data("window.BuretteRDKitWasmBase64 = \"\(wasmData.base64EncodedString())\";\n".utf8)
-                .write(to: runtimeDirectory.appendingPathComponent("preview-rdkit-wasm.js"), options: [.atomic])
-            diagnostics.append("[build] runtime.asset.rdkit.wasm.inlineBytes=\(wasmData.count)")
-        }
         if let externalArtifactSourceURL {
             let destination = runtimeDirectory.appendingPathComponent(externalArtifactSourceURL.lastPathComponent)
             _ = try copyAssetIfNeeded(from: externalArtifactSourceURL, to: destination, fileManager: fileManager)
@@ -169,6 +159,8 @@ extension PreviewViewController {
         }
     }
 
+    private static let runtimeAssetLock = NSLock()
+
     static func ensureRuntimeAssets(
         bundledWebDirectory: URL,
         previewsDirectory: URL,
@@ -177,6 +169,8 @@ extension PreviewViewController {
         fileManager: FileManager,
         diagnostics: inout [String]
     ) throws {
+        runtimeAssetLock.lock()
+        defer { runtimeAssetLock.unlock() }
         let assetsDirectory = previewsDirectory.appendingPathComponent("assets", isDirectory: true)
         try fileManager.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
         for assetName in requiredAssets {
@@ -189,7 +183,16 @@ extension PreviewViewController {
         if requiresRDKit {
             let rdkitSource = bundledWebDirectory.appendingPathComponent("rdkit", isDirectory: true)
             if fileManager.fileExists(atPath: rdkitSource.path) {
-                let copied = try copyDirectoryIfNeeded(from: rdkitSource, to: assetsDirectory.appendingPathComponent("rdkit", isDirectory: true), fileManager: fileManager)
+                let rdkitDestination = assetsDirectory.appendingPathComponent("rdkit", isDirectory: true)
+                let copied = try copyDirectoryIfNeeded(from: rdkitSource, to: rdkitDestination, fileManager: fileManager)
+                let rdkitWasm = rdkitDestination.appendingPathComponent("RDKit_minimal.wasm")
+                let rdkitWasmScript = rdkitDestination.appendingPathComponent("rdkit-wasm.js")
+                if copied || !fileManager.fileExists(atPath: rdkitWasmScript.path) {
+                    let wasmData = try Data(contentsOf: rdkitWasm)
+                    try Data("window.BuretteRDKitWasmBase64 = \"\(wasmData.base64EncodedString())\";\n".utf8)
+                        .write(to: rdkitWasmScript, options: [.atomic])
+                    diagnostics.append("[build] runtime.asset.rdkit.wasm.inlineBytes=\(wasmData.count)")
+                }
                 diagnostics.append("[build] runtime.asset.rdkit.exists=true copied=\(copied)")
             }
         }
@@ -233,6 +236,7 @@ extension PreviewViewController {
         if try fileExistsAndMatches(source: source, destination: destination, fileManager: fileManager) {
             return false
         }
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporaryURL = destination
             .deletingLastPathComponent()
             .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).tmp")
@@ -242,7 +246,11 @@ extension PreviewViewController {
         if fileManager.fileExists(atPath: destination.path) {
             _ = try fileManager.replaceItemAt(destination, withItemAt: temporaryURL)
         } else {
-            try fileManager.moveItem(at: temporaryURL, to: destination)
+            do {
+                try fileManager.moveItem(at: temporaryURL, to: destination)
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileWriteFileExists.rawValue {
+                _ = try fileManager.replaceItemAt(destination, withItemAt: temporaryURL)
+            }
         }
         return true
     }
@@ -251,6 +259,7 @@ extension PreviewViewController {
         if try directoryExistsAndMatches(source: source, destination: destination, fileManager: fileManager) {
             return false
         }
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         let temporaryURL = destination
             .deletingLastPathComponent()
             .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).tmp", isDirectory: true)
@@ -258,9 +267,14 @@ extension PreviewViewController {
         defer { try? fileManager.removeItem(at: temporaryURL) }
         try fileManager.copyItem(at: source, to: temporaryURL)
         if fileManager.fileExists(atPath: destination.path) {
-            try fileManager.removeItem(at: destination)
+            _ = try fileManager.replaceItemAt(destination, withItemAt: temporaryURL)
+        } else {
+            do {
+                try fileManager.moveItem(at: temporaryURL, to: destination)
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileWriteFileExists.rawValue {
+                _ = try fileManager.replaceItemAt(destination, withItemAt: temporaryURL)
+            }
         }
-        try fileManager.moveItem(at: temporaryURL, to: destination)
         return true
     }
 

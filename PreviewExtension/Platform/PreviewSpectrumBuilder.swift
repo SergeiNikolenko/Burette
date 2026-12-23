@@ -140,7 +140,9 @@ extension PreviewViewController {
             let values = parseDelimitedLine(line, delimiter: "\t")
             guard values.indices.contains(mzIndex), values.indices.contains(intensityIndex),
                   let mz = Double(values[mzIndex].trimmingCharacters(in: .whitespaces)),
-                  let intensity = Double(values[intensityIndex].trimmingCharacters(in: .whitespaces)) else {
+                  let intensity = Double(values[intensityIndex].trimmingCharacters(in: .whitespaces)),
+                  mz.isFinite,
+                  intensity.isFinite else {
                 return nil
             }
             var annotations: [String: String] = [:]
@@ -308,7 +310,9 @@ extension PreviewViewController {
             let values = parseDelimitedLine(row, delimiter: delimiter)
             guard values.indices.contains(mzIndex), values.indices.contains(intensityIndex),
                   let mz = Double(values[mzIndex].trimmingCharacters(in: .whitespaces)),
-                  let intensity = Double(values[intensityIndex].trimmingCharacters(in: .whitespaces)) else {
+                  let intensity = Double(values[intensityIndex].trimmingCharacters(in: .whitespaces)),
+                  mz.isFinite,
+                  intensity.isFinite else {
                 return nil
             }
             let label = labelIndex.flatMap { values.indices.contains($0) ? values[$0] : nil }?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -324,12 +328,13 @@ extension PreviewViewController {
         peaks: [QuickLookSpectrumPeak],
         metadata: [String: String]
     ) -> QuickLookSpectrum {
-        let normalizedPeaks = normalizeSpectrumPeaks(peaks)
+        let finitePeaks = peaks.filter { $0.x.isFinite && $0.y.isFinite }
+        let normalizedPeaks = normalizeSpectrumPeaks(finitePeaks)
         let annotatedCount = normalizedPeaks.filter { ($0.label?.isEmpty == false) || !$0.annotations.isEmpty }.count
         let sortedTopPeaks = normalizedPeaks.sorted { $0.y > $1.y }.prefix(8)
         let topFormulas = Array(NSOrderedSet(array: sortedTopPeaks.compactMap { $0.label }).compactMap { $0 as? String }).prefix(10)
         let mzValues = normalizedPeaks.map(\.x)
-        let tic = peaks.reduce(0) { $0 + max(0, $1.y) }
+        let tic = finitePeaks.reduce(0) { $0 + max(0, $1.y) }
         let basePeak = normalizedPeaks.max { $0.y < $1.y }
         let primary = QuickLookSpectrumDocument(
             id: "spectrum-1",
@@ -361,7 +366,7 @@ extension PreviewViewController {
         let parts = line.replacingOccurrences(of: ",", with: " ")
             .split(whereSeparator: \.isWhitespace)
             .map(String.init)
-        guard parts.count >= 2, let x = Double(parts[0]), let y = Double(parts[1]) else { return nil }
+        guard parts.count >= 2, let x = Double(parts[0]), let y = Double(parts[1]), x.isFinite, y.isFinite else { return nil }
         return (x, y)
     }
 
@@ -400,7 +405,8 @@ extension PreviewViewController {
     private static func xmlDoubleAttribute(_ element: XMLElement, names: [String]) -> Double? {
         for name in names {
             if let value = element.attribute(forName: name)?.stringValue,
-               let number = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)) {
+               let number = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)),
+               number.isFinite {
                 return number
             }
         }
@@ -412,7 +418,7 @@ extension PreviewViewController {
     }
 
     private static func decodeBase64FloatArray(_ text: String, precision: Int, endian: String) -> [Double] {
-        guard let data = Data(base64Encoded: text) else { return [] }
+        guard let data = Data(base64Encoded: text, options: .ignoreUnknownCharacters) else { return [] }
         let step = precision == 64 ? 8 : 4
         guard data.count >= step else { return [] }
         return stride(from: 0, through: data.count - step, by: step).compactMap { offset in
@@ -516,47 +522,84 @@ extension PreviewViewController {
         <head>
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta http-equiv="Content-Security-Policy" content="\(minimalRuntimeCSP)">
           <title>\(escapeHTML(title))</title>
           <style>
-            :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
-            body { margin: 0; background: Canvas; color: CanvasText; overflow: hidden; }
+            :root {
+              color-scheme: light dark;
+              font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+              --bg: #ffffff;
+              --fg: #1a1c1f;
+              --line-12: rgba(26, 28, 31, 0.12);
+              --line-10: rgba(26, 28, 31, 0.10);
+              --line-8: rgba(26, 28, 31, 0.08);
+              --line-16: rgba(26, 28, 31, 0.16);
+              --surface-5: rgba(26, 28, 31, 0.05);
+              --surface-6: rgba(26, 28, 31, 0.06);
+              --fg-55: rgba(26, 28, 31, 0.55);
+              --fg-56: rgba(26, 28, 31, 0.56);
+              --fg-58: rgba(26, 28, 31, 0.58);
+              --fg-65: rgba(26, 28, 31, 0.65);
+              --fg-68: rgba(26, 28, 31, 0.68);
+              --fg-76: rgba(26, 28, 31, 0.76);
+              --selected-row: rgba(177, 75, 234, 0.18);
+            }
+            @media (prefers-color-scheme: dark) {
+              :root {
+                --bg: #181818;
+                --fg: #f3f4f6;
+                --line-12: rgba(243, 244, 246, 0.12);
+                --line-10: rgba(243, 244, 246, 0.10);
+                --line-8: rgba(243, 244, 246, 0.08);
+                --line-16: rgba(243, 244, 246, 0.16);
+                --surface-5: rgba(243, 244, 246, 0.05);
+                --surface-6: rgba(243, 244, 246, 0.06);
+                --fg-55: rgba(243, 244, 246, 0.55);
+                --fg-56: rgba(243, 244, 246, 0.56);
+                --fg-58: rgba(243, 244, 246, 0.58);
+                --fg-65: rgba(243, 244, 246, 0.65);
+                --fg-68: rgba(243, 244, 246, 0.68);
+                --fg-76: rgba(243, 244, 246, 0.76);
+              }
+            }
+            body { margin: 0; background: var(--bg); color: var(--fg); overflow: hidden; }
             .app { height: 100vh; display: grid; grid-template-columns: minmax(360px, 1fr) 360px; }
-            .plot-pane { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
-            header { height: 54px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, transparent); }
+            .plot-pane { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line-12); }
+            header { height: 54px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line-10); }
             h1 { margin: 0; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .badge { border-radius: 999px; padding: 3px 9px; background: color-mix(in srgb, CanvasText 10%, transparent); color: color-mix(in srgb, CanvasText 65%, transparent); font-size: 12px; font-weight: 700; }
+            .badge { border-radius: 999px; padding: 3px 9px; background: var(--line-10); color: var(--fg-65); font-size: 12px; font-weight: 700; }
             .plot-wrap { flex: 1; min-height: 0; padding: 18px; }
             svg { width: 100%; height: 100%; display: block; }
-            .axis, .grid { stroke: color-mix(in srgb, CanvasText 16%, transparent); }
+            .axis, .grid { stroke: var(--line-16); }
             .axis { stroke-width: 1.2; }
             .grid { stroke-width: 1; }
-            .tick-label, .axis-label { fill: color-mix(in srgb, CanvasText 58%, transparent); font-size: 11px; }
+            .tick-label, .axis-label { fill: var(--fg-58); font-size: 11px; }
             .axis-label { font-weight: 650; }
             .peak { fill: #4f8cff; cursor: pointer; }
             .peak.unannotated { fill: #7c8798; }
             .peak.selected { fill: #b456e8; }
             .selected-ring { fill: rgba(180,86,232,0.22); stroke: #b456e8; stroke-width: 2.5; pointer-events: none; }
-            .peak-label { fill: color-mix(in srgb, CanvasText 68%, transparent); font-size: 11px; text-anchor: middle; pointer-events: none; }
-            .table { height: 210px; overflow: auto; border-top: 1px solid color-mix(in srgb, CanvasText 10%, transparent); }
+            .peak-label { fill: var(--fg-68); font-size: 11px; text-anchor: middle; pointer-events: none; }
+            .table { height: 210px; overflow: auto; border-top: 1px solid var(--line-10); }
             table { width: 100%; border-collapse: collapse; font-size: 12px; }
-            th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid color-mix(in srgb, CanvasText 8%, transparent); white-space: nowrap; }
-            th { color: color-mix(in srgb, CanvasText 55%, transparent); font-weight: 700; position: sticky; top: 0; background: Canvas; }
-            tr.selected { background: color-mix(in srgb, #b14bea 18%, transparent); }
+            th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line-8); white-space: nowrap; }
+            th { color: var(--fg-55); font-weight: 700; position: sticky; top: 0; background: var(--bg); }
+            tr.selected { background: var(--selected-row); }
             .controls { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-            .toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid color-mix(in srgb, CanvasText 10%, transparent); border-radius: 8px; padding: 6px 9px; background: color-mix(in srgb, CanvasText 5%, transparent); color: color-mix(in srgb, CanvasText 76%, transparent); font-size: 12px; font-weight: 650; }
+            .toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-10); border-radius: 8px; padding: 6px 9px; background: var(--surface-5); color: var(--fg-76); font-size: 12px; font-weight: 650; }
             .toggle input { accent-color: #b456e8; }
             aside { overflow: auto; padding: 16px; }
-            .subtitle { margin: 4px 0 16px; color: color-mix(in srgb, CanvasText 58%, transparent); font-size: 13px; }
+            .subtitle { margin: 4px 0 16px; color: var(--fg-58); font-size: 13px; }
             section { margin: 0 0 18px; }
             h2 { margin: 0 0 8px; font-size: 14px; }
             .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-            .card { border: 1px solid color-mix(in srgb, CanvasText 10%, transparent); border-radius: 8px; padding: 10px; }
-            .label { color: color-mix(in srgb, CanvasText 56%, transparent); font-size: 12px; }
+            .card { border: 1px solid var(--line-10); border-radius: 8px; padding: 10px; }
+            .label { color: var(--fg-56); font-size: 12px; }
             .value { margin-top: 3px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
             .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-            button.chip { border: 1px solid color-mix(in srgb, CanvasText 10%, transparent); border-radius: 999px; background: color-mix(in srgb, CanvasText 6%, transparent); color: CanvasText; padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+            button.chip { border: 1px solid var(--line-10); border-radius: 999px; background: var(--surface-6); color: var(--fg); padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; }
             .meta { display: grid; gap: 7px; }
-            .meta-row { display: grid; grid-template-columns: minmax(80px, .7fr) 1fr; gap: 8px; border: 1px solid color-mix(in srgb, CanvasText 10%, transparent); border-radius: 7px; padding: 8px; }
+            .meta-row { display: grid; grid-template-columns: minmax(80px, .7fr) 1fr; gap: 8px; border: 1px solid var(--line-10); border-radius: 7px; padding: 8px; }
           </style>
         </head>
         <body>
@@ -583,6 +626,21 @@ extension PreviewViewController {
             </aside>
           </div>
           <script>
+            window.addEventListener('error', (event) => {
+              window.webkit?.messageHandlers?.burette?.postMessage({
+                type: 'error',
+                requestID: '\(requestID)',
+                message: String((event.error && event.error.stack) || event.message || 'Spectrum preview error')
+              });
+            });
+            window.addEventListener('unhandledrejection', (event) => {
+              const reason = event.reason || {};
+              window.webkit?.messageHandlers?.burette?.postMessage({
+                type: 'error',
+                requestID: '\(requestID)',
+                message: String(reason.stack || reason.message || reason)
+              });
+            });
             const data = JSON.parse(document.getElementById('spectrum-data').textContent);
             const doc = data.primary || { peaks: [], summary: [], fragmentFormulas: [] };
             let selected = -1;
@@ -609,7 +667,11 @@ extension PreviewViewController {
             function scaledPeaks() {
               const peaks = doc.peaks || [];
               if (!normalizeInput.checked) return peaks;
-              const maxY = Math.max(1e-9, ...peaks.map((peak) => Number(peak.y) || 0));
+              let maxY = 1e-9;
+              for (let i = 0; i < peaks.length; i++) {
+                const y = Number(peaks[i].y) || 0;
+                if (y > maxY) maxY = y;
+              }
               return peaks.map((peak) => ({ ...peak, y: ((Number(peak.y) || 0) / maxY) * 100 }));
             }
             function topLabelSet(peaks) {
@@ -667,7 +729,8 @@ extension PreviewViewController {
             }
             function renderRows() {
               tbody.innerHTML = '';
-              (doc.peaks || []).forEach((peak, index) => {
+              const rows = (doc.peaks || []).slice(0, 2000);
+              rows.forEach((peak, index) => {
                 const row = document.createElement('tr');
                 row.dataset.index = index;
                 row.className = index === selected ? 'selected' : '';
@@ -690,9 +753,16 @@ extension PreviewViewController {
                 svg.onclick = null;
                 return;
               }
-              const minX = Math.min(...peaks.map((peak) => peak.x));
-              const maxX = Math.max(...peaks.map((peak) => peak.x));
-              const maxY = Math.max(normalizeInput.checked ? 100 : 1, ...peaks.map((peak) => peak.y));
+              let minX = Infinity;
+              let maxX = -Infinity;
+              let maxY = normalizeInput.checked ? 100 : 1;
+              for (let i = 0; i < peaks.length; i++) {
+                const x = Number(peaks[i].x);
+                const y = Number(peaks[i].y);
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+              }
               const sx = (x) => pad.left + ((x - minX) / Math.max(1e-9, maxX - minX)) * (width - pad.left - pad.right);
               const sy = (y) => height - pad.bottom - (y / maxY) * (height - pad.top - pad.bottom);
               svg.setAttribute('viewBox', `0 0 ${width} ${height}`);

@@ -715,7 +715,7 @@ if [[ "$BUILD_ARCH" != "arm64" ]]; then
   codesign "${CODESIGN_ARGS[@]}" "$TAURI_BUILT_APP/Contents/MacOS/burette-compute-dev-backend" >/dev/null
 fi
 codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BurettePreview.appex" >/dev/null
-codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BuretteThumbnail.appex" >/dev/null
+codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BuretteThumbnail.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BuretteThumbnail.appex" >/dev/null
 codesign "${CODESIGN_ARGS[@]}" "$TAURI_BUILT_APP" >/dev/null
 clean_detritus "$TAURI_BUILT_APP"
 popd >/dev/null

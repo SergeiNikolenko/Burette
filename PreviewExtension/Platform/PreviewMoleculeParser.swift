@@ -245,7 +245,9 @@ enum PreviewStructureTextConverter {
         let tokens = text.split { $0.isWhitespace }.map(String.init)
         guard let featureIndex = tokens.firstIndex(of: "#feature"),
               featureIndex + 1 < tokens.count,
-              let featureCount = Int(tokens[featureIndex + 1]) else { return nil }
+              let featureCount = Int(tokens[featureIndex + 1]),
+              featureCount > 0,
+              featureCount <= 100_000 else { return nil }
         var index = featureIndex + 2
         while index + 1 < tokens.count {
             if tokens[index] == "m", tokens[index + 1] == "ix" {
@@ -472,7 +474,8 @@ enum PreviewStructureTextConverter {
         guard var index = tokens.firstIndex(of: "#constraint"),
               index + 1 < tokens.count,
               let count = Int(tokens[index + 1]),
-              count > 0 else { return [] }
+              count > 0,
+              count <= 100_000 else { return [] }
         index += 2
         while index < tokens.count, tokens[index] != "ids" {
             index += 1
@@ -482,7 +485,9 @@ enum PreviewStructureTextConverter {
         var connectors: [(Int, Int)] = []
         for _ in 0..<count {
             guard index + 4 < tokens.count, !tokens[index].hasPrefix("#") else { break }
-            guard let idCount = Int(tokens[index + 2]), idCount >= 2 else { break }
+            guard let idCount = Int(tokens[index + 2]),
+                  idCount >= 2,
+                  idCount <= tokens.count - index - 3 else { break }
             let left = Int(tokens[index + 3]) ?? 0
             let right = Int(tokens[index + 4]) ?? 0
             if (1...featureCount).contains(left), (1...featureCount).contains(right) {
@@ -497,7 +502,8 @@ enum PreviewStructureTextConverter {
         guard var index = tokens.firstIndex(of: "#volumesphere"),
               index + 1 < tokens.count,
               let count = Int(tokens[index + 1]),
-              count > 0 else { return [] }
+              count > 0,
+              count <= 100_000 else { return [] }
         index += 2
         while index + 7 < tokens.count {
             if tokens[index] == "x",
@@ -965,8 +971,20 @@ enum PreviewStructureTextConverter {
     }
 
     private static func maestroPDBCandidate(from atoms: [MaestroAtom]) -> MaestroPDBCandidate? {
-        let solventAtoms = atoms.filter { isSolventAtom($0) }
-        let previewAtoms = atoms.filter { !isSolventAtom($0) }
+        var residueAtomCounts: [String: Int] = [:]
+        residueAtomCounts.reserveCapacity(atoms.count / 4)
+        for atom in atoms {
+            let key = "\(atom.chainName)|\(atom.residueNumber)|\(normalizePDBResidueName(atom.residueName))"
+            residueAtomCounts[key, default: 0] += 1
+        }
+        let solventAtoms = atoms.filter { atom in
+            let key = "\(atom.chainName)|\(atom.residueNumber)|\(normalizePDBResidueName(atom.residueName))"
+            return isSolventAtom(atom, residueAtomCount: residueAtomCounts[key] ?? 1)
+        }
+        let previewAtoms = atoms.filter { atom in
+            let key = "\(atom.chainName)|\(atom.residueNumber)|\(normalizePDBResidueName(atom.residueName))"
+            return !isSolventAtom(atom, residueAtomCount: residueAtomCounts[key] ?? 1)
+        }
         guard !previewAtoms.isEmpty else { return nil }
         let proteinAtomCount = previewAtoms.filter { isStandardPolymerResidue($0.residueName) }.count
         return MaestroPDBCandidate(
@@ -1217,8 +1235,14 @@ enum PreviewStructureTextConverter {
             || normalized.hasPrefix("TIP")
     }
 
-    private static func isSolventAtom(_ atom: MaestroAtom) -> Bool {
-        isWaterResidue(atom.residueName) || isIonResidue(atom.residueName, symbol: atom.symbol)
+    private static func isSolventAtom(_ atom: MaestroAtom, residueAtomCount: Int = 1) -> Bool {
+        if isWaterResidue(atom.residueName) {
+            return true
+        }
+        guard residueAtomCount == 1 else {
+            return false
+        }
+        return isIonResidue(atom.residueName, symbol: atom.symbol)
     }
 
     private static func isIonResidue(_ residueName: String, symbol: String) -> Bool {
@@ -1315,7 +1339,7 @@ enum PreviewStructureTextConverter {
         defer { inflateEnd(&stream) }
         var output = Data()
         let chunkSize = 64 * 1024
-        let maxInflatedBytes = 128 * 1024 * 1024
+        let maxInflatedBytes = 48 * 1024 * 1024
         return data.withUnsafeBytes { sourceBuffer -> Data? in
             guard let source = sourceBuffer.bindMemory(to: Bytef.self).baseAddress else { return nil }
             stream.next_in = UnsafeMutablePointer<Bytef>(mutating: source)
@@ -1329,11 +1353,20 @@ enum PreviewStructureTextConverter {
                     return chunkSize - Int(stream.avail_out)
                 }
                 if produced > 0 {
-                    output.append(contentsOf: chunk.prefix(produced))
+                    let remaining = maxInflatedBytes - output.count
+                    if remaining > 0 {
+                        output.append(contentsOf: chunk.prefix(min(produced, remaining)))
+                    }
                 }
-                if output.count > maxInflatedBytes { return nil }
+                if output.count >= maxInflatedBytes { break }
             } while status == Z_OK
-            return status == Z_STREAM_END ? output : nil
+            if status == Z_STREAM_END {
+                return output
+            }
+            if !output.isEmpty && (status == Z_OK || status == Z_BUF_ERROR) {
+                return output
+            }
+            return nil
         }
     }
 

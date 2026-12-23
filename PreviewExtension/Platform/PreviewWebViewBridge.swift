@@ -64,7 +64,7 @@ extension PreviewViewController {
             if let evidence = Self.previewEvidenceLogLine(type: type, body: body) {
                 appendLog(evidence)
             }
-            if type == "ready" {
+            if type == "ready" || type == "mesoscale_ready" {
                 appendLog("elapsed.jsReadyMs=0")
                 guard let messageRequestID else {
                     appendLog("ignoring ready without requestID")
@@ -212,13 +212,21 @@ extension PreviewViewController {
             return
         }
         let dataURL = currentRuntimeDirectory.appendingPathComponent("preview-data.bin")
-        guard let data = try? Data(contentsOf: dataURL), !data.isEmpty else {
-            appendLog("requestData.missingPayload path=\(dataURL.path)")
-            sendJavaScriptStructureDataResponse(requestToken: requestToken, base64: nil, error: "Quick Look payload file is unavailable.")
-            return
+        let expectedRequestID = activePreviewRequestID
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let data = try? Data(contentsOf: dataURL)
+            let encoded = (data?.isEmpty == false) ? data?.base64EncodedString() : nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.activePreviewRequestID == expectedRequestID else { return }
+                guard let data, let encoded else {
+                    self.appendLog("requestData.missingPayload path=\(dataURL.path)")
+                    self.sendJavaScriptStructureDataResponse(requestToken: requestToken, base64: nil, error: "Quick Look payload file is unavailable.")
+                    return
+                }
+                self.appendLog("requestData.bytes=\(data.count)")
+                self.sendJavaScriptStructureDataResponse(requestToken: requestToken, base64: encoded, error: nil)
+            }
         }
-        appendLog("requestData.bytes=\(data.count)")
-        sendJavaScriptStructureDataResponse(requestToken: requestToken, base64: data.base64EncodedString(), error: nil)
     }
 
     private func handleJavaScriptRuntimeFileRequest(_ body: [String: Any]) {
@@ -256,13 +264,21 @@ extension PreviewViewController {
             sendJavaScriptRuntimeFileResponse(requestToken: requestToken, base64: nil, error: "Runtime file path is outside the preview directory.")
             return
         }
-        guard let data = try? Data(contentsOf: fileURL), !data.isEmpty else {
-            appendLog("requestRuntimeFile.missingPayload path=\(fileURL.path)")
-            sendJavaScriptRuntimeFileResponse(requestToken: requestToken, base64: nil, error: "Runtime file is unavailable.")
-            return
+        let expectedRequestID = activePreviewRequestID
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let data = try? Data(contentsOf: fileURL)
+            let encoded = (data?.isEmpty == false) ? data?.base64EncodedString() : nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.activePreviewRequestID == expectedRequestID else { return }
+                guard let data, let encoded else {
+                    self.appendLog("requestRuntimeFile.missingPayload path=\(fileURL.path)")
+                    self.sendJavaScriptRuntimeFileResponse(requestToken: requestToken, base64: nil, error: "Runtime file is unavailable.")
+                    return
+                }
+                self.appendLog("requestRuntimeFile.bytes=\(data.count) path=\(normalizedPath)")
+                self.sendJavaScriptRuntimeFileResponse(requestToken: requestToken, base64: encoded, error: nil)
+            }
         }
-        appendLog("requestRuntimeFile.bytes=\(data.count) path=\(normalizedPath)")
-        sendJavaScriptRuntimeFileResponse(requestToken: requestToken, base64: data.base64EncodedString(), error: nil)
     }
 
     private func sendJavaScriptStructureDataResponse(requestToken: String, base64: String?, error: String?) {
