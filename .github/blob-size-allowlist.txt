@@ -65,7 +65,7 @@ plugins/burette-agent/browser-shell-dist/assets/wasm-BnjxR4X6.js
 # Shared molecular frame: staged editor and embedded viewer runtime, plus the editor core WASM.
 apps/desktop/public/molecular-frame/assets/indigo-ketcher-1.46.0-f_xBxuuS.wasm
 apps/desktop/public/molecular-frame/assets/index.modern-C7D2JuZo.js
-apps/desktop/public/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
+apps/desktop/public/molecular-frame/assets/molecule_editor_bg-DD8sWqXZ.wasm
 apps/desktop/public/molecular-frame/burette-embed/molstar.js
 apps/desktop/public/molecular-frame/burette-embed/native-viewer-menus.js
 apps/desktop/public/molecular-frame/burette-embed/rdkit/RDKit_minimal.wasm
@@ -89,7 +89,7 @@ plugins/burette-agent/browser-shell-dist/assets/polymer-worker-C7svjLSr.js
 plugins/burette-agent/browser-shell-dist/assets/reader-worker-TJyq8b7n.js
 plugins/burette-agent/browser-shell-dist/molecular-frame/assets/index.modern-C7D2JuZo.js
 plugins/burette-agent/browser-shell-dist/molecular-frame/assets/indigo-ketcher-1.46.0-f_xBxuuS.wasm
-plugins/burette-agent/browser-shell-dist/molecular-frame/assets/molecule_editor_bg-ATixf2Fj.wasm
+plugins/burette-agent/browser-shell-dist/molecular-frame/assets/molecule_editor_bg-DD8sWqXZ.wasm
 plugins/burette-agent/browser-shell-dist/molecular-frame/burette-embed/molstar.js
 plugins/burette-agent/browser-shell-dist/molecular-frame/burette-embed/native-viewer-menus.js
 plugins/burette-agent/browser-shell-dist/molecular-frame/burette-embed/rdkit/RDKit_minimal.wasm
