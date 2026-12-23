@@ -1,5 +1,5 @@
 import { useChemicalEditorTargets } from "../hooks/use-chemical-editor-targets";
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { RadixDropdownMenu } from "./radix-menu";
 import { ShortcutTooltip } from "./shortcut-tooltip";
@@ -30,11 +30,32 @@ export function OpenInEditorMenu({ state, actions, presentation = "chrome", navi
   const original = useImportedOriginal(state.activeDocument?.path === activeFile?.path ? state.activeDocument?.id ?? null : null);
   const download = !isTauriRuntime() && (original || compressed) && activeFile ? <BrowserStructureDownload file={activeFile} document={state.activeDocument} /> : undefined;
   const filePath = activeFile && isAbsoluteNativeFilePath(activeFile.path) ? activeFile.path : null;
+  const [menuOpened, setMenuOpened] = useState(false);
+  const handleMenuOpenChange = useCallback((open: boolean) => {
+    if (open) setMenuOpened(true);
+  }, []);
+  const isNativeWorkspace = typeof window !== "undefined" && Boolean(window.BuretteMcpWorkspace);
+  const destination = state.preferences.openInDefaultDestination;
+  const shouldDiscoverTargets = !isNativeWorkspace || menuOpened || destination.startsWith("editor:");
   const localFinderIconUrl = useFinderIconUrl();
   const localDefaultIconUrl = useDefaultApplicationIconUrl(filePath);
-  const { targets: discoveredTargets, loading } = useChemicalEditorTargets(filePath, actions.listChemicalEditorTargets);
+  const { targets: discoveredTargets, loading } = useChemicalEditorTargets(
+    filePath,
+    actions.listChemicalEditorTargets,
+    shouldDiscoverTargets,
+  );
   const targets = useMemo(() => visibleEditorTargets(discoveredTargets), [discoveredTargets]);
-  const nativeIcons = useNativeApplicationIcons(filePath, targets);
+  const requestedNativeIcons = useMemo(() => {
+    if (!isNativeWorkspace) return undefined;
+    if (menuOpened) return ["finder", "default", ...targets.map((target) => target.id)];
+    if (destination === "default-app") return ["default"];
+    if (destination.startsWith("editor:")) {
+      const id = destination.slice("editor:".length);
+      return id ? [id] : ["finder"];
+    }
+    return ["finder"];
+  }, [destination, isNativeWorkspace, menuOpened, targets]);
+  const nativeIcons = useNativeApplicationIcons(filePath, targets, requestedNativeIcons);
   const finderIconUrl = window.BuretteMcpWorkspace ? nativeIcons.finder ?? null : localFinderIconUrl;
   const defaultApplicationIconUrl = window.BuretteMcpWorkspace ? nativeIcons.default ?? null : localDefaultIconUrl;
   const items = useMemo<MenuItemSpec[]>(() => {
@@ -120,6 +141,7 @@ export function OpenInEditorMenu({ state, actions, presentation = "chrome", navi
       fileActionsAvailable={Boolean(filePath)}
       rightDockOpen={state.rightDockOpen}
       defaultApplicationIconUrl={preferredIconUrl} items={items} actions={actions} openLabel={label}
+      onMenuOpenChange={handleMenuOpenChange}
       onOpen={() => {
         if (preferredTarget) void actions.openPathInChemicalEditor(activeFile.path, preferredTarget.id, preferredTarget.name);
         else if (state.preferences.openInDefaultDestination === "finder") void actions.revealPath(activeFile.path, activeFile.label);
@@ -133,6 +155,7 @@ export function OpenInEditorMenu({ state, actions, presentation = "chrome", navi
       side="bottom"
       sideOffset={6}
       contentClassName="open-editor-menu-content"
+      onOpenChange={handleMenuOpenChange}
       items={items}
       trigger={(
         <ShortcutTooltip label={label}>

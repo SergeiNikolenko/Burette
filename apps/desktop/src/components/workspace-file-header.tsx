@@ -11,7 +11,7 @@ import { basename } from "../lib/sidebar-projects";
 import type { MenuItemSpec } from "./menu-types";
 import "./workspace-file-header.css";
 
-export function WorkspaceFileHeader({ activeFile, bandDocumentId = null, rightDockOpen, defaultApplicationIconUrl, items, actions, fileActionsAvailable = true, onOpen, openLabel = "Open with default app", navigation, fileAction }: {
+export function WorkspaceFileHeader({ activeFile, bandDocumentId = null, rightDockOpen, defaultApplicationIconUrl, items, actions, fileActionsAvailable = true, onOpen, onMenuOpenChange, openLabel = "Open with default app", navigation, fileAction }: {
   navigation?: ReactNode;
   fileAction?: ReactNode;
   activeFile: { path: string; label: string };
@@ -22,6 +22,7 @@ export function WorkspaceFileHeader({ activeFile, bandDocumentId = null, rightDo
   defaultApplicationIconUrl: string | null;
   items: MenuItemSpec[];
   onOpen?: () => void;
+  onMenuOpenChange?: (open: boolean) => void;
   openLabel?: string;
   actions: Pick<ShellActions, "openPathWithDefaultApp" | "copyPath" | "toggleDock">;
 }) {
@@ -49,6 +50,7 @@ export function WorkspaceFileHeader({ activeFile, bandDocumentId = null, rightDo
           </button>
         </ShortcutTooltip>
         <RadixDropdownMenu align="end" sideOffset={6} contentClassName="open-editor-menu-content workspace-file-menu"
+          onOpenChange={onMenuOpenChange}
           items={[...items, { kind: "item", id: "copy-path", text: "Copy path", action: () => void actions.copyPath(activeFile.path, "file") }]}
           trigger={(
             <ShortcutTooltip label="Open in another application">

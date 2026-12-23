@@ -162,6 +162,7 @@ export function useAgentSession({
   const pushErrorStatusRef = useRef(pushErrorStatus);
   const setDockDocumentRef = useRef(setDockDocument);
   const pollingRef = useRef<Promise<void> | null>(null);
+  const pollNowRef = useRef<(() => void) | null>(null);
   const activationRef = useRef(Promise.resolve());
   const pendingViewerActionsRef = useRef(new Map<string, (result: unknown, source?: MessageEventSource | null) => void>());
   const workspacePanelsRef = useRef<AgentWorkspacePanel[]>([]);
@@ -235,6 +236,7 @@ export function useAgentSession({
         await prepare?.();
         sessionDirRef.current = cleanSessionDir;
         await writeObserve(cleanSessionDir, activeDocumentRef.current, documentsRef.current, tabsRef.current, workspacePanelsRef.current, viewerAgentStatesRef.current, activeTabIdRef.current, activeTabKindRef.current);
+        pollNowRef.current?.();
       } catch (error) {
         sessionDirRef.current = previous;
         pushErrorStatusRef.current(error, "Cannot attach agent session");
@@ -339,13 +341,20 @@ export function useAgentSession({
     return () => window.removeEventListener("message", handler);
   }, []);
 
+  const hasKetcherTab = activeTabKind === "ketcher" || tabs.some((tab) => tab.location.kind === "ketcher");
+
   useEffect(() => {
-    if (!isTauriRuntime() && !isBrowserAgentShell) return undefined;
+    if ((!isTauriRuntime() && !isBrowserAgentShell) || !hasKetcherTab) return undefined;
     let disposed = false;
     let unsubscribe: () => void = () => undefined;
+    const seenReadySurfaces = new Set<string>();
     void loadKetcherAgentModule().then((module) => {
       if (disposed) return;
-      unsubscribe = module.subscribeKetcherAgentRegistry(() => {
+      const notify = () => {
+        const activeController = module.getKetcherAgentController(activeTabIdRef.current);
+        const snapshot = activeController?.snapshot();
+        const newlyReady = Boolean(snapshot?.phase === "ready" && !seenReadySurfaces.has(snapshot.surfaceId));
+        if (newlyReady && snapshot) seenReadySurfaces.add(snapshot.surfaceId);
         void writeObserve(
           sessionDirRef.current,
           activeDocumentRef.current,
@@ -355,14 +364,18 @@ export function useAgentSession({
           viewerAgentStatesRef.current,
           activeTabIdRef.current,
           activeTabKindRef.current,
-        );
-      });
+        ).then(() => {
+          if (newlyReady) pollNowRef.current?.();
+        });
+      };
+      unsubscribe = module.subscribeKetcherAgentRegistry(notify);
+      notify();
     });
     return () => {
       disposed = true;
       unsubscribe();
     };
-  }, []);
+  }, [hasKetcherTab]);
 
   useEffect(() => {
     if (!isTauriRuntime() && !isBrowserAgentShell) return undefined;
@@ -401,6 +414,7 @@ export function useAgentSession({
           pollingRef.current = null;
         });
     };
+    pollNowRef.current = pollNow;
     const timer = window.setInterval(pollNow, ACTION_POLL_INTERVAL_MS);
     const browserActionEvents = isBrowserAgentShell && !window.BuretteMcpWorkspace
       ? new EventSource("/__burette/agent-session/events")
@@ -408,6 +422,7 @@ export function useAgentSession({
     browserActionEvents?.addEventListener("actions", pollNow);
     pollNow();
     return () => {
+      pollNowRef.current = null;
       window.clearInterval(timer);
       browserActionEvents?.close();
     };

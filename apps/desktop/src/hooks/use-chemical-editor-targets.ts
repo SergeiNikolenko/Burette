@@ -9,11 +9,12 @@ const noTargets: ChemicalEditorTarget[] = [];
 export function useChemicalEditorTargets(
   path: string | null,
   listTargets: ShellActions["listChemicalEditorTargets"],
+  enabled = true,
 ) {
   const query = useQuery({
     queryKey: ["chemical-editor-targets", path],
     queryFn: () => path ? listTargets(path) : Promise.resolve(noTargets),
-    enabled: path !== null,
+    enabled: enabled && path !== null,
     // This is local IPC (or a local browser adapter), not an internet request.
     networkMode: "always",
     staleTime: 30_000,
