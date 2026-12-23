@@ -209,7 +209,7 @@ extension PreviewViewController {
     }
 
     private static func parseMzmlSpectrum(title: String, content: String) -> QuickLookSpectrum? {
-        guard let document = try? XMLDocument(xmlString: content, options: []) else { return nil }
+        guard let document = try? XMLDocument(xmlString: content, options: [.nodeLoadExternalEntitiesNever]) else { return nil }
         let spectrumElements = (try? document.nodes(forXPath: "//*[local-name()='spectrum']").compactMap { $0 as? XMLElement }) ?? []
         for (index, element) in spectrumElements.prefix(250).enumerated() {
             let arrays = (try? element.nodes(forXPath: ".//*[local-name()='binaryDataArray']").compactMap { $0 as? XMLElement }) ?? []
@@ -233,7 +233,7 @@ extension PreviewViewController {
     }
 
     private static func parseMzxmlSpectrum(title: String, content: String) -> QuickLookSpectrum? {
-        guard let document = try? XMLDocument(xmlString: content, options: []) else { return nil }
+        guard let document = try? XMLDocument(xmlString: content, options: [.nodeLoadExternalEntitiesNever]) else { return nil }
         let scanElements = (try? document.nodes(forXPath: "//*[local-name()='scan']").compactMap { $0 as? XMLElement }) ?? []
         for (index, element) in scanElements.prefix(250).enumerated() {
             if let peaksElement = (try? element.nodes(forXPath: ".//*[local-name()='peaks']").first as? XMLElement),

@@ -78,6 +78,9 @@ pub(crate) fn describe_receipt(root: &Path, receipt: Receipt) -> Option<Installe
 }
 
 pub(crate) fn read_receipt(root: &Path, name: &str) -> Option<Receipt> {
+    if !super::index::valid_name(name) {
+        return None;
+    }
     let receipt: Receipt =
         serde_json::from_str(&read_small(&root.join(name).join(RECEIPT))?).ok()?;
     (receipt.name == name && super::index::valid_commit(&receipt.commit)).then_some(receipt)
@@ -291,5 +294,38 @@ mod tests {
             .collect();
         assert_eq!(leftovers, ["avogadro-rdkit"]);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn read_receipt_rejects_traversal_and_absolute_plugin_names() {
+        let outer = root();
+        let managed = outer.join("plugins");
+        let escaped = outer.join("evil");
+        fs::create_dir_all(&managed).unwrap();
+        fs::create_dir_all(&escaped).unwrap();
+        let traversal_name = "../evil";
+        let crafted = Receipt {
+            name: traversal_name.to_string(),
+            version: "1.0.0".to_string(),
+            commit: "a".repeat(40),
+            sha256: "b".repeat(64),
+            archive_bytes: 1,
+            files: 1,
+            expanded_bytes: 1,
+        };
+        fs::write(escaped.join(RECEIPT), serde_json::to_vec(&crafted).unwrap()).unwrap();
+        assert_eq!(read_receipt(&managed, traversal_name), None);
+        let abs_name = escaped.to_string_lossy().into_owned();
+        let abs_crafted = Receipt {
+            name: abs_name.clone(),
+            ..crafted
+        };
+        fs::write(
+            escaped.join(RECEIPT),
+            serde_json::to_vec(&abs_crafted).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(read_receipt(&managed, &abs_name), None);
+        fs::remove_dir_all(outer).unwrap();
     }
 }

@@ -32,7 +32,7 @@ extension PreviewViewController {
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") {
             return try fepEdgeListPreview(from: text)
         }
-        let document = try XMLDocument(data: data, options: [])
+        let document = try XMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever])
         let keys = try graphMLKeys(in: document)
         guard let moldictKey = graphMLKeyID(keys, target: "node", name: "moldict") else {
             throw PreviewError.unsupportedStructureFile("GraphML is missing node moldict data")
