@@ -1,7 +1,7 @@
 import { createAnnotationDelivery } from './native-workspace-annotations.mjs';
 import { applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { createSelectionContext } from '../../../apps/burette-public-plugin/lib/hosted-context';
-import { createWorkspaceAssets, LAZY_WORKER_PREFIX } from './native-workspace-assets.mjs';
+import { createWorkspaceAssets, decodeBase64, LAZY_WORKER_PREFIX } from './native-workspace-assets.mjs';
 import { prepareWorkspaceFrame } from './native-workspace-frame.mjs';
 import { createWorkspaceTransport } from './native-workspace-transport.mjs';
 import { createWorkspaceAgent } from './native-workspace-agent.mjs';
@@ -25,6 +25,29 @@ function normalizeHomeLink(link) {
   const rcsb = /^https?:\/\/(?:www\.)?rcsb\.org\/structure\/([0-9][A-Za-z0-9]{3})(?:[/?#].*)?$/iu.exec(trimmed);
   if (rcsb) return `/pdb/${rcsb[1].toUpperCase()}`;
   return trimmed;
+}
+
+async function decodeManifestReply(reply) {
+  if (reply?.manifest) return reply.manifest;
+  if (typeof reply?.manifestGzipBase64 === 'string') {
+    const bytes = decodeBase64(reply.manifestGzipBase64);
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(stream).text());
+  }
+  throw new Error('Workspace asset manifest is missing.');
+}
+
+function collectModuleGraph(manifest, roots) {
+  const visited = new Set();
+  const visit = name => {
+    if (visited.has(name)) return;
+    const entry = manifest?.assets && Object.hasOwn(manifest.assets, name) ? manifest.assets[name] : null;
+    if (!entry) return;
+    visited.add(name);
+    if (Array.isArray(entry.dependencies)) entry.dependencies.forEach(visit);
+  };
+  for (const root of roots) visit(root);
+  return [...visited];
 }
 
 export async function startNativeWorkspace(app, initialResult) {
@@ -95,6 +118,7 @@ export async function startNativeWorkspace(app, initialResult) {
   // A tab or sidebar entrypoint opens without files: its welcome screen is
   // the first render, so no document has to become ready first.
   let emptyWorkspace = false;
+  let deferredStylesHydrated = false;
   function reveal() {
     // A restored Style tab owns focus while its molecular source remains in
     // the main pane. Agent document readiness is not workspace readiness.
@@ -105,6 +129,10 @@ export async function startNativeWorkspace(app, initialResult) {
       root.inert = false;
       clearTimeout(loadingDeadline);
       status.hidden = true;
+      if (!deferredStylesHydrated) {
+        deferredStylesHydrated = true;
+        setTimeout(() => { if (!lifetime.closed) void assets?.hydrateDeferredStyles?.().catch(() => {}); }, 350);
+      }
     }
   }
   const errorContext = message => ({ content: [{ type: 'text', annotations: { audience: ['assistant'] },
@@ -314,6 +342,9 @@ export async function startNativeWorkspace(app, initialResult) {
   function observe(state) {
     if (lifetime.closed) return;
     if (state.closed) { void lifetime.close(); return; }
+    if (window.BuretteMcpWorkspace?.pendingInitialTarget && (state.activeDocument || state.chemicalEditor || state.tabs?.some(tab => tab.kind !== 'launcher'))) {
+      window.BuretteMcpWorkspace.pendingInitialTarget = false;
+    }
     placement.observe(state);
     latestState = state;
     reveal();
@@ -360,8 +391,6 @@ export async function startNativeWorkspace(app, initialResult) {
       void exchange({ state: { ready: false, error } }).catch(() => {});
     }, 45000);
     try {
-      const mounted = await exchange({});
-      if (mounted.closed) { await lifetime.close(); return; }
       placement.update(app.getHostContext());
       // Apply the opener's requested placement once, never again on resize.
       // Host entrypoints (sidebar app, thread tab, file viewer) already own
@@ -370,13 +399,21 @@ export async function startNativeWorkspace(app, initialResult) {
       const placementPromise = (!entrypoint && (requestedMode === 'fullscreen' || requestedMode === 'inline') && placement.mode !== requestedMode && placement.getSnapshot()?.available !== false)
         ? placement.set(requestedMode)
         : Promise.resolve();
-      const [manifestReply, loadedCheckpoint] = await Promise.all([
-        exchange({ asset: { manifest: true } }),
-        createWorkspaceCheckpoint({ exchange, sessionId: session.sessionId }),
+      const [mounted, manifestReply, loadedCheckpoint] = await Promise.all([
+        exchange({}),
+        exchange({ asset: { manifest: true, compressed: true } }),
+        createWorkspaceCheckpoint({
+          exchange,
+          sessionId: session.sessionId,
+          onRestored: () => { if (transport) observe(transport.state()); },
+        }),
         placementPromise,
       ]);
+      if (mounted.closed) { await lifetime.close(); return; }
       if (lifetime.closed) return;
-      const { manifest, batchMaxBytes = 0, maxChunkBytes = 192 * 1024 } = manifestReply;
+      const manifest = await decodeManifestReply(manifestReply);
+      const { batchMaxBytes = 0, maxChunkBytes = 192 * 1024 } = manifestReply;
+      if (lifetime.closed) return;
       showWorkspaceOpening(status);
       assets = createWorkspaceAssets({ manifest, batchMaxBytes, maxChunkBytes, exchange, isClosed: () => lifetime.closed });
       checkpoint = loadedCheckpoint;
@@ -405,6 +442,7 @@ export async function startNativeWorkspace(app, initialResult) {
         theme: resolveHostTheme(app.getHostContext()?.theme), backgrounds,
         initialPaths: !checkpoint.restored && ['auto', 'xyzrender'].includes(descriptor.view) ? descriptor.documents.map(item => item.path) : [],
         initialRenderer: descriptor.view === 'xyzrender' ? 'xyzrender-external' : undefined,
+        pendingInitialTarget: !emptyWorkspace,
         restore: checkpoint.restored, storage: checkpoint.storage, authorizedPaths: descriptor.documents.map(item => item.path),
         fetch: transport.fetch, Worker: WorkspaceWorker, preparePreview: prepareWorkspacePreview, home,
         get annotationDraftCount() { return annotations.count; },
@@ -419,14 +457,37 @@ export async function startNativeWorkspace(app, initialResult) {
       document.documentElement.dataset.theme = resolvedTheme;
       document.documentElement.style.colorScheme = resolvedTheme;
       // Prefetch 3D viewer runtime and the primary document in parallel with shell boot.
+      const placementRoots = manifest.assets
+        ? collectModuleGraph(manifest, Object.keys(manifest.assets).filter(p => /^shell\/assets\/native-workspace-placement-control-[^/]+\.js$/u.test(p)))
+        : [];
       if (!emptyWorkspace && !['ketcher', 'xyzrender'].includes(descriptor.view)) {
         const viewerRuntime = manifest.assets
-          ? ['runtime/viewer.html', 'runtime/molstar.css', 'runtime/viewer-runtime.css', 'runtime/viewer-shell.js', 'runtime/viewer-react.js', 'runtime/burette-agent.js', 'runtime/trajectory-smoothing.js', 'runtime/molstar-preset-preview-controller.js', 'runtime/superposition-panel.js', 'runtime/native-viewer-menus.js', 'runtime/viewer.js', 'runtime/molstar.js'].filter(p => Object.hasOwn(manifest.assets, p))
+          ? [
+            'runtime/viewer.html', 'runtime/molstar.css', 'runtime/viewer-runtime.css', 'runtime/viewer-shell.js',
+            'runtime/viewer-react.js', 'runtime/burette-agent.js', 'runtime/trajectory-smoothing.js',
+            'runtime/molstar-preset-preview-controller.js', 'runtime/superposition-panel.js',
+            'runtime/molecule-preview-interactions.js', 'runtime/renderer-view-state.js', 'runtime/color-picker.js',
+            'runtime/sequence-panel.js', 'runtime/native-viewer-menus.js', 'runtime/scene-file-actions.js',
+            'runtime/geometry-preview.js', 'runtime/svg-sanitizer.js', 'runtime/viewer.js', 'runtime/molstar.js',
+          ].filter(p => Object.hasOwn(manifest.assets, p))
           : [];
-        assets.prefetchBatch?.([...manifest.styles, ...viewerRuntime]);
+        assets.prefetchBatch?.([...manifest.styles, ...placementRoots, ...viewerRuntime]);
         if (descriptor.documents[0] && typeof transport.source === 'function') void transport.source(descriptor.documents[0]).catch(() => {});
+      } else if (descriptor.view === 'ketcher' && manifest.assets) {
+        const assetKeys = Object.keys(manifest.assets);
+        const editorRoots = assetKeys.filter(p =>
+          /^shell\/assets\/(?:ketcher-page|molecular-editor|ketcher-agent)-[^/]+\.js$/u.test(p)
+          || p === 'shell/molecular-frame/molecular-frame.js'
+          || p === 'shell/molecular-frame/index.html'
+          || /^shell\/molecular-frame\/assets\/(?:index|core)-[^/]+\.(?:js|css)$/u.test(p)
+          || /^shell\/molecular-frame\/assets\/molecule_editor_bg-[^/]+\.wasm$/u.test(p)
+        );
+        assets.prefetchBatch?.([...manifest.styles, ...placementRoots, ...collectModuleGraph(manifest, editorRoots)]);
+      } else if (emptyWorkspace && manifest.assets) {
+        const homeRoots = Object.keys(manifest.assets).filter(p => /^shell\/assets\/native-workspace-home-[^/]+\.js$/u.test(p));
+        assets.prefetchBatch?.([...manifest.styles, ...placementRoots, ...collectModuleGraph(manifest, homeRoots)]);
       } else {
-        assets.prefetchBatch?.(manifest.styles);
+        assets.prefetchBatch?.([...manifest.styles, ...placementRoots]);
       }
       const stylesPromise = Promise.all(manifest.styles.map(async path => {
         const link = document.createElement('link');
@@ -444,7 +505,6 @@ export async function startNativeWorkspace(app, initialResult) {
       if (lifetime.closed) return;
       runtimeLoaded = true;
       if (!lifetime.closed) reveal();
-      void assets.hydrateDeferredStyles?.().catch(() => {});
     } catch (error) {
       if (lifetime.closed) return;
       fail(`Burette could not load: ${error.message}`);

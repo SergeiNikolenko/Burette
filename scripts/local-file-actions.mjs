@@ -5,6 +5,27 @@ import { extname } from 'node:path';
 import { promisify } from 'node:util';
 
 const runFile = promisify(execFile);
+const DISCOVERY_CACHE_TTL_MS = 60_000;
+const ICON_CACHE_TTL_MS = 10 * 60_000;
+const discoveryCache = new Map();
+const iconCache = new Map();
+const inFlightDiscovery = new Map();
+const inFlightIcons = new Map();
+
+function readTimedCache(cache, key) {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function writeTimedCache(cache, key, value, ttlMs, maxEntries) {
+  cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+  if (cache.size > maxEntries) cache.delete(cache.keys().next().value);
+}
 const readAppIcon = `ObjC.import("AppKit"); function run(argv) {
   const workspace = $.NSWorkspace.sharedWorkspace;
   const path = argv[1] === 'finder' ? '/System/Library/CoreServices/Finder.app'
@@ -46,25 +67,63 @@ export async function localFileAction(input, { authorize, platform = process.pla
     throw new Error('Finder and Open With require macOS.');
   }
   const options = { timeout: 8000, maxBuffer: 64 * 1024, encoding: 'utf8' };
+  const useCache = execute === runFile;
+  const extensionKey = extname(path).slice(1).toLowerCase();
   const icon = async target => {
-    const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', readAppIcon, path, target], options);
-    const png = stdout.trim();
-    if (png.length > 49152 || !/^iVBORw0KGgo[A-Za-z0-9+/=]+$/u.test(png)) throw new Error('Invalid application icon.');
-    return { iconUrl: `data:image/png;base64,${png}` };
+    const cacheKey = target === 'default' ? `default:${extensionKey}` : target;
+    if (useCache) {
+      const cached = readTimedCache(iconCache, cacheKey);
+      if (cached) return { iconUrl: cached };
+      const active = inFlightIcons.get(cacheKey);
+      if (active) return { iconUrl: await active };
+    }
+    const load = (async () => {
+      const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', readAppIcon, path, target], options);
+      const png = stdout.trim();
+      if (png.length > 49152 || !/^iVBORw0KGgo[A-Za-z0-9+/=]+$/u.test(png)) throw new Error('Invalid application icon.');
+      const iconUrl = `data:image/png;base64,${png}`;
+      if (useCache) writeTimedCache(iconCache, cacheKey, iconUrl, ICON_CACHE_TTL_MS, 128);
+      return iconUrl;
+    })();
+    if (useCache) {
+      inFlightIcons.set(cacheKey, load);
+      try { return { iconUrl: await load }; }
+      finally { inFlightIcons.delete(cacheKey); }
+    }
+    return { iconUrl: await load };
   };
   if (input.type === 'app_icon' && ['finder', 'default'].includes(input.targetId)) return icon(input.targetId);
   if (input.type === 'reveal' || input.type === 'open_default') {
     await execute('/usr/bin/open', [...(input.type === 'reveal' ? ['-R'] : []), path], options);
     return { ok: true };
   }
-  const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', discoverApps, path], options);
-  const apps = JSON.parse(stdout);
-  if (!Array.isArray(apps) || apps.length > 40) throw new Error('Invalid application discovery result.');
-  const targets = apps.filter(app => typeof app.appPath === 'string' && app.appPath.endsWith('.app') && typeof app.name === 'string')
-    .map((app, index) => ({ ...app,
-      id: createHash('sha256').update(app.appPath).digest('hex').slice(0, 24), rank: index,
-      supportedExtensions: [extname(path).slice(1).toLowerCase()], matchReason: 'Registered macOS application',
-    }));
+  const discoverTargets = async () => {
+    if (useCache) {
+      const cached = readTimedCache(discoveryCache, extensionKey);
+      if (cached) return cached;
+      const active = inFlightDiscovery.get(extensionKey);
+      if (active) return active;
+    }
+    const load = (async () => {
+      const { stdout } = await execute('/usr/bin/osascript', ['-l', 'JavaScript', '-e', discoverApps, path], options);
+      const apps = JSON.parse(stdout);
+      if (!Array.isArray(apps) || apps.length > 40) throw new Error('Invalid application discovery result.');
+      const list = apps.filter(app => typeof app.appPath === 'string' && app.appPath.endsWith('.app') && typeof app.name === 'string')
+        .map((app, index) => ({ ...app,
+          id: createHash('sha256').update(app.appPath).digest('hex').slice(0, 24), rank: index,
+          supportedExtensions: [extensionKey], matchReason: 'Registered macOS application',
+        }));
+      if (useCache) writeTimedCache(discoveryCache, extensionKey, list, DISCOVERY_CACHE_TTL_MS, 64);
+      return list;
+    })();
+    if (useCache) {
+      inFlightDiscovery.set(extensionKey, load);
+      try { return await load; }
+      finally { inFlightDiscovery.delete(extensionKey); }
+    }
+    return load;
+  };
+  const targets = await discoverTargets();
   if (input.type === 'list_apps') return { targets, supported: true };
   const target = targets.find(app => app.id === input.targetId);
   if (!target) throw new Error('Application is not registered for this file. Refresh Open With.');

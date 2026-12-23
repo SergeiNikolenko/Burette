@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { readMcpAppAsset, verifyMcpAppAssets } from '../scripts/mcp-app-assets.mjs';
 
 test('packaged assets use an exact manifest and bounded chunks, never arbitrary paths', async () => {
@@ -15,6 +16,10 @@ test('packaged assets use an exact manifest and bounded chunks, never arbitrary 
     await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest));
     await writeFile(join(root, `${sha256}.gz`), bytes);
   assert.deepEqual(await readMcpAppAsset({ manifest: true }, root), { manifest, batchMaxBytes: 512 * 1024, maxChunkBytes: 512 * 1024 });
+  const compressed = await readMcpAppAsset({ manifest: true, compressed: true }, root);
+  assert.equal(compressed.batchMaxBytes, 512 * 1024);
+  assert.equal(compressed.maxChunkBytes, 512 * 1024);
+  assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(compressed.manifestGzipBase64, 'base64')).toString('utf8')), manifest);
     const first = await readMcpAppAsset({ path: 'app.js' }, root);
     const second = await readMcpAppAsset({ path: 'app.js', offset: first.nextOffset }, root);
     assert.deepEqual(Buffer.concat([first, second].map(part => Buffer.from(part.dataBase64, 'base64'))), bytes);

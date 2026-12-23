@@ -1,0 +1,1 @@
+import{o as e}from"./core-C4oVK19C.js";async function t(t,n){await e(`plugin:opener|open_url`,{url:t,with:n})}async function n(t,n){await e(`plugin:opener|open_path`,{path:t,with:n})}export{t as n,n as t};

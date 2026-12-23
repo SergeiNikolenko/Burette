@@ -1,6 +1,7 @@
 import { open, readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const defaultChunkBytes = 192 * 1024;
 const maxChunkBytes = 512 * 1024;
@@ -22,8 +23,10 @@ async function loadManifest(assetsRoot) {
   const cached = manifestCache.get(root);
   if (cached) return cached;
   const resolvedRoot = await realpath(root);
-  const manifest = JSON.parse(await readFile(join(resolvedRoot, 'manifest.json'), 'utf8'));
-  const entry = { resolvedRoot, manifest };
+  const rawManifest = await readFile(join(resolvedRoot, 'manifest.json'), 'utf8');
+  const manifest = JSON.parse(rawManifest);
+  const manifestGzipBase64 = gzipSync(Buffer.from(rawManifest, 'utf8')).toString('base64');
+  const entry = { resolvedRoot, manifest, manifestGzipBase64 };
   if (manifestCache.size >= 16) manifestCache.delete(manifestCache.keys().next().value);
   manifestCache.set(root, entry);
   return entry;
@@ -101,8 +104,11 @@ export async function verifyMcpAppAssets(assetsRoot) {
 // Only build-manifest entries are addressable. Never interpret an asset request
 // as a filesystem path, and never expose packed bytes to model-visible output.
 export async function readMcpAppAsset(request, assetsRoot) {
-  const { resolvedRoot, manifest } = await loadManifest(assetsRoot);
-  if (request.manifest === true) return { manifest, batchMaxBytes, maxChunkBytes };
+  const { resolvedRoot, manifest, manifestGzipBase64 } = await loadManifest(assetsRoot);
+  if (request.manifest === true) {
+    if (request.compressed === true) return { manifestGzipBase64, batchMaxBytes, maxChunkBytes };
+    return { manifest, batchMaxBytes, maxChunkBytes };
+  }
   if (Array.isArray(request.paths)) {
     if (request.paths.length < 1 || request.paths.length > batchMaxPaths) throw new Error('Invalid packaged asset batch size.');
     let totalPacked = 0;

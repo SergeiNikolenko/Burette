@@ -31947,6 +31947,7 @@ SOFTWARE.
     molstarMoleculePreviewHoverTimer = 0;
     molstarMoleculePreviewHovered = false;
     presentMolstarMoleculePreview({ focus });
+    if (expanded && molstarMoleculePreviewTarget) showMolstarMoleculePreview(molstarMoleculePreviewTarget);
   }
 
   function presentMolstarMoleculePreview({ focus = false } = {}) {
@@ -32519,6 +32520,7 @@ SOFTWARE.
     const styleSelect = popover.querySelector('[data-buret-molecule-preview-style]');
     if (styleSelect && styleSelect.value !== molstarMoleculePreviewDiagramStyle()) styleSelect.value = molstarMoleculePreviewDiagramStyle();
     presentMolstarMoleculePreview();
+    if (!molstarMoleculePreviewIsExpanded()) return;
     if (diagram) {
       configureMolstarMoleculePreviewDiagram();
       return;

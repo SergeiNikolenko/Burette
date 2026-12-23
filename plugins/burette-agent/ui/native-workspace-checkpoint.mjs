@@ -1,7 +1,7 @@
 const textEncoder = new TextEncoder();
 const snapshotOptions = { data: true, behavior: false, animation: false, startAnimation: false, structureSelection: true, componentManager: true, camera: true, cameraTransition: { name: 'instant', params: {} }, canvas3d: true, canvas3dContext: false, interactivity: true, image: false };
 
-export async function createWorkspaceCheckpoint({ exchange, sessionId }) {
+export async function createWorkspaceCheckpoint({ exchange, sessionId, onRestored } = {}) {
   const stored = await exchange({ checkpoint: { key: 'workspace' } });
   // Native hosts may omit null-valued metadata fields: { value: null } arrives
   // as {} on the first mount. A heartbeat response is still a protocol error,
@@ -11,6 +11,7 @@ export async function createWorkspaceCheckpoint({ exchange, sessionId }) {
     || (stored.value != null && typeof stored.value !== 'string')) {
     throw new Error('Unexpected workspace restoration response. Reload the existing Burette pane.');
   }
+  const hasStoredWorkspace = stored.value != null;
   const values = stored.value ? JSON.parse(stored.value) : {};
   const restored = Boolean(values[`burette.molecule.session.mcp-${sessionId}`]);
   const frames = new Map();
@@ -40,20 +41,26 @@ export async function createWorkspaceCheckpoint({ exchange, sessionId }) {
     if (record.restored && !force && (performance.now() < (record.nextCaptureAt || 0)
       || plugin.canvas3d.camera?.transition?.inTransition)) return;
     record.busy = true;
+    let justRestored = false;
     try {
       record.key ||= [...new Uint8Array(await crypto.subtle.digest('SHA-256', textEncoder.encode(record.path)))].map(byte => byte.toString(16).padStart(2, '0')).join('');
       if (!record.restored) {
-        const saved = await exchange({ checkpoint: { key: record.key } });
-        if (disposed || !frame.isConnected) return;
-        if (saved.value) {
-          const bytes = Uint8Array.from(atob(saved.value), character => character.charCodeAt(0));
-          const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-          const snapshot = JSON.parse(await new Response(stream).text());
-          await plugin.state.setSnapshot(snapshot);
-          frame.contentWindow?.postMessage?.({ source: 'burette-host', body: { type: 'setViewerTheme', value: window.BuretteMcpWorkspace?.theme || 'light' } }, '*');
+        if (hasStoredWorkspace) {
+          const saved = await exchange({ checkpoint: { key: record.key } });
+          if (disposed || !frame.isConnected) return;
+          if (saved.value) {
+            const bytes = Uint8Array.from(atob(saved.value), character => character.charCodeAt(0));
+            const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+            const snapshot = JSON.parse(await new Response(stream).text());
+            await plugin.state.setSnapshot(snapshot);
+            frame.contentWindow?.postMessage?.({ source: 'burette-host', body: { type: 'setViewerTheme', value: window.BuretteMcpWorkspace?.theme || 'light' } }, '*');
+          }
         }
         record.restored = true;
+        justRestored = true;
+        onRestored?.();
       }
+      if (justRestored && !force) return;
       // Mol* creates a fresh snapshot id even when nothing changed. Exclude it
       // from the equality key so observation does not rewrite unchanged scenes.
       const snapshot = plugin.state.getSnapshot(snapshotOptions);
@@ -68,7 +75,12 @@ export async function createWorkspaceCheckpoint({ exchange, sessionId }) {
       await exchange({ checkpoint: { key: record.key, value: btoa(binary) } });
       record.signature = serialized;
       record.savedAt = new Date().toISOString();
-    } catch (error) { report(error); record.restored = true; }
+    } catch (error) {
+      report(error);
+      const wasRestoring = !record.restored;
+      record.restored = true;
+      if (wasRestoring) onRestored?.();
+    }
     finally { record.busy = false; record.nextCaptureAt = performance.now() + 2000; }
   }
   function update(state) {

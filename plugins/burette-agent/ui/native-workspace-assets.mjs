@@ -2,7 +2,7 @@
 // including cycles and lazy imports. No eval, HTTP listener, or CDN fallback.
 export const LAZY_WORKER_PREFIX = 'https://burette.invalid/__burette_lazy_worker__/';
 
-function decodeBase64(base64) {
+export function decodeBase64(base64) {
   if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);

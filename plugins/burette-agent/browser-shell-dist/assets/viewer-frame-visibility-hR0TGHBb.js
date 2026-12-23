@@ -1,0 +1,1 @@
+function e(e){if(e.closest(`[hidden], [aria-hidden="true"], [data-source-preview-role="staging"]`))return!1;let t=e.closest(`.page-surface`);return!t||t.matches(`[data-active]:not([data-active="false"]), [data-pane-shown="visible"]`)}export{e as t};

@@ -122,3 +122,33 @@ test('heartbeats do not repeatedly serialize scenes and teardown saves the lates
     assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(value, 'base64'))).camera.current.position, position);
   } finally { checkpoint.dispose(); globalThis.document = previousDocument; }
 });
+
+test('fresh workspace notifies onRestored immediately without redundant scene checkpoint reads', async () => {
+  const previousDocument = globalThis.document;
+  const reads = [];
+  let notified = 0;
+  const plugin = {
+    canvas3d: { camera: { transition: { inTransition: false } } },
+    managers: { structure: { hierarchy: { current: { structures: [{}] } } } },
+    behaviors: { state: { isBusy: { value: false } } },
+    state: { getSnapshot: () => ({ data: {}, camera: { current: { position: [0, 0, 0] } } }) },
+  };
+  const frame = { isConnected: true, dataset: { documentId: 'doc-1' }, contentWindow: { BuretteViewer: { plugin } } };
+  globalThis.document = { querySelectorAll: () => [frame] };
+  const checkpoint = await createWorkspaceCheckpoint({
+    sessionId: '22222222-2222-4222-8222-222222222222',
+    exchange: async ({ checkpoint: item }) => {
+      if (item.value === undefined) reads.push(item.key);
+      return { value: null };
+    },
+    onRestored: () => { notified += 1; },
+  });
+  try {
+    const state = { ready: true, activeDocument: { id: 'doc-1', path: '/fresh.pdb', renderer: 'molstar', ready: true } };
+    assert.equal(checkpoint.update(state).ready, false);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(notified, 1);
+    assert.equal(checkpoint.update(state).ready, true);
+    assert.deepEqual(reads, ['workspace']);
+  } finally { checkpoint.dispose(); globalThis.document = previousDocument; }
+});

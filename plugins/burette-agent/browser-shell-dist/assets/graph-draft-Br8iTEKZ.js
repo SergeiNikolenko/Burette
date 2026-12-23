@@ -1,0 +1,7 @@
+import{p as e}from"./state-BzM09lQw.js";import{g as t,o as n}from"./browser-dev-documents-kXR_HN7S.js";import{r}from"./policy-B0vXFIwo.js";import{a as i,c as a,o}from"./source-frames-8dJdbycG.js";var s=new Set([`sdf`,`sd`,`mol`]),c=256,l=new Set;function u(e){if(e){if(l.size>=c){let e=l.values().next().value;e!==void 0&&l.delete(e)}l.add(e)}}function d(i){if(!i||i.renderer!==`molstar`||!s.has(e(i))||i.dockingRequest||i.mergedCollection)return!1;if(!i.virtual||l.has(i.id))return!0;let a=n(i)?t(i.path):null;return a!==null&&r(e(i),a)===`single`}function f(e){let t=(e.replace(/\r\n?/gu,`
+`).split(/^\$\$\$\$[^\n]*$/mu)[0]??``).split(`
+`),n=t.findIndex(e=>e.startsWith(`M  END`)),r=n<0?``:t.slice(n+1).join(`
+`).replace(/^\n+|\n+$/gu,``);return{title:t[0]??``,data:r}}function p(e,t,n,r){let{title:a,data:s}=f(e),c=n.replace(/\r\n?/gu,`
+`).replace(/\s+$/u,``).split(`
+`);c[0]=a;let l=c.join(`
+`);if(t===`mol`){if(r||o(s))throw Error(`MOL files cannot carry SDF metadata. Save as SDF first.`);return`${l}\n`}let u=r?i(s,r):s;return`${l}\n${u?`${u}\n\n`:``}$$$$\n`}function m(e,t,n,{initialize:r=!0}={}){let{data:i}=f(e);if(t===`mol`){if(o(i))throw Error(`MOL files cannot carry SDF metadata. Save as SDF first.`);return null}return r||o(i)?a(i,n):null}export{d as i,m as n,u as r,p as t};

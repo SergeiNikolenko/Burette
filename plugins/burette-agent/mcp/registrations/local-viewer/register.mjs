@@ -215,7 +215,7 @@ export async function registerLocalViewer(server) {
         animation: z.record(z.string(), z.unknown()).refine(value => JSON.stringify(value).length <= 4096).optional(),
         exportFormat: z.enum(['svg', 'png', 'pdf', 'tiff']).optional(),
         activeModel: z.number().int().nonnegative().nullable().optional(), controls: z.record(z.string(), z.unknown()).refine(value => JSON.stringify(value).length <= 16384).optional() }).optional(),
-      asset: z.object({ manifest: z.boolean().optional(), path: z.string().max(256).optional(), paths: z.array(z.string().max(256)).min(1).max(64).optional(), offset: z.number().int().nonnegative().optional(), chunkBytes: z.number().int().min(65536).max(524288).optional() }).optional() },
+      asset: z.object({ manifest: z.boolean().optional(), compressed: z.boolean().optional(), path: z.string().max(256).optional(), paths: z.array(z.string().max(256)).min(1).max(64).optional(), offset: z.number().int().nonnegative().optional(), chunkBytes: z.number().int().min(65536).max(524288).optional() }).optional() },
     annotations: { ...annotations, readOnlyHint: false, idempotentHint: false }, _meta: { ui: { visibility: ['app'] } },
   }, input => operation({ operation: 'exchange', ...input }, true));
 }
