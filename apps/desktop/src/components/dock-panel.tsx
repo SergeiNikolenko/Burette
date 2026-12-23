@@ -54,14 +54,14 @@ import { readBrowserDevVirtualTextDocument } from "../lib/browser-dev-documents"
 import { readStructureTextDocument } from "../lib/structure-text";
 import type { TextFileDocument, ViewerDocument, ViewerReloadOptions, XyzrenderControls } from "../types";
 import { isMesoscaleViewerDocument } from "../lib/mesoscale-documents";
+import { StoryMarkdown } from "./story-markdown";
+import { TextFileViewer } from "./text-file-viewer-lazy";
 
 // Chemical Space reaches three.js through chemical-space-3d, and this panel is
 // always mounted, so a static import put that whole stack in the entry chunk.
 const ChemicalSpacePanel = lazy(() => import("./chemical-space-panel").then((module) => ({
   default: module.ChemicalSpacePanel,
 })));
-const TextFileViewer = lazy(() => import("./text-file-viewer").then(module => ({ default: module.TextFileViewer })));
-const StoryMarkdown = lazy(() => import("./story-markdown").then(module => ({ default: module.StoryMarkdown })));
 const JobsPanel = lazy(() => import("./jobs-panel").then(module => ({ default: module.JobsPanel })));
 const InteractionsPanel = lazy(() => import("./interactions-panel").then(module => ({ default: module.InteractionsPanel })));
 const SpectrumInfoPanel = lazy(() => import("./spectrum-viewer").then(module => ({ default: module.SpectrumInfoPanel })));
@@ -478,7 +478,7 @@ export function DockPanelContent({
     if (dockTextDocument) {
       return (
         <div className="dock-viewer">
-          <Suspense fallback={null}><TextFileViewer document={dockTextDocument} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} /></Suspense>
+          <TextFileViewer document={dockTextDocument} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} />
         </div>
       );
     }
@@ -1353,7 +1353,7 @@ function SingleDocumentTextPanel({
       : undefined;
     return (
       <div className="dock-viewer">
-        <Suspense fallback={null}><TextFileViewer document={document} openPaths={openPaths} onStructureSelection={onStructureSelection} sourceEditing={sourceEditingProps} /></Suspense>
+        <TextFileViewer document={document} openPaths={openPaths} onStructureSelection={onStructureSelection} sourceEditing={sourceEditingProps} />
       </div>
     );
   }
@@ -1449,7 +1449,7 @@ function DockingDocumentTextPanel({
       </Tabs>
       {document ? (
         <div className="dock-viewer">
-          <Suspense fallback={null}><TextFileViewer document={document} openPaths={openPaths} onStructureSelection={onStructureSelection} /></Suspense>
+          <TextFileViewer document={document} openPaths={openPaths} onStructureSelection={onStructureSelection} />
         </div>
       ) : (
         <div className="dock-content dock-content-empty">
@@ -1609,7 +1609,7 @@ function StructureStoryPanel({ story, documentId, visible }: { story: StructureS
           </div>
           {story.source !== "mvs" && <p className="structure-story-file" title={story.fileName}>{story.fileName}</p>}
           {story.descriptionFormat === "markdown" ? (
-            <Suspense fallback={null}><StoryMarkdown text={story.summary} images={story.images} /></Suspense>
+            <StoryMarkdown text={story.summary} images={story.images} />
           ) : (
             <p className="structure-story-summary">{story.summary}</p>
           )}

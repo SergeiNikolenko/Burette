@@ -17,13 +17,14 @@ const { createRoot } = await import("react-dom/client");
 const { OpenInEditorMenu } = await import("../apps/desktop/src/components/open-in-editor-menu");
 const calls: string[] = [];
 let navigationItems: unknown[] = [];
+let notifyMenuOpen: ((open: boolean) => void) | null = null;
 const listChemicalEditorTargets = async (path: string) => { calls.push(path); return []; };
 const container = document.createElement("div");
 document.body.append(container);
 const root = createRoot(container);
 const render = async (path: string) => act(async () => root.render(createElement(OpenInEditorMenu, {
   presentation: "file-header",
-  navigation: (items: unknown[]) => { navigationItems = items; return null; },
+  navigation: (items: unknown[], onOpenChange: (open: boolean) => void) => { navigationItems = items; notifyMenuOpen = onOpenChange; return null; },
   state: { activeDocument: { path, title: "Sketch" }, preferences: { openInDefaultDestination: "auto" }, sidebarProjects: [] } as any,
   // Panel changes may recreate callbacks as well as the surrounding object.
   actions: { listChemicalEditorTargets: (value: string) => listChemicalEditorTargets(value), toggleDock() {} } as any,
@@ -33,6 +34,9 @@ try {
   const icon = container.querySelector('.workspace-file-open-primary img')?.getAttribute('src');
   assert.ok(icon);
   assert.ok(navigationItems.length > 0, "Saved files expose application actions in navigation");
+  assert.deepEqual(calls, [], "Closed menu must defer application discovery on initial load");
+  assert.equal(iconRequests.length, 1, "Closed menu must only request the visible trigger icon");
+  await act(async () => { notifyMenuOpen?.(true); });
   for (let i = 0; i < 10; i++) await render("/authorized/pose.sdf");
   assert.deepEqual(calls, ["/authorized/pose.sdf"], "Rerenders must not rediscover applications");
   assert.equal(container.querySelector('.workspace-file-open-primary img')?.getAttribute('src'), icon);

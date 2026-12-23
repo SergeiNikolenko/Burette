@@ -1,10 +1,6 @@
-import { Suspense, lazy } from "react";
 import { findIndexedDocument } from "../document-index";
 import { definePageKind } from "./types";
-
-const TextFileViewer = lazy(() => import("../../text-file-viewer").then((module) => ({
-  default: module.TextFileViewer,
-})));
+import { TextFileViewer } from "../../text-file-viewer-lazy";
 
 export type TextFileLocation = { kind: "text-file"; documentId?: string; path: string };
 
@@ -18,9 +14,7 @@ export const textFileKind = definePageKind<"text-file", TextFileLocation>({
   Component: ({ location, state, actions }) => {
     const document = findIndexedDocument(state.textDocuments, location);
     return document ? (
-      <Suspense fallback={null}>
-        <TextFileViewer document={document} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} />
-      </Suspense>
+      <TextFileViewer document={document} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} />
     ) : null;
   },
   keepAlive: true,

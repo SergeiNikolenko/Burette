@@ -3131,7 +3131,10 @@ assert.match(ketcherKind, /draftKet: typeof data\.draftKet === "string" \? data\
 assert.match(ketcherKind, /draftMolfile: typeof data\.draftMolfile === "string" \? data\.draftMolfile : undefined/);
 assert.match(ketcherKind, /serialize: \(location\) => location\.draftKet\?\.trim\(\) \|\| location\.draftMolfile\?\.trim\(\)/);
 assert.match(ketcherPage, /import \{ resolveThemeMode, useSystemThemeMode \} from "\.\.\/lib\/theme";/);
-assert.match(ketcherPage, /const \[editorHasActivated, setEditorHasActivated\] = useState\(false\)/);
+assert.match(
+  ketcherPage,
+  /const \[editorHasActivated, setEditorHasActivated\] = useState\(\s*\(\) => Boolean\(isActive && typeof window !== "undefined" && window\.BuretteMcpWorkspace\),\s*\)/,
+);
 assert.match(ketcherPage, /const KETCHER_ZOOM_LEVELS = \[0\.2, 0\.3, 0\.4, 0\.5, 0\.6, 0\.7, 0\.8, 0\.9, 1, 1\.1, 1\.2, 1\.3, 1\.4, 1\.5, 1\.7, 2, 2\.5, 3, 3\.5, 4\] as const;/);
 assert.match(ketcherPage, /const DEFAULT_KETCHER_ZOOM = 1;/);
 assert.match(ketcherPage, /const KETCHER_EXPORT_TIMEOUT_MS = 15000;/);

@@ -45,10 +45,11 @@ function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void
   </ShortcutTooltip>;
 }
 
-export function NativeWorkspaceMenu({ state, actions, onShowSidebar, fileItems = [] }: Props & {
+export function NativeWorkspaceMenu({ state, actions, onShowSidebar, fileItems = [], onOpenChange }: Props & {
   fileItems?: MenuItemSpec[];
   /** Expanded workspaces own a sidebar; compact cards list pages in a menu. */
   onShowSidebar?: () => void;
+  onOpenChange?: (open: boolean) => void;
 }) {
   if (onShowSidebar) return <SidebarToggle open={false} onToggle={onShowSidebar} />;
   const pages = openPages(state);
@@ -64,7 +65,7 @@ export function NativeWorkspaceMenu({ state, actions, onShowSidebar, fileItems =
       })),
     ] : []),
   ];
-  return <RadixDropdownMenu items={items} align="start" trigger={<ShortcutTooltip label="Workspace pages"><button type="button" className="chrome-button native-sidebar-toggle"
+  return <RadixDropdownMenu items={items} align="start" onOpenChange={onOpenChange} trigger={<ShortcutTooltip label="Workspace pages"><button type="button" className="chrome-button native-sidebar-toggle"
     aria-label="Workspace pages"><SidebarLeftHidden size={18} aria-hidden /></button></ShortcutTooltip>} />;
 }
 

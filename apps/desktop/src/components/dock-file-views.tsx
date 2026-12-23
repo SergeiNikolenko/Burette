@@ -5,9 +5,9 @@ import type { ShellActions, ShellViewState } from "./types";
 import { estimatedSceneBytes } from "./editor-area/scene-residency";
 import type { ViewerDocument } from "../types";
 import { ViewerFrame } from "./editor-area/viewer-frame";
+import { TextFileViewer } from "./text-file-viewer-lazy";
 
 const DocumentSurface = lazy(() => import("./document-page").then(module => ({ default: module.DocumentSurface })));
-const TextFileViewer = lazy(() => import("./text-file-viewer").then(module => ({ default: module.TextFileViewer })));
 const SpectrumViewer = lazy(() => import("./spectrum-viewer").then(module => ({ default: module.SpectrumViewer })));
 
 // Only visited files mount. Stable order keeps iframe documents, cameras, table
@@ -48,7 +48,7 @@ export function DockFileViews({ entries, activeKey, textViews, state, actions, r
         : entry.kind === "media" ? <Suspense fallback={null}><DocumentSurface path={entry.path} /></Suspense>
         : document?.renderer === "spectrum" ? <Suspense fallback={null}><SpectrumViewer document={document} embedded /></Suspense>
         : document ? <DockStructureView document={document} visible={visible && selected} />
-        : textDocument ? <Suspense fallback={null}><TextFileViewer document={textDocument} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} /></Suspense>
+        : textDocument ? <TextFileViewer document={textDocument} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} />
         : null}
     </div>;
   })}</>;

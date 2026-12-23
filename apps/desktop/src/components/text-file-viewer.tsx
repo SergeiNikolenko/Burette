@@ -37,10 +37,12 @@ export function TextFileViewer({
   openPaths,
   onStructureSelection,
   sourceEditing,
+  bareStage = false,
 }: {
   document: TextFileDocument;
   openPaths?: MarkdownOpenPaths;
   onStructureSelection?: (document: TextFileDocument, selection: TextStructureSelection | null) => void;
+  bareStage?: boolean;
   sourceEditing?: {
     sessionId?: string;
     viewState?: SourceEditorViewState;
@@ -350,8 +352,8 @@ export function TextFileViewer({
     requestContextualGuide("source-edit", toolbarRef.current);
   }, [editable]);
 
-  return (
-    <div className="text-file-stage">
+  const stageContent = (
+    <>
       <div className="min-w-0">
       <div className="text-file-toolbar" ref={toolbarRef}>
         <div className="text-file-title">
@@ -421,8 +423,9 @@ export function TextFileViewer({
       ) : (
         <div ref={parentRef} className="text-file-editor" />
       )}
-    </div>
+    </>
   );
+  return bareStage ? stageContent : <div className="text-file-stage">{stageContent}</div>;
 }
 
 function baseLanguageSupport(document: TextFileDocument): Extension {

@@ -24,7 +24,7 @@ type ActiveFile = {
   label: string;
 };
 
-export function OpenInEditorMenu({ state, actions, presentation = "chrome", navigation }: { state: ShellViewState; actions: ShellActions; presentation?: "chrome" | "file-header"; navigation?: (items: MenuItemSpec[]) => ReactNode }) {
+export function OpenInEditorMenu({ state, actions, presentation = "chrome", navigation }: { state: ShellViewState; actions: ShellActions; presentation?: "chrome" | "file-header"; navigation?: (items: MenuItemSpec[], onOpenChange: (open: boolean) => void) => ReactNode }) {
   const activeFile = useMemo(() => activeFileFromState(state), [state]);
   const compressed = useCompressedSource(activeFile?.path ?? null);
   const original = useImportedOriginal(state.activeDocument?.path === activeFile?.path ? state.activeDocument?.id ?? null : null);
@@ -121,7 +121,7 @@ export function OpenInEditorMenu({ state, actions, presentation = "chrome", navi
     ];
   }, [actions, activeFile, filePath, defaultApplicationIconUrl, finderIconUrl, loading, targets, nativeIcons, state.preferences.openInDefaultDestination]);
 
-  if (!activeFile) return navigation ? <header className="workspace-file-header" aria-label="Workspace">{navigation([])}</header> : null;
+  if (!activeFile) return navigation ? <header className="workspace-file-header" aria-label="Workspace">{navigation([], handleMenuOpenChange)}</header> : null;
   if (download && presentation !== "file-header") return download;
   if (!filePath && presentation !== "file-header") return null;
 
@@ -136,7 +136,7 @@ export function OpenInEditorMenu({ state, actions, presentation = "chrome", navi
   const label = openDestinationLabel(state.preferences.openInDefaultDestination, preferredTarget);
   if (presentation === "file-header") {
     const renderer = state.activeDocument?.renderer;
-    return <WorkspaceFileHeader navigation={navigation?.(items)} activeFile={activeFile} fileAction={download}
+    return <WorkspaceFileHeader navigation={navigation?.(items, handleMenuOpenChange)} activeFile={activeFile} fileAction={download}
       bandDocumentId={renderer === "molstar" || renderer === "xyzrender-external" ? state.activeDocument?.id ?? null : null}
       fileActionsAvailable={Boolean(filePath)}
       rightDockOpen={state.rightDockOpen}
