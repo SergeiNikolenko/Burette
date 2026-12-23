@@ -151,7 +151,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
                     // preview showed the first megabyte of atom lines with nothing to
                     // say the molecular preview had been skipped, which reads as a
                     // broken preview. Let the outer handler render the real reason.
-                    if Self.deservesExplicitPreviewError(error) { throw error }
+                    if Self.deservesExplicitPreviewError(error)
+                        || Self.shouldAllowSystemFallback(for: error, fileExtension: Self.structurePathExtension(for: url)) {
+                        throw error
+                    }
                     result = try Self.buildTextFallbackPreviewResult(for: url, requestID: requestID.uuidString, originalError: error)
                 }
                 DispatchQueue.main.async { [weak self] in
@@ -641,7 +644,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     }
 
     private static func resetLogFiles() {
-        for url in logURLs { try? FileManager.default.removeItem(at: url) }
+        let urls = logURLs
+        logWriteQueue.async {
+            for url in urls { try? FileManager.default.removeItem(at: url) }
+        }
     }
 
     private static func writeLogLine(_ line: String) {

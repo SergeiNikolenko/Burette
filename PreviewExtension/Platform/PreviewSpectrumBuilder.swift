@@ -329,29 +329,51 @@ extension PreviewViewController {
         metadata: [String: String]
     ) -> QuickLookSpectrum {
         let finitePeaks = peaks.filter { $0.x.isFinite && $0.y.isFinite }
+        let plottedPeaks = boundedSpectrumPeaks(finitePeaks, limit: 4_000)
         let normalizedPeaks = normalizeSpectrumPeaks(finitePeaks)
-        let annotatedCount = normalizedPeaks.filter { ($0.label?.isEmpty == false) || !$0.annotations.isEmpty }.count
+        let annotatedCount = finitePeaks.filter { ($0.label?.isEmpty == false) || !$0.annotations.isEmpty }.count
         let sortedTopPeaks = normalizedPeaks.sorted { $0.y > $1.y }.prefix(8)
         let topFormulas = Array(NSOrderedSet(array: sortedTopPeaks.compactMap { $0.label }).compactMap { $0 as? String }).prefix(10)
-        let mzValues = normalizedPeaks.map(\.x)
+        let mzValues = finitePeaks.map(\.x)
         let tic = finitePeaks.reduce(0) { $0 + max(0, $1.y) }
         let basePeak = normalizedPeaks.max { $0.y < $1.y }
+        var summary = [
+            QuickLookSpectrumMetric(label: "Base peak", value: basePeak.map { "\(formatNumber($0.x, decimals: 4)) · \(formatNumber($0.y, decimals: 4))" } ?? "n/a"),
+            QuickLookSpectrumMetric(label: "m/z range", value: mzValues.min().flatMap { minMz in mzValues.max().map { "\(formatNumber(minMz, decimals: 1))-\(formatNumber($0, decimals: 1))" } } ?? "n/a"),
+            QuickLookSpectrumMetric(label: "TIC", value: formatNumber(tic, decimals: 4)),
+            QuickLookSpectrumMetric(label: "Annotated", value: "\(annotatedCount)/\(finitePeaks.count)")
+        ]
+        if plottedPeaks.count < finitePeaks.count {
+            summary.append(QuickLookSpectrumMetric(label: "Displayed", value: "\(plottedPeaks.count)/\(finitePeaks.count) peaks"))
+        }
         let primary = QuickLookSpectrumDocument(
             id: "spectrum-1",
             title: title,
             xLabel: "m/z",
-            yLabel: "Relative intensity",
-            peaks: normalizedPeaks,
-            summary: [
-                QuickLookSpectrumMetric(label: "Base peak", value: basePeak.map { "\(formatNumber($0.x, decimals: 4)) · \(formatNumber($0.y, decimals: 4))" } ?? "n/a"),
-                QuickLookSpectrumMetric(label: "m/z range", value: mzValues.min().flatMap { minMz in mzValues.max().map { "\(formatNumber(minMz, decimals: 1))-\(formatNumber($0, decimals: 1))" } } ?? "n/a"),
-                QuickLookSpectrumMetric(label: "TIC", value: formatNumber(tic, decimals: 4)),
-                QuickLookSpectrumMetric(label: "Annotated", value: "\(annotatedCount)/\(normalizedPeaks.count)")
-            ],
+            yLabel: "Intensity",
+            peaks: plottedPeaks,
+            summary: summary,
             topPeaks: Array(sortedTopPeaks),
             fragmentFormulas: Array(topFormulas)
         )
         return QuickLookSpectrum(format: format, title: title, primary: primary, metadata: metadata)
+    }
+
+    private static func boundedSpectrumPeaks(_ peaks: [QuickLookSpectrumPeak], limit: Int) -> [QuickLookSpectrumPeak] {
+        guard peaks.count > limit else { return peaks }
+        var selectedIndices = Set<Int>()
+        for (index, peak) in peaks.enumerated() where (peak.label?.isEmpty == false) || !peak.annotations.isEmpty {
+            selectedIndices.insert(index)
+            if selectedIndices.count >= limit { break }
+        }
+        if selectedIndices.count < limit {
+            let remaining = peaks.indices
+                .filter { !selectedIndices.contains($0) }
+                .sorted { peaks[$0].y > peaks[$1].y }
+                .prefix(limit - selectedIndices.count)
+            selectedIndices.formUnion(remaining)
+        }
+        return selectedIndices.sorted().map { peaks[$0] }
     }
 
     private static func normalizeSpectrumPeaks(_ peaks: [QuickLookSpectrumPeak]) -> [QuickLookSpectrumPeak] {
@@ -818,7 +840,7 @@ extension PreviewViewController {
                 const y = sy(peak.y);
                 const cls = `${peak.label ? 'peak' : 'peak unannotated'}${index === selected ? ' selected' : ''}`;
                 const item = rectBar(x - barWidth / 2, y, barWidth, height - pad.bottom - y, cls);
-                item.addEventListener('click', (event) => { event.stopPropagation(); selectPeak(index); });
+                item.dataset.peakIndex = String(index);
                 if (index === selected) {
                   const ring = document.createElementNS(ns, 'circle');
                   ring.setAttribute('cx', x);
@@ -831,7 +853,14 @@ extension PreviewViewController {
                   text(x, Math.max(12, y - 7), fmt(peak.x, 1), 'peak-label');
                 }
               });
-              svg.onclick = () => { selected = -1; renderPlot(); renderRows(); };
+              svg.onclick = (event) => {
+                const target = event.target && event.target.closest ? event.target.closest('rect[data-peak-index]') : null;
+                if (target) {
+                  const idx = Number(target.dataset.peakIndex);
+                  if (Number.isInteger(idx)) { selectPeak(idx); return; }
+                }
+                selected = -1; renderPlot(); renderRows();
+              };
             }
             normalizeInput.addEventListener('change', renderPlot);
             topLabelsInput.addEventListener('change', renderPlot);

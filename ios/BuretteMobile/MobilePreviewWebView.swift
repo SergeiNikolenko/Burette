@@ -134,6 +134,7 @@ struct MobilePreviewWebView: UIViewRepresentable {
 
         private var pendingActionID: UUID?
         private var pendingContextCommandID: UUID?
+        private var activeNavigation: WKNavigation?
         private var desiredAction: MobileMolstarControlAction?
         private var desiredContextCommand: MobileMolstarContextMenuCommand?
         private var appliedActionID: UUID?
@@ -196,11 +197,12 @@ struct MobilePreviewWebView: UIViewRepresentable {
                         self.runtimeDirectories.append(preview.indexURL.deletingLastPathComponent())
                         self.pageURL = preview.indexURL
                         self.readAccessURL = preview.readAccessURL
-                        webView.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)
+                        self.activeNavigation = webView.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)
                         self.status.wrappedValue = "Loading \(document.displayName) (\(style.displayName))"
                         self.appendLog(kind: .status, message: self.status.wrappedValue)
                     case .failure(let error):
                         let message = error.localizedDescription
+                        self.activeNavigation = nil
                         self.status.wrappedValue = ""
                         self.lastError.wrappedValue = message
                         self.appendLog(kind: .error, message: message)
@@ -283,10 +285,12 @@ struct MobilePreviewWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            guard navigation == nil || navigation === activeNavigation else { return }
             handleNavigationFailure(error)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            guard navigation == nil || navigation === activeNavigation else { return }
             handleNavigationFailure(error)
         }
 

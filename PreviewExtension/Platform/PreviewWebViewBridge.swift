@@ -371,7 +371,10 @@ extension PreviewViewController {
     }
 
     private func setXyzrenderControlsOverride(_ value: [String: Any]) {
-        let normalized = PreviewExternalXyzrenderWorker.normalizedControls(value)
+        var safeValue = value
+        safeValue.removeValue(forKey: "customConfigPath")
+        safeValue.removeValue(forKey: "extraArguments")
+        let normalized = PreviewExternalXyzrenderWorker.normalizedControls(safeValue)
         guard NSDictionary(dictionary: xyzrenderControlsOverride ?? [:]).isEqual(to: normalized) == false
             || rendererOverride != BuretteRendererMode.xyzrenderExternal else { return }
         xyzrenderControlsOverride = normalized

@@ -1986,68 +1986,182 @@ private struct MobileSDFMoleculeThumbnail: View {
     }
 }
 
-private struct MobileRDKitMoleculeView: UIViewRepresentable {
-    let molblock: String
-    let darkMode: Bool
+@MainActor
+private final class MobileRDKitSharedRenderer: NSObject, WKNavigationDelegate {
+    static let shared = MobileRDKitSharedRenderer()
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
+    private let cache = NSCache<NSString, UIImage>()
+    private var webView: WKWebView?
+    private var readAccessURL: URL?
+    private var isLoaded = false
+    private var isLoading = false
+    private var loadWaiters: [CheckedContinuation<Void, Error>] = []
+    private var renderQueue: Task<Void, Never>?
+
+    private override init() {
+        super.init()
+        cache.countLimit = 128
     }
 
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
-        webView.scrollView.backgroundColor = .clear
-        webView.scrollView.isScrollEnabled = false
-        webView.scrollView.bounces = false
-        webView.isUserInteractionEnabled = false
-        return webView
+    func cachedImage(molblock: String, darkMode: Bool) -> UIImage? {
+        cache.object(forKey: cacheKey(molblock: molblock, darkMode: darkMode))
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        guard context.coordinator.molblock != molblock || context.coordinator.darkMode != darkMode else { return }
-        context.coordinator.molblock = molblock
-        context.coordinator.darkMode = darkMode
-        let generation = UUID()
-        context.coordinator.generation = generation
-        let molblock = molblock
-        let darkMode = darkMode
-        let coordinator = context.coordinator
-        MobilePreviewRuntime.preparationQueue.async { [weak webView, weak coordinator] in
-            let result = Result {
-                try MobilePreviewRuntime.buildRDKitCard(molblock: molblock, darkMode: darkMode)
+    func render(molblock: String, darkMode: Bool) async -> UIImage? {
+        let key = cacheKey(molblock: molblock, darkMode: darkMode)
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        let previous = renderQueue
+        let task = Task<UIImage?, Never> { @MainActor in
+            _ = await previous?.value
+            if let cached = self.cache.object(forKey: key) {
+                return cached
             }
-            DispatchQueue.main.async { [weak webView, weak coordinator] in
-                guard let webView, let coordinator, coordinator.generation == generation else { return }
-                switch result {
-                case .success(let preview):
-                    webView.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)
-                case .failure:
-                    webView.loadHTMLString(Self.unavailableHTML(message: "RDKit assets unavailable"), baseURL: nil)
+            guard !Task.isCancelled else { return nil }
+            do {
+                try await self.ensureLoaded()
+                guard let webView = self.webView else { return nil }
+                let result = try await webView.callAsyncJavaScript(
+                    "return await window.renderMolToPNG(molblock, darkMode);",
+                    arguments: ["molblock": molblock, "darkMode": darkMode],
+                    in: nil,
+                    contentWorld: .page
+                )
+                guard let base64 = result as? String,
+                      !base64.isEmpty,
+                      let data = Data(base64Encoded: base64),
+                      let image = UIImage(data: data, scale: 2.0) else {
+                    return nil
                 }
+                self.cache.setObject(image, forKey: key)
+                return image
+            } catch {
+                return nil
+            }
+        }
+        renderQueue = Task { _ = await task.value }
+        return await task.value
+    }
+
+    private func cacheKey(molblock: String, darkMode: Bool) -> NSString {
+        "\(darkMode ? "1" : "0")|\(molblock.hashValue)|\(molblock.utf8.count)|\(molblock.prefix(48))" as NSString
+    }
+
+    private func ensureLoaded() async throws {
+        if isLoaded, webView != nil { return }
+        if !isLoading {
+            isLoading = true
+            do {
+                let preview = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MobilePreviewRuntime.Preview, Error>) in
+                    MobilePreviewRuntime.preparationQueue.async {
+                        continuation.resume(with: Result { try MobilePreviewRuntime.buildRDKitSharedRenderer() })
+                    }
+                }
+                readAccessURL = preview.readAccessURL
+                if webView == nil {
+                    let configuration = WKWebViewConfiguration()
+                    configuration.websiteDataStore = .nonPersistent()
+                    let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 260, height: 190), configuration: configuration)
+                    view.navigationDelegate = self
+                    webView = view
+                }
+                webView?.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)
+            } catch {
+                failPendingLoads(error)
+                throw error
+            }
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            if isLoaded {
+                continuation.resume()
+            } else {
+                loadWaiters.append(continuation)
             }
         }
     }
 
-    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
-        coordinator.generation = UUID()
-        webView.stopLoading()
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.cancel)
+            return
+        }
+        if url.absoluteString == "about:blank" {
+            decisionHandler(.allow)
+            return
+        }
+        guard url.isFileURL, let readAccessURL else {
+            decisionHandler(.cancel)
+            return
+        }
+        let rootPath = readAccessURL.standardizedFileURL.path
+        let targetPath = url.standardizedFileURL.path
+        decisionHandler((targetPath == rootPath || targetPath.hasPrefix(rootPath + "/")) ? .allow : .cancel)
     }
 
-    private static func unavailableHTML(message: String) -> String {
-        """
-        <!doctype html>
-        <html><body style="margin:0;background:transparent;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;color:#8E8E93;font:600 12px -apple-system">\(MobilePreviewRuntime.escapeHTML(message))</body></html>
-        """
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isLoaded = true
+        isLoading = false
+        let waiters = loadWaiters
+        loadWaiters.removeAll()
+        waiters.forEach { $0.resume() }
     }
 
-    final class Coordinator {
-        var molblock: String?
-        var darkMode: Bool?
-        var generation = UUID()
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failPendingLoads(error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        failPendingLoads(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        self.webView = nil
+        isLoaded = false
+        isLoading = false
+        failPendingLoads(URLError(.cannotLoadFromNetwork))
+    }
+
+    private func failPendingLoads(_ error: Error) {
+        isLoaded = false
+        isLoading = false
+        let waiters = loadWaiters
+        loadWaiters.removeAll()
+        waiters.forEach { $0.resume(throwing: error) }
+    }
+}
+
+private struct MobileRDKitMoleculeView: View {
+    let molblock: String
+    let darkMode: Bool
+
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Text(failed ? "RDKit unavailable" : "RDKit")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .task(id: "\(darkMode ? "1" : "0")|\(molblock)") {
+            if let cached = MobileRDKitSharedRenderer.shared.cachedImage(molblock: molblock, darkMode: darkMode) {
+                image = cached
+                failed = false
+                return
+            }
+            failed = false
+            let rendered = await MobileRDKitSharedRenderer.shared.render(molblock: molblock, darkMode: darkMode)
+            guard !Task.isCancelled else { return }
+            image = rendered
+            failed = rendered == nil
+        }
     }
 }
 

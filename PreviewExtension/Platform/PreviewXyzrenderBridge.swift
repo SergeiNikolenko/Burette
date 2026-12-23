@@ -1045,6 +1045,7 @@ enum PreviewExternalXyzrenderWorker {
     private static func sanitizedExtraArguments(_ value: String, stripFieldArguments: Bool = false) -> [String] {
         var blockedValueFlags = Set(["-o", "--output", "-go", "--gif-output", "--config", "--ref"])
         var blocked = blockedValueFlags
+        let blockedLongValueFlags = ["--output", "--gif-output", "--config", "--ref"]
         var blockedValueCounts: [String: Int] = [:]
         blocked.insert("--hull")
         [
@@ -1061,7 +1062,7 @@ enum PreviewExternalXyzrenderWorker {
             blocked.insert($0)
             blockedValueFlags.insert($0)
         }
-        ["--pore", "--hull-edge", "--no-hull-edge"].forEach { blocked.insert($0) }
+        ["--pore", "--hull-edge", "--no-hull-edge", "-k", "-I", "--interactive", "--gif-rot", "--gif-bounce", "--gif-trj", "--gif-ts", "--gif-diffuse"].forEach { blocked.insert($0) }
         if stripFieldArguments {
             ["--esp", "--nci-surf", "--iso", "--opacity", "--surface-style", "--dens-color", "--cmap-palette"].forEach {
                 blocked.insert($0)
@@ -1078,11 +1079,31 @@ enum PreviewExternalXyzrenderWorker {
                 skipNext -= 1
                 continue
             }
+            if token == "--" { continue }
             if blocked.contains(token) {
                 skipNext = blockedValueCounts[token] ?? (blockedValueFlags.contains(token) ? 1 : 0)
                 continue
             }
             if blocked.contains(where: { token.hasPrefix($0 + "=") }) { continue }
+            if token.hasPrefix("-"), !token.hasPrefix("--"), token.count > 1 {
+                let cluster = token.dropFirst()
+                if cluster.contains(where: { $0 == "o" || $0 == "g" || $0 == "k" || $0 == "I" }) {
+                    if cluster.last == "o" || cluster.last == "g" {
+                        skipNext = 1
+                    }
+                    continue
+                }
+            }
+            if token.hasPrefix("--") {
+                let optionName = token.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? token
+                if optionName == "--gif" || optionName.hasPrefix("--gif-") { continue }
+                if optionName.count >= 3, let matched = blocked.first(where: { $0.hasPrefix("--") && $0.hasPrefix(optionName) }) {
+                    if !token.contains("=") {
+                        skipNext = blockedValueCounts[matched] ?? ((blockedLongValueFlags.contains(where: { $0.hasPrefix(optionName) }) || blockedValueFlags.contains(matched)) ? 1 : 0)
+                    }
+                    continue
+                }
+            }
             result.append(token)
         }
         return result

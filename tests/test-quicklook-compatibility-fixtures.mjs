@@ -53,10 +53,13 @@ assert.match(previewController, /"autoFocusStructure": true/);
 // the raw-text fallback, which rendered the first megabyte of atom lines as if
 // that were the preview - the reported symptom for a 1 GB SDF against a 25 MiB
 // limit.
-assert.match(previewController, /if Self\.deservesExplicitPreviewError\(error\) \{ throw error \}/);
 assert.match(
   previewController,
-  /(?:private )?static func deservesExplicitPreviewError\(_ error: Error\) -> Bool \{[\s\S]*?case \.fileTooLarge, \.couldNotExtractBoundedMaestroPreview:[\s\S]*?return true/u,
+  /if Self\.deservesExplicitPreviewError\(error\)(?:\s*\|\|\s*Self\.shouldAllowSystemFallback\(for: error, fileExtension: Self\.structurePathExtension\(for: url\)\))?\s*\{\s*throw error\s*\}/u,
+);
+assert.match(
+  previewController,
+  /(?:private )?static func deservesExplicitPreviewError\(_ error: Error\) -> Bool \{[\s\S]*?case \.fileTooLarge, \.couldNotExtractBoundedMaestroPreview(?:, \.ubiquitousFileNotDownloaded)?:[\s\S]*?return true/u,
 );
 
 // A collection too large to read in full is previewed from a bounded prefix cut

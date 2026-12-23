@@ -40,7 +40,9 @@ enum MobileViewModeCatalog {
     static let textFormats: Set<String> = structureFormats.subtracting(binaryStructureFormats).union([
         "txt", "csv", "tsv", "smi", "smiles", "dat", "json", "cjson", "xml",
         "mdp", "top", "itp", "key", "par", "prm", "rtf", "str", "log", "out",
-        "com", "inp", "in", "nw", "psi4", "qcin", "vasp", "cube", "cub"
+        "com", "inp", "in", "nw", "psi4", "qcin", "vasp", "cube", "cub",
+        "dwar", "graphml", "edge", "ph4", "mgf", "msp", "ms", "magma",
+        "mzml", "mzxml", "fasta", "xvg", "msj", "rxn", "rdf"
     ])
 
     static func modes(for document: MobilePreviewDocument) -> [MobileViewMode] {

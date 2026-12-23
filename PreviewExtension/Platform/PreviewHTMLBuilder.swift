@@ -265,6 +265,10 @@ extension PreviewViewController {
             window.BuretteDebug = \(showDebugOverlay ? "true" : "false");
             window.BurettePanelControlsVisible = \(preferences.showPanelControls ? "true" : "false");
             window.BuretteCacheBuster = String(Date.now());
+            window.BuretteSdfCollectionURL = '../assets/sdf-collection-scene.js';
+            window.BurettePolymerPickURL = '../assets/polymer-pick.js';
+            window.BuretteSceneMediaURL = '../assets/scene-media.js';
+            window.BuretteAtomDragURL = '../assets/atom-drag.js';
           </script>
           \(rendererAssets)
           <script src="preview-config.js"></script>

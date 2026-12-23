@@ -235,6 +235,9 @@ extension PreviewViewController {
         }
 
         if shouldUseSpectrumPreview(fileExtension: pathExtension, previewPlan: previewPlan, data: structureData, url: url) {
+            if usesBoundedCollectionPreview {
+                throw PreviewError.fileTooLarge(url.lastPathComponent, structureSize, sizeLimit)
+            }
             return try buildSpectrumPreviewResult(
                 for: url,
                 requestID: requestID,
@@ -285,10 +288,16 @@ extension PreviewViewController {
             return gridPreviewResult
         }
         if requiresGridPreview(fileExtension: pathExtension, previewPlan: previewPlan) {
+            if !MoleculeGridFileSupport.canPreview(fileExtension: pathExtension) {
+                throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
+            }
             if !gridFileSupport.supports(fileExtension: pathExtension) {
                 throw PreviewError.gridFileTypeDisabled(pathExtension)
             }
             throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
+        }
+        if usesBoundedCollectionPreview {
+            throw PreviewError.fileTooLarge(url.lastPathComponent, structureSize, sizeLimit)
         }
 
         let structurePreview = try buildStructurePreviewPayload(
@@ -727,28 +736,32 @@ extension PreviewViewController {
             state.structureData = Data("\n".utf8)
             diag("trajectory.pair model=\(nativeTrajectoryPair.modelURL.lastPathComponent) coordinates=\(nativeTrajectoryPair.coordinateURL.lastPathComponent)")
         }
-        let preparedConversion = PreviewStructureTextConverter.convertedData(
-            from: structureData,
-            fileExtension: pathExtension,
-            label: url.lastPathComponent
-        )
-        if pathExtension == "json", preparedConversion == nil {
-            throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
-        }
-        prepareConvertStructurePreviewIfNeeded(
-            state: &state,
-            strategy: structureStrategy,
-            previewPlan: previewPlan,
-            preparedConversion: preparedConversion,
-            pathExtension: pathExtension,
-            diagnostics: &diagnostics
-        )
-        if structureStrategy != .convert,
-           !structureStrategy.requiresPreparedConversion(previewPlan: previewPlan),
-           (state.renderer == BuretteRendererMode.molstar || PreviewStructureTextConverter.shouldPreferConvertedMolstarData(fileExtension: pathExtension)),
-           let convertedStructure = preparedConversion {
-            state.applyConvertedStructure(convertedStructure)
-            diag("molstar.converted=\(pathExtension)-pdb")
+        let preparedConversion = nativeTrajectoryPair == nil
+            ? PreviewStructureTextConverter.convertedData(
+                from: structureData,
+                fileExtension: pathExtension,
+                label: url.lastPathComponent
+            )
+            : nil
+        if nativeTrajectoryPair == nil {
+            if pathExtension == "json", preparedConversion == nil {
+                throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
+            }
+            prepareConvertStructurePreviewIfNeeded(
+                state: &state,
+                strategy: structureStrategy,
+                previewPlan: previewPlan,
+                preparedConversion: preparedConversion,
+                pathExtension: pathExtension,
+                diagnostics: &diagnostics
+            )
+            if structureStrategy != .convert,
+               !structureStrategy.requiresPreparedConversion(previewPlan: previewPlan),
+               (state.renderer == BuretteRendererMode.molstar || PreviewStructureTextConverter.shouldPreferConvertedMolstarData(fileExtension: pathExtension)),
+               let convertedStructure = preparedConversion {
+                state.applyConvertedStructure(convertedStructure)
+                diag("molstar.converted=\(pathExtension)-pdb")
+            }
         }
         let xyzrenderPreset = BuretteXyzrenderPreset.normalize(xyzrenderPresetOverride ?? preferences.xyzrenderPreset)
         let xyzPayload = state.format.molstarFormat == "xyz" && !state.format.isBinary ? makeXYZPayload(from: state.structureData) : nil
@@ -922,7 +935,9 @@ extension PreviewViewController {
             .filter { candidate in
                 // Quick Look cannot download a sibling evicted to iCloud; reading it would block.
                 var info = stat()
-                return lstat(candidate.path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) == 0
+                return lstat(candidate.path, &info) == 0
+                    && (info.st_mode & S_IFMT) == S_IFREG
+                    && (info.st_flags & UInt32(SF_DATALESS)) == 0
             }
         let candidates = Array(Set([url.path] + urls.map(\.path))).map(URL.init(fileURLWithPath:))
         let coordinateURL = trajectoryCoordinateExtensions.contains(sourceExtension)
@@ -1297,7 +1312,7 @@ extension PreviewViewController {
     static func deservesExplicitPreviewError(_ error: Error) -> Bool {
         guard let previewError = error as? PreviewError else { return false }
         switch previewError {
-        case .fileTooLarge, .couldNotExtractBoundedMaestroPreview:
+        case .fileTooLarge, .couldNotExtractBoundedMaestroPreview, .ubiquitousFileNotDownloaded:
             return true
         default:
             return false

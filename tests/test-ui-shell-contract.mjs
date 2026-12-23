@@ -4800,7 +4800,7 @@ assert.match(previewViewController, /let structurePreview = try buildStructurePr
 assert.match(previewViewController, /let structureStrategy = StructurePreviewStrategy\(previewPlan: previewPlan\)/);
 assert.match(previewViewController, /diag\("structure\.strategy=\\\(structureStrategy\.rawValue\)"\)/);
 assert.equal((previewViewController.match(/PreviewStructureTextConverter\.convertedData\(/g) ?? []).length, 1);
-assert.match(previewViewController, /let preparedConversion = PreviewStructureTextConverter\.convertedData\(/);
+assert.match(previewViewController, /let preparedConversion = nativeTrajectoryPair == nil[\s\S]*?PreviewStructureTextConverter\.convertedData\(/);
 assert.match(previewViewController, /prepareConvertStructurePreviewIfNeeded\([\s\S]*strategy: structureStrategy,[\s\S]*preparedConversion: preparedConversion,/);
 assert.match(previewViewController, /strategy\.requiresPreparedConversion\(previewPlan: previewPlan\),[\s\S]*preparedConversion == nil,[\s\S]*strategy\.supportsFallbackRenderer\(BuretteRendererMode\.xyzrenderExternal, previewPlan: previewPlan\)/);
 assert.match(previewViewController, /preferBuiltInParserForDefaultExternalPreviewIfAvailable\([\s\S]*rendererOverride: rendererOverride,[\s\S]*preparedConversion: preparedConversion,/);

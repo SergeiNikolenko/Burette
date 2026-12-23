@@ -184,10 +184,25 @@ extension PreviewViewController {
             let rdkitSource = bundledWebDirectory.appendingPathComponent("rdkit", isDirectory: true)
             if fileManager.fileExists(atPath: rdkitSource.path) {
                 let rdkitDestination = assetsDirectory.appendingPathComponent("rdkit", isDirectory: true)
-                let copied = try copyDirectoryIfNeeded(from: rdkitSource, to: rdkitDestination, fileManager: fileManager)
-                let rdkitWasm = rdkitDestination.appendingPathComponent("RDKit_minimal.wasm")
                 let rdkitWasmScript = rdkitDestination.appendingPathComponent("rdkit-wasm.js")
-                if copied || !fileManager.fileExists(atPath: rdkitWasmScript.path) {
+                var inlinedBytes: Int?
+                let copied = try copyDirectoryIfNeeded(
+                    from: rdkitSource,
+                    to: rdkitDestination,
+                    fileManager: fileManager,
+                    requiresUpdate: !fileManager.fileExists(atPath: rdkitWasmScript.path)
+                ) { stagedDirectory in
+                    let stagedWasm = stagedDirectory.appendingPathComponent("RDKit_minimal.wasm")
+                    let stagedScript = stagedDirectory.appendingPathComponent("rdkit-wasm.js")
+                    let wasmData = try Data(contentsOf: stagedWasm)
+                    try Data("window.BuretteRDKitWasmBase64 = \"\(wasmData.base64EncodedString())\";\n".utf8)
+                        .write(to: stagedScript, options: [.atomic])
+                    inlinedBytes = wasmData.count
+                }
+                if let inlinedBytes {
+                    diagnostics.append("[build] runtime.asset.rdkit.wasm.inlineBytes=\(inlinedBytes)")
+                } else if !fileManager.fileExists(atPath: rdkitWasmScript.path) {
+                    let rdkitWasm = rdkitDestination.appendingPathComponent("RDKit_minimal.wasm")
                     let wasmData = try Data(contentsOf: rdkitWasm)
                     try Data("window.BuretteRDKitWasmBase64 = \"\(wasmData.base64EncodedString())\";\n".utf8)
                         .write(to: rdkitWasmScript, options: [.atomic])
@@ -205,7 +220,16 @@ extension PreviewViewController {
         if renderer == BuretteRendererMode.xyzrenderExternal {
             return ["viewer-runtime.css", "viewer-shell.js", "molstar.css"] + viewerScriptAssets
         }
-        return ["viewer-runtime.css", "viewer-shell.js", "molstar.js", "molstar.css"] + viewerScriptAssets
+        return [
+            "viewer-runtime.css",
+            "viewer-shell.js",
+            "molstar.js",
+            "molstar.css",
+            "sdf-collection-scene.js",
+            "polymer-pick.js",
+            "scene-media.js",
+            "atom-drag.js",
+        ] + viewerScriptAssets
     }
 
     // Loaded in this order by the inline viewer HTML. Keep in sync with the
@@ -255,8 +279,14 @@ extension PreviewViewController {
         return true
     }
 
-    private static func copyDirectoryIfNeeded(from source: URL, to destination: URL, fileManager: FileManager) throws -> Bool {
-        if try directoryExistsAndMatches(source: source, destination: destination, fileManager: fileManager) {
+    private static func copyDirectoryIfNeeded(
+        from source: URL,
+        to destination: URL,
+        fileManager: FileManager,
+        requiresUpdate: Bool = false,
+        prepareStaging: ((URL) throws -> Void)? = nil
+    ) throws -> Bool {
+        if !requiresUpdate, try directoryExistsAndMatches(source: source, destination: destination, fileManager: fileManager) {
             return false
         }
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -266,6 +296,7 @@ extension PreviewViewController {
         try? fileManager.removeItem(at: temporaryURL)
         defer { try? fileManager.removeItem(at: temporaryURL) }
         try fileManager.copyItem(at: source, to: temporaryURL)
+        try prepareStaging?(temporaryURL)
         if fileManager.fileExists(atPath: destination.path) {
             _ = try fileManager.replaceItemAt(destination, withItemAt: temporaryURL)
         } else {

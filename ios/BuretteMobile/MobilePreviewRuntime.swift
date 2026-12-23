@@ -208,7 +208,11 @@ struct MobilePreviewDocument: Identifiable, Hashable {
     var displayName: String { filename }
 
     var fileExtension: String {
-        URL(fileURLWithPath: filename).pathExtension.lowercased()
+        let lowered = filename.lowercased()
+        if lowered.hasSuffix(".mae.gz") {
+            return "maegz"
+        }
+        return URL(fileURLWithPath: filename).pathExtension.lowercased()
     }
 
     var resourceName: String {
@@ -356,7 +360,11 @@ enum MobileImportedDocumentStore {
             }
         }
 
-        let fileName = sourceURL.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawName = sourceURL.lastPathComponent
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "\\", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fileName = String(rawName.drop(while: { $0 == "." }))
         guard !fileName.isEmpty else { throw ImportError.missingFilename }
 
         let destinationURL = uniqueDestinationURL(
@@ -370,6 +378,10 @@ enum MobileImportedDocumentStore {
         coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinationError) { coordinatedURL in
             do {
                 let attributes = try fileManager.attributesOfItem(atPath: coordinatedURL.path)
+                guard (attributes[.type] as? FileAttributeType) == .typeRegular else {
+                    copyError = ImportError.missingFilename
+                    return
+                }
                 if let size = (attributes[.size] as? NSNumber)?.intValue,
                    size > MobilePreviewRuntime.maximumPreviewBytes {
                     copyError = MobilePreviewRuntime.RuntimeError.sampleTooLarge
@@ -632,14 +644,25 @@ struct MobileStructureSummary: Equatable {
 
     private static func parseSDF(document: MobilePreviewDocument, byteCount: Int, text: String) -> MobileStructureSummary {
         let maximumSummaryRecords = 250
-        let rawRecords = text.components(separatedBy: "$$$$")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        let records = rawRecords
-            .prefix(maximumSummaryRecords)
-            .enumerated()
-            .map { index, recordText in sdfRecordSummary(index: index, text: recordText) }
-        let recordCount = max(1, rawRecords.count)
+        var records: [MobileSDFRecordSummary] = []
+        records.reserveCapacity(min(maximumSummaryRecords, 32))
+        var totalRecords = 0
+        var cursor = text.startIndex
+        while cursor < text.endIndex {
+            let delimiterRange = text.range(of: "$$$$", range: cursor..<text.endIndex)
+            let sliceEnd = delimiterRange?.lowerBound ?? text.endIndex
+            let slice = text[cursor..<sliceEnd]
+            if let firstNonWS = slice.firstIndex(where: { !$0.isWhitespace && !$0.isNewline }) {
+                totalRecords += 1
+                if records.count < maximumSummaryRecords {
+                    let trimmed = String(slice[firstNonWS...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    records.append(sdfRecordSummary(index: records.count, text: trimmed))
+                }
+            }
+            guard let nextStart = delimiterRange?.upperBound else { break }
+            cursor = nextStart
+        }
+        let recordCount = max(1, totalRecords)
         let atomCount = records.first?.atomCount ?? 0
         return MobileStructureSummary(
             document: document,
@@ -912,6 +935,103 @@ struct MobilePreviewRuntime {
         return Preview(indexURL: cardURL, readAccessURL: previewsDirectory)
     }
 
+    static func buildRDKitSharedRenderer(fileManager: FileManager = .default) throws -> Preview {
+        guard let webDirectory = Bundle.main.url(forResource: "Web", withExtension: nil) else {
+            throw RuntimeError.missingResource("Web")
+        }
+        let previewsDirectory = try previewsDirectory(fileManager: fileManager)
+        let assetsDirectory = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
+        try stageRDKitWasmScript(in: assetsDirectory, fileManager: fileManager)
+        let cardsDirectory = previewsDirectory.appendingPathComponent("rdkit-cards", isDirectory: true)
+        try fileManager.createDirectory(at: cardsDirectory, withIntermediateDirectories: true)
+        let rendererURL = cardsDirectory.appendingPathComponent("shared-renderer-v1.html")
+        if !fileManager.fileExists(atPath: rendererURL.path) {
+            try Data(rdkitSharedRendererHTML().utf8).write(to: rendererURL, options: [.atomic])
+        }
+        return Preview(indexURL: rendererURL, readAccessURL: previewsDirectory)
+    }
+
+    private static func rdkitSharedRendererHTML() -> String {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta charset="utf-8" />
+          <meta http-equiv="Content-Security-Policy" content="\(rdkitRuntimeCSP)" />
+          <script src="../assets/rdkit/rdkit-wasm.js"></script>
+          <script src="../assets/rdkit/RDKit_minimal.js"></script>
+        </head>
+        <body>
+          <script>
+            let rdkitPromise = null;
+            function base64ToBytes(value) {
+              const binary = atob(value);
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+              return bytes;
+            }
+            function getRDKit() {
+              if (!rdkitPromise) {
+                rdkitPromise = (async () => {
+                  if (!window.initRDKitModule) throw new Error('RDKit unavailable');
+                  const options = { locateFile: () => '../assets/rdkit/RDKit_minimal.wasm' };
+                  if (window.BuretteRDKitWasmBase64) {
+                    options.wasmBinary = base64ToBytes(window.BuretteRDKitWasmBase64);
+                    window.BuretteRDKitWasmBase64 = '';
+                  }
+                  return await window.initRDKitModule(options);
+                })();
+              }
+              return rdkitPromise;
+            }
+            function adaptSVG(svg, darkMode) {
+              if (!darkMode) return svg;
+              return svg
+                .replace(/stroke:#000000/gi, 'stroke:#F5F5F7')
+                .replace(/stroke:#000/gi, 'stroke:#F5F5F7')
+                .replace(/fill:#000000/gi, 'fill:#F5F5F7')
+                .replace(/fill:#000/gi, 'fill:#F5F5F7');
+            }
+            window.renderMolToPNG = async function(molblock, darkMode) {
+              const RDKit = await getRDKit();
+              const mol = RDKit.get_mol(molblock || '');
+              if (!mol || (typeof mol.is_valid === 'function' && !mol.is_valid())) {
+                if (mol && typeof mol.delete === 'function') mol.delete();
+                return '';
+              }
+              let svg = '';
+              try {
+                if (typeof mol.set_new_coords === 'function') mol.set_new_coords();
+                svg = adaptSVG(mol.get_svg(520, 380), Boolean(darkMode));
+              } finally {
+                if (mol && typeof mol.delete === 'function') mol.delete();
+              }
+              return await new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                  try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 520;
+                    canvas.height = 380;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, 520, 380);
+                    ctx.drawImage(img, 0, 0, 520, 380);
+                    const url = canvas.toDataURL('image/png');
+                    resolve(url.startsWith('data:image/png;base64,') ? url.slice('data:image/png;base64,'.length) : '');
+                  } catch (_) {
+                    resolve('');
+                  }
+                };
+                img.onerror = () => resolve('');
+                img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+              });
+            };
+          </script>
+        </body>
+        </html>
+        """
+    }
+
     private static func stageWebAssets(
         from webDirectory: URL,
         into previewsDirectory: URL,
@@ -1145,6 +1265,25 @@ struct MobilePreviewRuntime {
         return previewsDirectory
     }
 
+    private static func detectCIFFormat(data: Data) -> String {
+        let prefix = data.prefix(262_144)
+        let text = (String(data: prefix, encoding: .utf8) ?? String(decoding: prefix, as: UTF8.self)).lowercased()
+        if text.contains("_atom_site.cartn_x") ||
+            text.contains("_atom_site.label_atom_id") ||
+            text.contains("_atom_site.auth_atom_id") ||
+            text.contains("_entity_poly") ||
+            text.contains("_entity_poly_seq") ||
+            text.contains("_struct_asym") ||
+            text.contains("_chem_comp.") ||
+            text.contains("_ma_") ||
+            text.contains("mmcif_ma.dic") ||
+            text.contains("modelcif") ||
+            text.contains("_pdbx_") {
+            return "mmcif"
+        }
+        return "cifCore"
+    }
+
     private static func previewConfigJSON(
         document: MobilePreviewDocument,
         data: Data,
@@ -1155,11 +1294,12 @@ struct MobilePreviewRuntime {
         molstarQuality: MobileMolstarQuality,
         usesMesoscaleViewer: Bool
     ) throws -> String {
+        let resolvedFormat = document.fileExtension == "cif" ? detectCIFFormat(data: data) : document.format
         let xyzFrameCount = document.xyzFrameCount(in: data)
         let trajectoryFrameCount = xyzFrameCount > 1 ? xyzFrameCount : 0
         let payload: [String: Any] = [
-            "format": document.format,
-            "molstarFormat": document.format,
+            "format": resolvedFormat,
+            "molstarFormat": resolvedFormat,
             "binary": document.isBinaryFormat,
             "renderer": "molstar",
             "requestedRenderer": "molstar",
@@ -1322,6 +1462,10 @@ struct MobilePreviewRuntime {
             window.BurettePanelControlsVisible = false;
             window.BuretteCacheBuster = String(Date.now());
             window.BuretteRDKitWasmDataURL = '../assets/rdkit/rdkit-wasm.js';
+            window.BuretteSdfCollectionURL = '../assets/sdf-collection-scene.js';
+            window.BurettePolymerPickURL = '../assets/polymer-pick.js';
+            window.BuretteSceneMediaURL = '../assets/scene-media.js';
+            window.BuretteAtomDragURL = '../assets/atom-drag.js';
           </script>
           <script src="../assets/molstar.js"></script>
           <script src="preview-config.js"></script>

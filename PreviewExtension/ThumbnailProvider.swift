@@ -75,7 +75,9 @@ final class ThumbnailProvider: QLThumbnailProvider {
         }
         let spanX = max(maxX - minX, 0.001)
         let spanY = max(maxY - minY, 0.001)
+        guard spanX.isFinite, spanY.isFinite else { return }
         let scale = min(rect.width / CGFloat(spanX), rect.height / CGFloat(spanY))
+        guard scale.isFinite, scale > 0 else { return }
         let moleculeWidth = CGFloat(spanX) * scale
         let moleculeHeight = CGFloat(spanY) * scale
         let origin = CGPoint(
