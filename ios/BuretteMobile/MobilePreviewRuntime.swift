@@ -1,6 +1,78 @@
 import Foundation
 import CryptoKit
 
+enum MobileFormatRegistry {
+    private struct RegistryDocument: Decodable {
+        let formats: [RegistryFormat]
+    }
+
+    private struct RegistryFormat: Decodable {
+        let extensions: [String]
+        let viewer: RegistryViewer?
+        let preview: RegistryPreview?
+    }
+
+    private struct RegistryViewer: Decodable {
+        let molstarFormat: String
+        let binary: Bool
+    }
+
+    private struct RegistryPreview: Decodable {
+        let formats: RegistryTrajectoryFormats?
+    }
+
+    private struct RegistryTrajectoryFormats: Decodable {
+        let coordinatesBinary: [String]?
+    }
+
+    struct FormatMetadata {
+        let molstarFormat: String
+        let isBinary: Bool
+    }
+
+    private static let fallbackBinaryExtensions: Set<String> = [
+        "molx", "mesozip", "bcif", "mvsx", "mmtf",
+        "ccp4", "mrc", "map", "mtz",
+        "xtc", "trr", "dcd", "nctraj", "nc", "ncdf", "netcdf", "ncrst",
+        "tng", "h5md", "gsd", "trz", "coor", "namdbin"
+    ]
+
+    private static let byExtension: [String: FormatMetadata] = {
+        guard let url = Bundle.main.url(forResource: "preview-formats", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let doc = try? JSONDecoder().decode(RegistryDocument.self, from: data) else {
+            return [:]
+        }
+        var map: [String: FormatMetadata] = [:]
+        for entry in doc.formats {
+            let binaryTrajectory = Set((entry.preview?.formats?.coordinatesBinary ?? []).map { $0.lowercased() })
+            for ext in entry.extensions {
+                let normalized = ext.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard map[normalized] == nil else { continue }
+                if binaryTrajectory.contains(normalized) {
+                    map[normalized] = FormatMetadata(molstarFormat: normalized, isBinary: true)
+                } else if let viewer = entry.viewer {
+                    map[normalized] = FormatMetadata(molstarFormat: viewer.molstarFormat, isBinary: viewer.binary)
+                }
+            }
+        }
+        return map
+    }()
+
+    static func isBinary(fileExtension: String) -> Bool {
+        let normalized = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let entry = byExtension[normalized] {
+            return entry.isBinary
+        }
+        return fallbackBinaryExtensions.contains(normalized)
+    }
+
+    static func molstarFormat(fileExtension: String) -> String? {
+        let normalized = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return byExtension[normalized]?.molstarFormat
+    }
+}
+
 enum MobileThemeSelection: String, CaseIterable, Identifiable {
     case system
     case dark
@@ -144,16 +216,27 @@ struct MobilePreviewDocument: Identifiable, Hashable {
     }
 
     var format: String {
-        switch fileExtension {
+        if let registered = MobileFormatRegistry.molstarFormat(fileExtension: fileExtension) {
+            return registered
+        }
+        return switch fileExtension {
         case "":
             "pdb"
         case "xyzr":
             "xyz"
         case "mesozip":
             "zip"
+        case "ccp4", "mrc", "map":
+            "ccp4"
+        case "bcif":
+            "mmcif"
         default:
             fileExtension
         }
+    }
+
+    var isBinaryFormat: Bool {
+        MobileFormatRegistry.isBinary(fileExtension: fileExtension)
     }
 
     var bundlePath: String {
@@ -180,7 +263,14 @@ struct MobilePreviewDocument: Identifiable, Hashable {
     func xyzFrameCount(bundle: Bundle = .main, frameLimit: Int = .max) -> Int {
         guard fileExtension == "xyz" || fileExtension == "xyzr",
               let url = bundleURL(bundle: bundle),
-              let data = try? MobilePreviewRuntime.readPreviewData(at: url),
+              let data = try? MobilePreviewRuntime.readPreviewData(at: url) else {
+            return 0
+        }
+        return xyzFrameCount(in: data, frameLimit: frameLimit)
+    }
+
+    func xyzFrameCount(in data: Data, frameLimit: Int = .max) -> Int {
+        guard fileExtension == "xyz" || fileExtension == "xyzr",
               let text = String(data: data, encoding: .utf8) else {
             return 0
         }
@@ -274,7 +364,24 @@ enum MobileImportedDocumentStore {
             preferredFilename: fileName,
             fileManager: fileManager
         )
-        try fileManager.copyItem(at: sourceURL, to: destinationURL)
+        var coordinationError: NSError?
+        var copyError: Error?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinationError) { coordinatedURL in
+            do {
+                let attributes = try fileManager.attributesOfItem(atPath: coordinatedURL.path)
+                if let size = (attributes[.size] as? NSNumber)?.intValue,
+                   size > MobilePreviewRuntime.maximumPreviewBytes {
+                    copyError = MobilePreviewRuntime.RuntimeError.sampleTooLarge
+                    return
+                }
+                try fileManager.copyItem(at: coordinatedURL, to: destinationURL)
+            } catch {
+                copyError = error
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        if let copyError { throw copyError }
         return MobilePreviewDocument(filename: destinationURL.lastPathComponent, importedFileURL: destinationURL)
     }
 
@@ -524,12 +631,15 @@ struct MobileStructureSummary: Equatable {
     }
 
     private static func parseSDF(document: MobilePreviewDocument, byteCount: Int, text: String) -> MobileStructureSummary {
-        let records = text.components(separatedBy: "$$$$")
+        let maximumSummaryRecords = 250
+        let rawRecords = text.components(separatedBy: "$$$$")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+        let records = rawRecords
+            .prefix(maximumSummaryRecords)
             .enumerated()
             .map { index, recordText in sdfRecordSummary(index: index, text: recordText) }
-        let recordCount = max(1, records.count)
+        let recordCount = max(1, rawRecords.count)
         let atomCount = records.first?.atomCount ?? 0
         return MobileStructureSummary(
             document: document,
@@ -758,6 +868,7 @@ struct MobilePreviewRuntime {
             .write(to: runtimeDirectory.appendingPathComponent("index.html"), options: [.atomic])
         let configJSON = try previewConfigJSON(
             document: document,
+            data: data,
             byteCount: data.count,
             theme: theme,
             style: style,
@@ -812,7 +923,33 @@ struct MobilePreviewRuntime {
         if !fileManager.fileExists(atPath: assetsDirectory.path) {
             let stagingDirectory = previewsDirectory.appendingPathComponent(".assets-staging-\(UUID().uuidString)", isDirectory: true)
             defer { try? fileManager.removeItem(at: stagingDirectory) }
-            try fileManager.copyItem(at: webDirectory, to: stagingDirectory)
+            try fileManager.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+            let mobileAssetNames = [
+                "molstar.js",
+                "molstar.css",
+                "mesoscale.js",
+                "mesoscale.css",
+                "viewer-runtime.css",
+                "viewer-shell.js",
+                "sdf-collection-scene.js",
+                "polymer-pick.js",
+                "scene-media.js",
+                "atom-drag.js",
+                "measurement-coordinate.js",
+                "rdkit",
+            ] + viewerScriptAssets
+            var copiedAny = false
+            for name in Set(mobileAssetNames) {
+                let source = webDirectory.appendingPathComponent(name)
+                guard fileManager.fileExists(atPath: source.path) else { continue }
+                let destination = stagingDirectory.appendingPathComponent(name)
+                try fileManager.copyItem(at: source, to: destination)
+                copiedAny = true
+            }
+            if !copiedAny {
+                try fileManager.removeItem(at: stagingDirectory)
+                try fileManager.copyItem(at: webDirectory, to: stagingDirectory)
+            }
             try fileManager.moveItem(at: stagingDirectory, to: assetsDirectory)
         }
         return assetsDirectory
@@ -857,6 +994,21 @@ struct MobilePreviewRuntime {
         }
         for stale in sorted.dropFirst(maxOlder) {
             try? fileManager.removeItem(at: stale)
+        }
+        let cardsDirectory = previewsDirectory.appendingPathComponent("rdkit-cards", isDirectory: true)
+        if let cardFiles = try? fileManager.contentsOfDirectory(
+            at: cardsDirectory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ), cardFiles.count > 64 {
+            let sortedCards = cardFiles.sorted { lhs, rhs in
+                let leftDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let rightDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return leftDate > rightDate
+            }
+            for staleCard in sortedCards.dropFirst(64) {
+                try? fileManager.removeItem(at: staleCard)
+            }
         }
     }
 
@@ -995,6 +1147,7 @@ struct MobilePreviewRuntime {
 
     private static func previewConfigJSON(
         document: MobilePreviewDocument,
+        data: Data,
         byteCount: Int,
         theme: MobilePreviewTheme,
         style: MobileMolecularStyle,
@@ -1002,12 +1155,12 @@ struct MobilePreviewRuntime {
         molstarQuality: MobileMolstarQuality,
         usesMesoscaleViewer: Bool
     ) throws -> String {
-        let xyzFrameCount = document.xyzFrameCount()
+        let xyzFrameCount = document.xyzFrameCount(in: data)
         let trajectoryFrameCount = xyzFrameCount > 1 ? xyzFrameCount : 0
         let payload: [String: Any] = [
             "format": document.format,
             "molstarFormat": document.format,
-            "binary": ["molx", "mesozip", "bcif"].contains(document.fileExtension),
+            "binary": document.isBinaryFormat,
             "renderer": "molstar",
             "requestedRenderer": "molstar",
             "allowMolstarFallback": true,

@@ -27,14 +27,20 @@ enum MobileViewModeCatalog {
     /// Formats Mol* can render as an interactive 3D structure.
     static let structureFormats: Set<String> = [
         "pdb", "ent", "pdbqt", "pqr", "cif", "mmcif", "mcif", "bcif",
-        "sdf", "sd", "mol", "mol2", "xyz", "xyzr", "gro", "cube", "cub"
+        "sdf", "sd", "mol", "mol2", "xyz", "xyzr", "gro",
+        "mvsj", "mvsx", "mmtf", "ccp4", "mrc", "map", "mtz",
+        "molj", "molx", "mesozip"
+    ]
+
+    private static let binaryStructureFormats: Set<String> = [
+        "bcif", "mvsx", "mmtf", "ccp4", "mrc", "map", "mtz", "molx", "mesozip"
     ]
 
     /// UTF-8 text-inspectable formats.
-    static let textFormats: Set<String> = structureFormats.union([
+    static let textFormats: Set<String> = structureFormats.subtracting(binaryStructureFormats).union([
         "txt", "csv", "tsv", "smi", "smiles", "dat", "json", "cjson", "xml",
         "mdp", "top", "itp", "key", "par", "prm", "rtf", "str", "log", "out",
-        "com", "inp", "in", "nw", "psi4", "qcin", "vasp"
+        "com", "inp", "in", "nw", "psi4", "qcin", "vasp", "cube", "cub"
     ])
 
     static func modes(for document: MobilePreviewDocument) -> [MobileViewMode] {

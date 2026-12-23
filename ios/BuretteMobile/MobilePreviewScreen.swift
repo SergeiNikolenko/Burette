@@ -83,7 +83,8 @@ struct MobilePreviewScreen: View {
                         .zIndex(15)
                 }
 
-                if let playbackKind,
+                if viewMode != .text,
+                   let playbackKind,
                    activeSheet == nil,
                    !isProjectDrawerOpen {
                     MobilePlaybackBar(kind: playbackKind) { actionName in
@@ -277,17 +278,25 @@ struct MobilePreviewScreen: View {
     }
 
     private func openImportedDocument(from url: URL) {
-        do {
-            let document = try model.importDocument(from: url)
-            selectedProject = .imports
-            currentDocument = document
-            isProjectDrawerOpen = false
-            activeSheet = nil
-            status = "Opening \(document.displayName)"
-            lastError = nil
-        } catch {
-            status = ""
-            lastError = error.localizedDescription
+        status = "Importing \(url.lastPathComponent)…"
+        lastError = nil
+        MobilePreviewRuntime.preparationQueue.async {
+            let result = Result { try MobileImportedDocumentStore.importDocument(from: url) }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let document):
+                    model.registerImportedDocument(document)
+                    selectedProject = .imports
+                    currentDocument = document
+                    isProjectDrawerOpen = false
+                    activeSheet = nil
+                    status = "Opening \(document.displayName)"
+                    lastError = nil
+                case .failure(let error):
+                    status = ""
+                    lastError = error.localizedDescription
+                }
+            }
         }
     }
 
@@ -1818,7 +1827,7 @@ private struct MobileSDFRecordsView: View {
                         }
                     }
                 case .table:
-                    VStack(spacing: 8) {
+                    LazyVStack(spacing: 8) {
                         MobileSDFTableHeader()
                         ForEach(records) { record in
                             MobileSDFTableRow(record: record) {
@@ -2163,32 +2172,6 @@ private struct MobileEmptyStateRow: View {
     }
 }
 
-private struct MobileControlActionButton: View {
-    let title: String
-    let systemImage: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 22)
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .padding(.horizontal, 14)
-            .mobileGlass(cornerRadius: 16, interactive: true)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-    }
-}
-
 private struct StyleOptionButton: View {
     let style: MobileMolecularStyle
     let isSelected: Bool
@@ -2227,28 +2210,7 @@ private struct StyleOptionButton: View {
     }
 }
 
-private struct MobileDoneButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            Button("Done", action: action)
-                .buttonStyle(.glass)
-        } else {
-            Button("Done", action: action)
-        }
-    }
-}
-
 private extension MobileThemeSelection {
-    var preferredColorScheme: ColorScheme? {
-        switch self {
-        case .system: nil
-        case .dark: .dark
-        case .light: .light
-        }
-    }
-
     func resolve(deviceColorScheme: ColorScheme) -> MobilePreviewTheme {
         switch self {
         case .system:
@@ -2368,14 +2330,6 @@ private extension MobileLogEntry.Kind {
         case .error: .red
         case .ready: .green
         case .action: .accentColor
-        }
-    }
-}
-
-private extension Array where Element == MobilePreviewDocument {
-    func sortedByDisplayName() -> [MobilePreviewDocument] {
-        sorted { lhs, rhs in
-            lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
         }
     }
 }

@@ -88,7 +88,9 @@ succeeded.
 
 ## Runtime Resources
 
-The mobile target embeds the web preview assets required by Mol* and RDKit.
+The mobile target embeds `config/preview-formats.json` (for binary and format
+classification) alongside the web preview assets required by Mol* and RDKit
+(staging only the mobile-required web files into the session cache).
 When changing those assets, verify that the built app bundle still contains:
 
 ```text

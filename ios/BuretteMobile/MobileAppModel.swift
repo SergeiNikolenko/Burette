@@ -2,25 +2,6 @@ import Foundation
 import SwiftUI
 import Observation
 
-/// Renderer selection surfaced in Settings. On iPhone only the in-app Mol*
-/// runtime renders live; `xyzrender` is a desktop-only external process, so it
-/// is exposed as an honest, non-live option for parity with the desktop app.
-enum MobileRenderer: String, CaseIterable, Identifiable {
-    case auto
-    case molstar
-    case xyzrender
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .auto: "Auto"
-        case .molstar: "Mol*"
-        case .xyzrender: "xyzrender"
-        }
-    }
-}
-
 /// Mol* quality preset threaded into the preview runtime config.
 enum MobileMolstarQuality: String, CaseIterable, Identifiable {
     case automatic
@@ -81,9 +62,6 @@ final class MobileAppModel {
     var water: MobileWaterRepresentation {
         didSet { persist(water.rawValue, for: Keys.water) }
     }
-    var renderer: MobileRenderer {
-        didSet { persist(renderer.rawValue, for: Keys.renderer) }
-    }
     var molstarQuality: MobileMolstarQuality {
         didSet { persist(molstarQuality.rawValue, for: Keys.quality) }
     }
@@ -101,7 +79,6 @@ final class MobileAppModel {
         theme = MobileThemeSelection(rawValue: defaults.string(forKey: Keys.theme) ?? "") ?? .system
         style = MobileMolecularStyle(rawValue: defaults.string(forKey: Keys.style) ?? "") ?? .illustrative
         water = MobileWaterRepresentation(rawValue: defaults.string(forKey: Keys.water) ?? "") ?? .line
-        renderer = MobileRenderer(rawValue: defaults.string(forKey: Keys.renderer) ?? "") ?? .auto
         molstarQuality = MobileMolstarQuality(rawValue: defaults.string(forKey: Keys.quality) ?? "") ?? .high
         previewBackground = MobilePreviewBackground(rawValue: defaults.string(forKey: Keys.background) ?? "") ?? .matchTheme
         importedDocuments = MobileImportedDocumentStore.loadImportedDocuments()
@@ -112,9 +89,13 @@ final class MobileAppModel {
     @discardableResult
     func importDocument(from url: URL) throws -> MobilePreviewDocument {
         let document = try MobileImportedDocumentStore.importDocument(from: url)
+        registerImportedDocument(document)
+        return document
+    }
+
+    func registerImportedDocument(_ document: MobilePreviewDocument) {
         importedDocuments.removeAll { $0 == document }
         importedDocuments.insert(document, at: 0)
-        return document
     }
 
     func deleteImportedDocument(_ document: MobilePreviewDocument) throws {
@@ -130,7 +111,6 @@ final class MobileAppModel {
         static let theme = "mobile.theme"
         static let style = "mobile.style"
         static let water = "mobile.water"
-        static let renderer = "mobile.renderer"
         static let quality = "mobile.molstarQuality"
         static let background = "mobile.previewBackground"
     }
