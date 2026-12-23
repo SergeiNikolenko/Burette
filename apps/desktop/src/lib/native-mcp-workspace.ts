@@ -23,6 +23,7 @@ declare global {
       sessionId: string;
       initialPaths: string[];
       initialRenderer?: "xyzrender-external";
+      pendingInitialTarget?: boolean;
       restore?: boolean;
       authorizedPaths?: string[];
       storage?: { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void; removeItem: (key: string) => void };
@@ -37,6 +38,7 @@ declare global {
       preparePreview: (html: string) => string;
       /** Resolve a packaged resource through the offline widget transport. */
       asset: (path: string) => Promise<string>;
+      importModule?: <T = unknown>(path: string) => Promise<T>;
       home?: NativeWorkspaceHome;
       readonly annotationDraftCount?: number;
       canAttachAnnotationImage?: boolean;

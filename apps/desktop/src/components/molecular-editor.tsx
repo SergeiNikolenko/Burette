@@ -6,6 +6,16 @@ import { convertStructure, importStructure } from '../lib/molecular-codecs';
 // Hosted cards load the shell from the Burette origin; the frame is staged next
 // to the shell's assets directory. A variable keeps Vite from bundling it.
 const HOSTED_FRAME_CLIENT = '../molecular-frame/molecular-frame.js';
+const EMPTY_KET_DOCUMENT = '{"root":{"nodes":[]}}';
+
+function isEmptyMolfile(molfile: string) {
+  const trimmed = molfile.trim();
+  if (!trimmed) return true;
+  const counts = molfile.split(/\r?\n/u)[3] ?? '';
+  if (/^\s*0\s+0\b/u.test(counts)) return true;
+  if (counts.includes('V3000')) return /M\s+V30\s+COUNTS\s+0\s+0\b/u.test(molfile);
+  return false;
+}
 
 function createEditorApi(frame: MolecularEditor): KetcherEditorApi {
   const changes = new Set<() => void>();
@@ -39,7 +49,7 @@ function createEditorApi(frame: MolecularEditor): KetcherEditorApi {
     cancelPendingImports: () => { importGeneration += 1; },
     setMolecule, setMolfile: setMolecule, addFragment, addMolfileFragment: addFragment,
     containsReaction: () => false,
-    getKet: () => convert('KET'),
+    getKet: () => isEmptyMolfile(frame.editor.getMolfile()) ? Promise.resolve(EMPTY_KET_DOCUMENT) : convert('KET'),
     getMolfile: async format => format === 'v3000' ? convert('Mol', format) : frame.editor.getMolfile(),
     getSmiles: async extended => extended ? convert('ExtendedSmiles') : frame.editor.getSmiles(),
     getExtendedSmiles: () => convert('ExtendedSmiles'),
@@ -55,7 +65,8 @@ function createEditorApi(frame: MolecularEditor): KetcherEditorApi {
     subscribeZoom: listener => subscribe(zooms, listener),
     getCml: () => convert('CML'), getCDXml: () => convert('CDXML'), getCDX: () => convert('CDX'),
     getSmarts: () => convert('DaylightSmarts'), getInchi: withAuxInfo => convert(withAuxInfo ? 'InChIAuxInfo' : 'InChI'), getInChIKey: () => convert('InChIKey'),
-    getRxn: format => convert('Rxn', format), getRdf: format => convert('RDF', format),
+    getRxn: format => isEmptyMolfile(frame.editor.getMolfile()) ? Promise.resolve('') : convert('Rxn', format),
+    getRdf: format => convert('RDF', format),
     getFasta: () => convert('FASTA'), getSequence: () => convert('SEQUENCE'),
     getIdt: () => convert('IDT'), getAxoLabs: () => convert('AXOLABS'),
     setHelm: async () => { throw new Error('HELM editing is not supported by the molecular editor yet.'); },
@@ -79,9 +90,9 @@ export function MolecularEditorView({ onReady, onStatus, onLoadError, onOpenFile
     void (async () => {
       const url = new URL('molecular-frame/molecular-frame.js', document.baseURI).href;
       type EditorModule = { createMolecularEditor: typeof createMolecularEditor };
-      const transport = (window as Window & { BuretteMcpWorkspace?: { importModule: (path: string) => Promise<EditorModule> } }).BuretteMcpWorkspace;
+      const transport = (window as Window & { BuretteMcpWorkspace?: { importModule?: (path: string) => Promise<EditorModule> } }).BuretteMcpWorkspace;
       const hosted = window.BuretteHostedFrameTransport;
-      const sdk: EditorModule = transport
+      const sdk: EditorModule = typeof transport?.importModule === 'function'
         ? await transport.importModule('shell/molecular-frame/molecular-frame.js')
         : await import(/* @vite-ignore */ hosted ? new URL(HOSTED_FRAME_CLIENT, import.meta.url).href : url);
       if (disposed) return;

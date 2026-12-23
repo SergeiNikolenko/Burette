@@ -516,7 +516,9 @@ export class KetcherAgentController {
     const molfile = await this.editor.getMolfile("v2000");
     const counts = molfileCounts(molfile);
     const smiles = await safeEditorExport(() => this.editor.getSmiles?.());
-    const reactionSmiles = await safeEditorExport(() => this.editor.getRxn?.("v2000"));
+    const reactionSmiles = this.editor.containsReaction?.() === false
+      ? ""
+      : await safeEditorExport(() => this.editor.getRxn?.("v2000"));
     const kind = this.editor.containsReaction?.() || Boolean(reactionSmiles?.trim()) ? "reaction" : counts.atomCount > 0 ? "molecule" : "empty";
     return {
       kind,

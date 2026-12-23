@@ -50,3 +50,33 @@ test("hosted loading times out truthfully, stops its spinner and cancels its tim
   }
   expect(cleared).toBe(true);
 });
+
+test("native workspace suppresses home recent-file fetches while an initial target is pending", async () => {
+  let recentCalls = 0;
+  const home = {
+    open: async () => {},
+    search: async () => [],
+    recent: async () => { recentCalls += 1; return []; },
+    ask: async () => {},
+    featured: [],
+  };
+  window.BuretteMcpWorkspace = {
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    initialPaths: ["/tmp/1htb.pdb"],
+    pendingInitialTarget: true,
+    closed: false,
+    theme: "dark",
+    preparePreview: (html: string) => html,
+    asset: async (path: string) => path,
+    home,
+  };
+  const mount = document.createElement("div"); document.body.append(mount); const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<WelcomeScreen actions={{} as ShellActions} />));
+    expect(mount.innerHTML).toBe("");
+    expect(recentCalls).toBe(0);
+  } finally {
+    await act(async () => root.unmount()); mount.remove();
+    delete window.BuretteMcpWorkspace;
+  }
+});

@@ -5,10 +5,10 @@ import type { ShellActions, ShellViewState } from "./types";
 import { estimatedSceneBytes } from "./editor-area/scene-residency";
 import type { ViewerDocument } from "../types";
 import { ViewerFrame } from "./editor-area/viewer-frame";
-import { TextFileViewer } from "./text-file-viewer";
-import { SpectrumViewer } from "./spectrum-viewer";
+import { TextFileViewer } from "./text-file-viewer-lazy";
 
 const DocumentSurface = lazy(() => import("./document-page").then(module => ({ default: module.DocumentSurface })));
+const SpectrumViewer = lazy(() => import("./spectrum-viewer").then(module => ({ default: module.SpectrumViewer })));
 
 // Only visited files mount. Stable order keeps iframe documents, cameras, table
 // filters and image zoom alive when the selected file or panel size changes.
@@ -46,7 +46,7 @@ export function DockFileViews({ entries, activeKey, textViews, state, actions, r
       style={selected ? undefined : { display: "none" }} data-dock-file={entry.key}>
       {textViews[entry.key] ? renderText(entry)
         : entry.kind === "media" ? <Suspense fallback={null}><DocumentSurface path={entry.path} /></Suspense>
-        : document?.renderer === "spectrum" ? <SpectrumViewer document={document} embedded />
+        : document?.renderer === "spectrum" ? <Suspense fallback={null}><SpectrumViewer document={document} embedded /></Suspense>
         : document ? <DockStructureView document={document} visible={visible && selected} />
         : textDocument ? <TextFileViewer document={textDocument} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} />
         : null}

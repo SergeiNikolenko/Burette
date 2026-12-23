@@ -1,6 +1,6 @@
-import { TextFileViewer } from "../../text-file-viewer";
 import { findIndexedDocument } from "../document-index";
 import { definePageKind } from "./types";
+import { TextFileViewer } from "../../text-file-viewer-lazy";
 
 export type TextFileLocation = { kind: "text-file"; documentId?: string; path: string };
 
@@ -13,7 +13,9 @@ export const textFileKind = definePageKind<"text-file", TextFileLocation>({
   description: "Open text file",
   Component: ({ location, state, actions }) => {
     const document = findIndexedDocument(state.textDocuments, location);
-    return document ? <TextFileViewer document={document} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} /> : null;
+    return document ? (
+      <TextFileViewer document={document} openPaths={actions.openPaths} onStructureSelection={actions.selectTextStructure} />
+    ) : null;
   },
   keepAlive: true,
   fromPayload: (data) => (typeof data.path === "string" ? { kind: "text-file", documentId: typeof data.documentId === "string" ? data.documentId : undefined, path: data.path } : null),

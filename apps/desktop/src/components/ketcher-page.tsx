@@ -363,7 +363,9 @@ export function KetcherPage({
   const hostedSeedKeyRef = useRef<string | null>(null);
   const [editorReloadKey, setEditorReloadKey] = useState(0);
   const [dropActive, setDropActive] = useState(false);
-  const [editorHasActivated, setEditorHasActivated] = useState(false);
+  const [editorHasActivated, setEditorHasActivated] = useState(
+    () => Boolean(isActive && typeof window !== "undefined" && window.BuretteMcpWorkspace),
+  );
   const [exportingSketch, setExportingSketch] = useState(false);
   const [hasSketch, setHasSketch] = useState(Boolean(
     location.draftKet?.trim() || location.draftMolfile?.trim(),

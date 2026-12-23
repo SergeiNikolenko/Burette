@@ -22,7 +22,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
 import { ChevronDown, FileBlank, Warning } from "./ui/app-icons";
 import { XyzrenderProperties } from "./xyzrender-properties";
-import { StoryMarkdown } from "./story-markdown";
 import { DockHeader } from "./dock-header";
 import { DockFileViews } from "./dock-file-views";
 import { DockFileTabs } from "./dock-file-tabs";
@@ -39,8 +38,6 @@ import { isTauriRuntime } from "../lib/tauri";
 import type { ShellActions, ShellViewState } from "./types";
 import { showNativeContextMenu } from "./native-context-menu";
 import { ViewerFrame } from "./editor-area/viewer-frame";
-import { TextFileViewer } from "./text-file-viewer";
-import { MarkdownRichViewer } from "./text-file-viewer/markdown-rich-viewer";
 import { useSourceEditing } from "../lib/source-editing/context";
 import { useLogicalSource } from "../lib/science-session/state";
 import { TextDocumentInfoPanel } from "./text-document-info-panel";
@@ -48,26 +45,29 @@ import { FileInfoPanel } from "./file-info-panel";
 import { basename } from "../lib/sidebar-projects";
 import { pathExtension } from "../lib/file-routing";
 import { StructureInfoPanel } from "./structure-info-panel";
-import { JobsPanel } from "./jobs-panel";
-import { InteractionsPanel } from "./interactions-panel";
 import { canMapInteractions } from "../lib/interaction-diagram";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PanelEmptyState } from "./ui/panel-empty-state";
 import { FoldingAnalysisPanel, useFoldingResult } from "./folding-results-panel";
-import { SpectrumInfoPanel, SpectrumPeakTablePanel, SpectrumViewer } from "./spectrum-viewer";
 import { readBrowserDevVirtualTextDocument } from "../lib/browser-dev-documents";
 import { readStructureTextDocument } from "../lib/structure-text";
 import type { TextFileDocument, ViewerDocument, ViewerReloadOptions, XyzrenderControls } from "../types";
 import { isMesoscaleViewerDocument } from "../lib/mesoscale-documents";
-import { MesoscaleScenePanel } from "./mesoscale/mesoscale-scene-panel";
-import { MesoscaleInfoPanel } from "./mesoscale/mesoscale-info-panel";
+import { StoryMarkdown } from "./story-markdown";
+import { TextFileViewer } from "./text-file-viewer-lazy";
 
 // Chemical Space reaches three.js through chemical-space-3d, and this panel is
 // always mounted, so a static import put that whole stack in the entry chunk.
 const ChemicalSpacePanel = lazy(() => import("./chemical-space-panel").then((module) => ({
   default: module.ChemicalSpacePanel,
 })));
+const JobsPanel = lazy(() => import("./jobs-panel").then(module => ({ default: module.JobsPanel })));
+const InteractionsPanel = lazy(() => import("./interactions-panel").then(module => ({ default: module.InteractionsPanel })));
+const SpectrumInfoPanel = lazy(() => import("./spectrum-viewer").then(module => ({ default: module.SpectrumInfoPanel })));
+const SpectrumPeakTablePanel = lazy(() => import("./spectrum-viewer").then(module => ({ default: module.SpectrumPeakTablePanel })));
+const MesoscaleScenePanel = lazy(() => import("./mesoscale/mesoscale-scene-panel").then(module => ({ default: module.MesoscaleScenePanel })));
+const MesoscaleInfoPanel = lazy(() => import("./mesoscale/mesoscale-info-panel").then(module => ({ default: module.MesoscaleInfoPanel })));
 const CollectionChartPanel = lazy(() => import("./collection-chart-panel").then(module => ({ default: module.CollectionChartPanel })));
 // The tool panels pull charts, chemistry and parsers that a plain structure never needs.
 const OrbitalsDockContent = lazy(() => import("./workbench/orbitals-dock-content").then(module => ({ default: module.OrbitalsDockContent })));
@@ -419,7 +419,7 @@ export function DockPanelContent({
   const activeFileEntryKey = mediaPath ? dockMediaId(mediaPath) : activeDockFileEntryKey(effectiveDockDocument, effectiveDockTextDocument, dockTool);
   if (activeTabKind === "scene") {
     return isMesoscaleViewerDocument(dockStructureDocument)
-      ? <MesoscaleScenePanel document={dockStructureDocument} />
+      ? <Suspense fallback={null}><MesoscaleScenePanel document={dockStructureDocument} /></Suspense>
       : <DockEmptyState title="No model selected" />;
   }
   if (activeTabKind === "spectrum") {
@@ -427,7 +427,7 @@ export function DockPanelContent({
     if (area === "bottom" && spectrumDocument) {
       return (
         <div className="dock-viewer">
-          <SpectrumPeakTablePanel document={spectrumDocument} />
+          <Suspense fallback={null}><SpectrumPeakTablePanel document={spectrumDocument} /></Suspense>
         </div>
       );
     }
@@ -518,7 +518,7 @@ export function DockPanelContent({
   }
   if (activeTabKind === "interactions") {
     return dockStructureDocument && canMapInteractions(dockStructureDocument.path)
-      ? <InteractionsPanel key={dockStructureDocument.id} documentId={dockStructureDocument.id} path={dockStructureDocument.path} />
+      ? <Suspense fallback={null}><InteractionsPanel key={dockStructureDocument.id} documentId={dockStructureDocument.id} path={dockStructureDocument.path} /></Suspense>
       : <DockEmptyState title="No complex open" action={{ label: "Open structures", run: () => void actions.chooseFiles() }} />;
   }
   if (activeTabKind === "inspector") {
@@ -530,8 +530,8 @@ export function DockPanelContent({
       const path = state.activeTab.location.path;
       return <FileInfoPanel file={{ path, title: basename(path), extension: pathExtension(path) }} actions={actions} />;
     }
-    if (dockStructureDocument?.renderer === "spectrum") return <SpectrumInfoPanel document={dockStructureDocument} />;
-    if (isMesoscaleViewerDocument(dockStructureDocument)) return <MesoscaleInfoPanel document={dockStructureDocument} />;
+    if (dockStructureDocument?.renderer === "spectrum") return <Suspense fallback={null}><SpectrumInfoPanel document={dockStructureDocument} /></Suspense>;
+    if (isMesoscaleViewerDocument(dockStructureDocument)) return <Suspense fallback={null}><MesoscaleInfoPanel document={dockStructureDocument} /></Suspense>;
     return (
       <StructureInfoPanel
         document={dockStructureDocument}
@@ -618,7 +618,7 @@ export function DockPanelContent({
   if (activeTabKind === "jobs") {
     return (
       <div className="dock-content">
-        <JobsPanel state={state} actions={actions} />
+        <Suspense fallback={null}><JobsPanel state={state} actions={actions} /></Suspense>
         {dockDrops.length ? <DockDropList items={dockDrops} actions={actions} emptyLabel="" /> : null}
       </div>
     );

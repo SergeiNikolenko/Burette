@@ -606,7 +606,7 @@ function WorkspaceAppLayout({
               {/* The plugin's file header leads the content column, so an open
                   sidebar never sits under it. */}
               {window.BuretteMcpWorkspace && !nativeWorkspaceChrome ? <OpenInEditorMenu state={layoutState} actions={actions} presentation="file-header"
-                navigation={sidebarVisible ? undefined : items => <NativeWorkspaceMenu fileItems={items} state={layoutState} actions={actions}
+                navigation={sidebarVisible ? undefined : (items, onOpenChange) => <NativeWorkspaceMenu fileItems={items} onOpenChange={onOpenChange} state={layoutState} actions={actions}
                   onShowSidebar={nativeExpanded ? () => setNativeNavigationOpen(true) : undefined} />} /> : null}
               <ResizablePanelGroup
                 orientation="vertical"

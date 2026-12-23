@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -14,7 +14,10 @@ import { Kbd } from "@/components/ui/kbd";
 import { isHostedMcpWidget } from "@/lib/hosted-mcp-widget";
 import { defaultShortcutLabel } from "@/lib/keyboard-shortcuts";
 import type { ShellActions } from "../types";
-import { NativeWorkspaceHome } from "./native-workspace-home";
+
+const NativeWorkspaceHome = lazy(() => import("./native-workspace-home").then((module) => ({
+  default: module.NativeWorkspaceHome,
+})));
 
 function HostedStructurePending() {
   const [timedOut, setTimedOut] = useState(false);
@@ -44,9 +47,12 @@ const subscribeHostedHome = (listener: () => void) => {
 
 export function WelcomeScreen({ actions, isActive = true }: { actions: ShellActions; isActive?: boolean }) {
   const hostedHome = useSyncExternalStore(subscribeHostedHome, () => window.BuretteHostedAppBridge?.home);
-  if (isHostedMcpWidget()) return hostedHome ? <NativeWorkspaceHome actions={actions} home={hostedHome} active={isActive} /> : <HostedStructurePending />;
+  if (isHostedMcpWidget()) return hostedHome ? <Suspense fallback={null}><NativeWorkspaceHome actions={actions} home={hostedHome} active={isActive} /></Suspense> : <HostedStructurePending />;
   const home = window.BuretteMcpWorkspace?.home;
-  if (home) return <NativeWorkspaceHome actions={actions} home={home} active={isActive} />;
+  if (home) {
+    if (window.BuretteMcpWorkspace?.pendingInitialTarget) return null;
+    return <Suspense fallback={null}><NativeWorkspaceHome actions={actions} home={home} active={isActive} /></Suspense>;
+  }
   // Codex new-chat hero: a 56px mark at 30% opacity, 24px above a 28px title,
   // with a single soft action in place of the composer.
   return (
