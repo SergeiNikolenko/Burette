@@ -1,1 +1,0 @@
-import{a as e}from"./document-page-CT8r6-TH.js";export{e as PdfResourceContent};

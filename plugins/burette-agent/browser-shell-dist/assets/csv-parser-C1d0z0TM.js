@@ -1,0 +1,3 @@
+function e(e){var t=e&&e.delimiter||`,`,n=[],r=``,i=!1,a=!1,o=!1,s=!1,c=!1;function l(e){for(var l=[],u=0;u<e.length;u++){var d=e.charAt(u);if(!(!c&&(c=!0,d===`﻿`))&&!(o&&(o=!1,n.push(r),r=``,l.push(n),n=[],s=!1,d===`
+`))){if(a){if(a=!1,d===`"`){r+=`"`,s=!0;continue}i=!1}if(i){d===`"`?a=!0:r+=d;continue}d===`"`&&!s?(i=!0,s=!0):d===t?(n.push(r),r=``,s=!1):d===`\r`?o=!0:d===`
+`?(n.push(r),r=``,l.push(n),n=[],s=!1):(r+=d,s=!0)}}return l}function u(){var e=[];return a&&(a=!1,i=!1),o?(o=!1,n.push(r),r=``,e.push(n),n=[],s=!1,e):((r.length>0||n.length>0||s)&&(n.push(r),r=``,e.push(n),n=[],s=!1),e)}return{push:l,flush:u}}export{e as t};

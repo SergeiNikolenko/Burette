@@ -168,7 +168,7 @@ export async function startLocalViewer(app, initialResult) {
       document.head.appendChild(link);
       delete assets[name];
     }
-    for (const name of ['molstar.js', 'viewer-shell.js', 'burette-agent.js', 'trajectory-smoothing.js', 'molstar-preset-preview-controller.js', 'superposition-panel.js', 'viewer.js']) {
+    for (const name of ['molstar.js', 'viewer-shell.js', 'renderer-view-state.js', 'color-picker.js', 'viewer-react.js', 'native-viewer-menus.js', 'scene-file-actions.js', 'svg-sanitizer.js', 'burette-agent.js', 'trajectory-smoothing.js', 'molstar-preset-preview-controller.js', 'superposition-panel.js', 'viewer.js']) {
       if (lifetime.closed) return;
       await loadScript(name, assets[name]);
       delete assets[name];

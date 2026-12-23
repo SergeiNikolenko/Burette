@@ -249,7 +249,7 @@ try {
   const caffeine = updated._meta.payload.documents.find(item => item.label === 'caffeine.xyz');
   const { openedAt, ...entry } = recent.structuredContent.files.find(file => file.path === caffeine.path) ?? {};
   assert.deepEqual(entry, { path: caffeine.path, label: 'caffeine.xyz', format: 'xyz' });
-  assert.ok(!Number.isNaN(Date.parse(openedAt)) && recent.structuredContent.files.length <= 8);
+  assert.ok(!Number.isNaN(Date.parse(openedAt)) && recent.structuredContent.files.length <= 12);
   console.log("burette-agent bundled MCP tests passed");
 } finally {
   if (child.exitCode === null) child.kill("SIGTERM");

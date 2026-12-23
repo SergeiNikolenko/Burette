@@ -3,6 +3,7 @@ import { snapshotNativeResources } from '../../lib/native-resource-snapshot.mjs'
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 import { recentMcpDocuments, runMcpAppOperation } from '../../../../../scripts/mcp-app-session.mjs';
+import { fetchRemoteRecentFile } from '../../../../../scripts/mcp-remote-recent.mjs';
 import { captureToolResult } from '../../../../../scripts/mcp-app-capture.mjs';
 import { pluginPath } from '../../lib/plugin-root.mjs';
 import { pdbIdSchema, resolvePdbEntry } from '../../lib/pdb-entry.mjs';
@@ -42,7 +43,11 @@ async function deepLinkFiles(url) {
     return { paths: [pluginPath('assets', 'examples', examples[value])], view: value === 'caffeine' ? 'xyzrender' : 'auto' };
   }
   const path = link.searchParams.get('path');
-  if (kind === 'open' && !value && path && isAbsolute(path) && fileViewerExtensions.some(extension => path.toLowerCase().endsWith(extension))) return { paths: [path] };
+  const host = link.searchParams.get('host');
+  if (kind === 'open' && !value && path && isAbsolute(path) && fileViewerExtensions.some(extension => path.toLowerCase().endsWith(extension))) {
+    if (host) return { paths: [await fetchRemoteRecentFile(host, path, fileViewerExtensions)] };
+    return { paths: [path] };
+  }
   throw new Error(`Burette cannot open the link ${link.pathname}${link.search}.`);
 }
 const openRequestId = z.string().uuid().optional().describe('A fresh UUID v4 for each intentional workspace. Reuse the same ID and paths/options when retrying a timed-out opener; it reuses the snapshot/session and the newest card takes it over.');

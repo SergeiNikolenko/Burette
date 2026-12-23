@@ -421,7 +421,7 @@ export async function startNativeWorkspace(app, initialResult) {
       // Prefetch 3D viewer runtime and the primary document in parallel with shell boot.
       if (!emptyWorkspace && !['ketcher', 'xyzrender'].includes(descriptor.view)) {
         const viewerRuntime = manifest.assets
-          ? ['runtime/viewer.html', 'runtime/molstar.css', 'runtime/viewer-runtime.css', 'runtime/viewer-shell.js', 'runtime/burette-agent.js', 'runtime/trajectory-smoothing.js', 'runtime/molstar-preset-preview-controller.js', 'runtime/superposition-panel.js', 'runtime/native-viewer-menus.js', 'runtime/viewer.js', 'runtime/molstar.js'].filter(p => Object.hasOwn(manifest.assets, p))
+          ? ['runtime/viewer.html', 'runtime/molstar.css', 'runtime/viewer-runtime.css', 'runtime/viewer-shell.js', 'runtime/viewer-react.js', 'runtime/burette-agent.js', 'runtime/trajectory-smoothing.js', 'runtime/molstar-preset-preview-controller.js', 'runtime/superposition-panel.js', 'runtime/native-viewer-menus.js', 'runtime/viewer.js', 'runtime/molstar.js'].filter(p => Object.hasOwn(manifest.assets, p))
           : [];
         assets.prefetchBatch?.([...manifest.styles, ...viewerRuntime]);
         if (descriptor.documents[0] && typeof transport.source === 'function') void transport.source(descriptor.documents[0]).catch(() => {});

@@ -14,6 +14,7 @@ import { completeMcpAction, enqueueMcpAction, pendingMcpActions, readMcpAction, 
 import { openMcpSession } from './mcp-app-open.mjs';
 import { molecularSessionRoot, molecularCapabilities, molecularSessionAction } from './molecular-session-actions.mjs';
 import { compactViewerActionError, validateMcpAppAction, xyzrenderOpenNotes } from './mcp-app-action-rules.mjs';
+import { readRemoteRecentCandidates } from './mcp-remote-recent.mjs';
 
 const root = join(tmpdir(), 'burette-mcp-app');
 const maxStateBytes = 64 * 1024;
@@ -96,32 +97,51 @@ async function readDesktopRecentCandidates(desktopRecentPath) {
   return candidates;
 }
 
-// Start page of an empty workspace: the newest local molecular files opened
-// across MCP sessions, durable autonomous sessions, and desktop Burette.
-export async function recentMcpDocuments(limit = 8, options = {}) {
+// Start page of an empty workspace: the newest molecular files opened across
+// local MCP sessions, durable autonomous sessions, desktop Burette, and
+// reachable remote SSH machines.
+export async function recentMcpDocuments(limit = 12, options = {}) {
   const mcpRoot = options.mcpRoot ?? root;
   const durableRoot = options.durableRoot ?? molecularSessionRoot;
-  const desktopRecentPath = options.desktopRecentPath === undefined
-    ? join(homedir(), 'Library', 'Application Support', 'com.local.BuretteV10', 'recent-documents-v1.json')
-    : options.desktopRecentPath;
+  const desktopRecentPaths = options.desktopRecentPath === undefined
+    ? [
+      join(homedir(), 'Library', 'Application Support', 'com.local.BuretteV10', 'recent-documents-v1.json'),
+      join(homedir(), '.config', 'com.local.BuretteV10', 'recent-documents-v1.json'),
+      join(homedir(), '.local', 'share', 'com.local.BuretteV10', 'recent-documents-v1.json'),
+    ]
+    : (options.desktopRecentPath ? [options.desktopRecentPath] : []);
+  const includeRemote = options.includeRemote ?? (
+    options.mcpRoot === undefined && options.durableRoot === undefined && options.desktopRecentPath === undefined
+  );
   // Sketches live inside session directories and die with them.
   const excludedRoots = (await Promise.all([mcpRoot, durableRoot].map(async dir => [dir, await realpath(dir).catch(() => null)])))
     .flat()
     .filter(Boolean);
-  const [tempCandidates, durableCandidates, desktopCandidates] = await Promise.all([
+  const [tempCandidates, durableCandidates, desktopLists, remoteCandidates] = await Promise.all([
     readSessionDirCandidates(mcpRoot, excludedRoots),
     readSessionDirCandidates(durableRoot, excludedRoots),
-    readDesktopRecentCandidates(desktopRecentPath),
+    Promise.all(desktopRecentPaths.map(readDesktopRecentCandidates)),
+    includeRemote
+      ? (options.fetchRemoteRecent
+        ? options.fetchRemoteRecent(recentViewerExtensions)
+        : readRemoteRecentCandidates(recentViewerExtensions, options.remoteOptions)).catch(() => [])
+      : Promise.resolve([]),
   ]);
-  const merged = [...tempCandidates, ...durableCandidates, ...desktopCandidates]
+  const merged = [...tempCandidates, ...durableCandidates, ...desktopLists.flat(), ...remoteCandidates]
     .sort((a, b) => b.openedAtMs - a.openedAtMs);
   const recent = new Map();
   for (const item of merged) {
     if (recent.size >= limit) break;
-    if (recent.has(item.path)) continue;
+    const key = item.host ? `${item.host}:${item.path}` : item.path;
+    if (recent.has(key)) continue;
+    if (item.host) {
+      const openedAt = item.openedAtMs > 0 ? new Date(item.openedAtMs).toISOString() : '';
+      recent.set(key, { path: item.path, label: item.label, format: item.format, openedAt, host: item.host });
+      continue;
+    }
     if (await stat(item.path).then(info => info.isFile(), () => false)) {
       const openedAt = item.openedAtMs > 0 ? new Date(item.openedAtMs).toISOString() : '';
-      recent.set(item.path, { path: item.path, label: item.label, format: item.format, openedAt });
+      recent.set(key, { path: item.path, label: item.label, format: item.format, openedAt });
     }
   }
   return [...recent.values()];

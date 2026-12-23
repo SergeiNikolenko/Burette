@@ -1070,6 +1070,10 @@
       if (!indexed) throw new Error('Trajectory frame data is unavailable in this runtime.');
       return { ok: true, result: indexed.readActiveFrame(activeMolstarViewer(), action) };
     }
+    if (type === 'trajectory_rmsd') {
+      if (!window.BuretteSceneFiles) await loadScript(runtimeURL('BuretteSceneFilesURL', './scene-file-actions.js'), 'scene file actions', 10000);
+      return { ok: true, result: await window.BuretteSceneFiles.trajectoryMatrix(activeMolstarViewer(), action, setStructurePoseFromAction, validateRigidAlignmentMatrix, syncMolstarOutlineTransparency) };
+    }
     if (type === 'indexed_trajectory_scan') {
       const indexed = window.molstar?.BuretteIndexedTrajectory;
       if (!indexed?.scanPositions) throw new Error('Trajectory scans are unavailable in this runtime.');
@@ -1103,7 +1107,24 @@
       return { ok: true, result };
     }
     if (type === 'workspace_scene_state') {
+      if (action.forAlignment) {
+        const structureCount = activeMolstarViewer()?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length ?? 0;
+        return { ok: true, result: { structureCount, ready: structureCount >= 2 && !!activeStructureAlignmentControl } };
+      }
       return { ok: true, result: { structureCount: activeMolstarViewer()?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length ?? 0, ready: Boolean(activeMolstarViewer()?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length || (document.querySelector('.buret-external-artifact-root .buret-xyzrender-sheet-item-body > svg') && !document.querySelector('[data-buret-popout-animation=loading], [data-buret-popout-animation=failed]'))) } };
+    }
+    if (type === 'residue_view') {
+      const viewer = activeMolstarViewer();
+      const panel = window.BuretteSuperpositionPanel;
+      if (action.mode === 'read') {
+        const names = liveSuperpositionRootStructures(viewer).map((entry, i) => superpositionStructureLabel(viewer, entry, i));
+        const fit = activeStructureAlignmentControl?.snapshot?.();
+        return { ok: true, result: panel.readChains(viewer.plugin, fit, names, alignResidueSequences) };
+      }
+      const undo = ['paint', 'clear'].includes(action.mode) && captureMolstarSceneUndoSnapshot('residue colors');
+      const result = await panel.residueAction(viewer.plugin, action);
+      if (undo) pushMolstarEditUndoSnapshot(undo);
+      return { ok: true, result };
     }
     if (type === 'align_scene_files') {
       if (!activeStructureAlignmentControl) throw new Error('This scene does not support structure alignment.');
@@ -4321,11 +4342,69 @@
     image.src = data;
   }
 
+  let predictionLink = null;
+  function linkPredictionView(body, port) {
+    predictionLink?.close();
+    const viewer = activeMolstarViewer();
+    const canvas = viewer?.plugin?.canvas3d;
+    if (!canvas?.didDraw || !port) { port?.close(); return; }
+    const current = () => activeMolstarViewer() === viewer && body.documentId === activeConfig?.documentId;
+    let driver = body.reference;
+    let last = null;
+    const same = (a, b) => b && a.mode === b.mode && a.fov === b.fov && a.radius === b.radius
+      && ['position', 'target', 'up'].every(key => a[key].every((v, i) => Math.abs(v - b[key][i]) < 1e-6));
+    const publish = () => {
+      if (!current()) return;
+      const view = captureMolstarCameraSnapshot(viewer);
+      if (!view || same(view, last)) return;
+      if (!driver) {
+        if (last) restoreMolstarCameraSnapshotNow(viewer, last);
+        return;
+      }
+      const { mode, position, target, up, radius, fov } = view;
+      last = { mode, position, target, up, radius, fov };
+      port.postMessage(last);
+    };
+    const takeControl = () => {
+      if (driver || !current()) return;
+      driver = true;
+      port.postMessage('control');
+    };
+    const gestures = ['pointerdown', 'wheel', 'keydown'];
+    for (const event of gestures) window.addEventListener(event, takeControl, { capture: true, passive: true });
+    const subscription = canvas.didDraw.subscribe(publish);
+    port.onmessage = ({ data }) => {
+      if (!current()) return;
+      if (data === 'control') { driver = false; return; }
+      if (driver) return;
+      last = data;
+      restoreMolstarCameraSnapshotNow(viewer, data);
+    };
+    predictionLink = {
+      token: body.token,
+      close() {
+        for (const event of gestures) window.removeEventListener(event, takeControl, true);
+        subscription.unsubscribe();
+        port.close();
+        predictionLink = null;
+      }
+    };
+    publish();
+  }
+
   window.addEventListener('message', event => {
     const data = event.data || {};
     const body = data.source === 'burette-host' ? data.body : null;
     if (!body) return;
+    if (event.source === window.parent && body.type === 'unlinkPredictionView' && predictionLink?.token === body.token) {
+      predictionLink?.close();
+      return;
+    }
     if (event.source === window.parent && body.documentId === activeConfig?.documentId) {
+      if (body.type === 'linkPredictionView') {
+        linkPredictionView(body, event.ports[0]);
+        return;
+      }
       if (body.type === 'chemicalSpaceRequestSelection') {
         notifyChemicalSpaceMolecule();
         return;
@@ -5253,6 +5332,7 @@
       const activePose = readTrajectoryControlIndex(activeConfig, activeMolstarPrepared, poseCount || 1);
       await applyDockingSceneVisibility(activeViewer, activeMolstarPrepared, activePose, { focus: false });
       await activeStructureAlignmentControl?.restoreAfterSceneReload?.(activeViewer, activeMolstarPrepared);
+      postHostMessage({ type: 'residueViewChanged' });
       return;
     }
     if (activeMolstarPrepared?.kind === 'docking' && activeMolstarPrepared?.sdfPoseOverlayAvailable === true) {
@@ -7328,7 +7408,7 @@
   function initBuretToolbar(viewer) {
     const toolbar = document.getElementById('buret-toolbar');
     if (!toolbar) return;
-    window.BuretteNativeViewerMenus.styleToolbar(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
+    window.BuretteNativeViewerMenus?.styleToolbar?.(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
 
     if (toolbar.dataset.panelTogglesBound !== '1') {
       toolbar.querySelectorAll('[data-buret-toggle]').forEach(button => {
@@ -12020,6 +12100,7 @@ SOFTWARE.
   }
 
   function closeViewportMenu({ restoreFocus = false } = {}) {
+    document.querySelector('#buret-viewport-menu .buret-axis-submenu:not([hidden])')?.hidePopover();
     viewportMenuControls?.dispose();
     viewportMenuControls = null;
     dismissFloatingMenu(document.getElementById('buret-viewport-menu'));
@@ -12049,6 +12130,7 @@ SOFTWARE.
         : bounds.right + 6;
       menu.style.left = `${Math.round(Math.max(6, Math.min(beside, window.innerWidth - rect.width - 6)))}px`;
       menu.style.top = `${Math.round(Math.max(6, Math.min(anchor.top - 4, window.innerHeight - rect.height - 6)))}px`;
+      menu.querySelector?.('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
       return;
     }
     const preferredLeft = rail.dataset.horizontalPlacement === 'right'
@@ -12059,6 +12141,7 @@ SOFTWARE.
       : anchor.bottom + 4;
     menu.style.left = `${Math.round(Math.max(6, Math.min(preferredLeft, window.innerWidth - rect.width - 6)))}px`;
     menu.style.top = `${Math.round(Math.max(6, Math.min(preferredTop, window.innerHeight - rect.height - 6)))}px`;
+    menu.querySelector?.('.buret-axis-submenu:not([hidden])')?._buretPosition?.();
   }
 
   function openViewportMenu(trigger, label, build) {
@@ -12113,6 +12196,105 @@ SOFTWARE.
     return button;
   }
 
+  function inertiaTargets(plugin) {
+    const structures = plugin.managers.structure.hierarchy.current.structures
+      .filter(ref => !ref.cell.state?.isHidden).map(ref => ref.cell.obj?.data).filter(Boolean);
+    const selected = structures.map(s => plugin.managers.structure.selection.getStructure(s)).filter(s => s?.elementCount);
+    return { selected: selected.length > 0, targets: selected.length ? selected : structures };
+  }
+
+  function orientPrincipalView(plugin, index) {
+    const atoms = [];
+    const position = [0, 0, 0];
+    const { targets } = inertiaTargets(plugin);
+    if (targets.reduce((total, s) => total + s.elementCount, 0) > MOLSTAR_FOCUS_SAMPLE_LIMIT) {
+      throw new Error('Select up to 250,000 atoms to calculate principal axes.');
+    }
+    for (const structure of targets) {
+      for (const unit of structure.units) {
+        if (unit.kind !== 0) throw new Error('Choose an atomic structure to calculate principal axes.');
+        for (const i of unit.elements) {
+          unit.conformation.position(i, position);
+          const symbol = unit.model.atomicHierarchy.atoms.type_symbol.value(i);
+          const element = symbol.charAt(0).toUpperCase() + symbol.slice(1).toLowerCase();
+          atoms.push({ element, x: position[0], y: position[1], z: position[2] });
+        }
+      }
+    }
+    const { axes } = window.BuretteNativeViewerMenus.principalAxes(atoms);
+    const axis = Math.abs(index) - 1;
+    const direction = axes[axis].map(value => value * Math.sign(index));
+    requestMolstarStructureFocus(activeMolstarViewer(), { direction, up: axes[(axis + 1) % 3], durationMs: 250 });
+  }
+
+  function viewportAxisSubmenu(menu, title, action, views) {
+    const trigger = viewportMenuItem(menu, title, action);
+    delete trigger.dataset.buretViewportMenu;
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    const arrow = sceneTreeIconElement(APP_ICON_DATA.ChevronRight);
+    arrow.classList.add('buret-axis-chevron');
+    trigger.append(arrow);
+    const panel = document.createElement('div');
+    panel.id = 'buret-submenu-' + action;
+    trigger.setAttribute('aria-controls', panel.id);
+    panel.setAttribute('role', 'menu');
+    panel.setAttribute('aria-label', title);
+    panel.className = 'buret-axis-submenu';
+    window.BuretteNativeViewerMenus.styleMenu(panel, activeConfig?.themeTokens, resolveViewerTheme());
+    panel.popover = 'manual';
+    panel.hidden = true;
+    menu.append(panel);
+    for (const [value, label] of views) {
+      viewportMenuItem(panel, label, action, { data: { viewportValue: String(value) } });
+    }
+    const hide = () => {
+      if (panel.hidden) return;
+      panel.hidePopover();
+      panel.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+    };
+    const position = () => {
+      if (panel.hidden) return;
+      window.BuretteNativeViewerMenus.positionSubmenu(panel, menu, trigger, {
+        preferSide: 'left',
+        gap: 6,
+        margin: 6,
+        alignOffset: -4,
+      });
+    };
+    panel._buretPosition = position;
+    const show = focus => {
+      if (panel.hidden) {
+        menu.dispatchEvent(new window.Event('close-axis-menus'));
+        panel.hidden = false;
+        panel.showPopover();
+        position();
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+      if (focus) panel.firstElementChild.focus();
+    };
+    menu.addEventListener('close-axis-menus', hide);
+    menu.addEventListener('pointerover', event => {
+      if (event.target.closest('button') !== trigger && !panel.contains(event.target) && event.target.closest('button')) hide();
+    });
+    trigger.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') show(false); });
+    trigger.addEventListener('click', () => show(true));
+    trigger.addEventListener('keydown', event => {
+      if (event.key === 'ArrowRight') { event.preventDefault(); show(true); }
+    });
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+        event.preventDefault();
+        hide();
+        trigger.focus();
+      } else window.BuretteNativeViewerMenus.moveMenuFocus(panel, event);
+    });
+    menu.addEventListener('focusin', event => {
+      if (event.target !== trigger && !panel.contains(event.target)) hide();
+    });
+  }
+
   function viewportCameraMenu(menu) {
     menu.classList.remove('buret-tree-menu');
     window.BuretteNativeViewerMenus?.styleMenu?.(menu, activeConfig?.themeTokens, resolveViewerTheme());
@@ -12124,7 +12306,13 @@ SOFTWARE.
     viewportScreenshotChoice(menu, 'camera-projection', 'perspective', 'Perspective', mode);
     viewportScreenshotChoice(menu, 'camera-projection', 'orthographic', 'Orthographic', mode);
     appendMolstarPresetMenuSeparator(menu);
-    VIEWPORT_AXIS_VIEWS.forEach(([axis], index) => viewportMenuItem(menu, `View from ${axis}`, 'camera-view-axis', { data: { viewportValue: String(index) } }));
+    viewportAxisSubmenu(menu, 'View from', 'camera-view-axis', VIEWPORT_AXIS_VIEWS.map(([axis], index) => [index, axis]));
+    if (window.BuretteNativeViewerMenus?.principalAxes) {
+      const { targets, selected } = inertiaTargets(viewportPlugin());
+      if (targets.reduce((n, s) => n + s.elementCount, 0) < 2) return;
+      viewportAxisSubmenu(menu, selected ? 'Selection axes' : 'Principal axes', 'camera-principal',
+        [1, -1, 2, -2, 3, -3].map(index => [index, (index > 0 ? '+' : '−') + 'P' + Math.abs(index)]));
+    }
   }
 
   // Each view puts the camera on the positive or negative side of a world axis
@@ -12957,7 +13145,10 @@ SOFTWARE.
       activeViewer?.__buretteAutomaticStory?.resetView?.();
       plugin.canvas3d?.requestCameraReset?.({ durationMs: 250 });
     } else if (action === 'camera-orient') plugin.managers.camera.orientAxes(undefined, 250);
-    else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
+    else if (action === 'camera-principal') {
+      try { orientPrincipalView(plugin, Number(control.dataset.viewportValue)); }
+      catch (error) { setStatus(error.message, 'error'); }
+    } else if (action === 'camera-axes') plugin.managers.camera.resetAxes(250);
     else if (action === 'camera-projection') plugin.canvas3d?.setProps({ camera: { mode: control.dataset.viewportValue } });
     else if (action === 'camera-view-axis') {
       const [, direction, up] = VIEWPORT_AXIS_VIEWS[Number(control.dataset.viewportValue)];
@@ -13134,14 +13325,14 @@ SOFTWARE.
       rail.dataset.viewportControlsBound = '1';
       initViewportRailDrag(rail, document.getElementById('buret-toolbar'));
       viewportRailControls?.dispose();
-      viewportRailControls = window.BuretteNativeViewerMenus.mountViewportToolbar(rail, {
+      viewportRailControls = window.BuretteNativeViewerMenus?.mountViewportToolbar?.(rail, {
         read: viewportRailState,
         onAction: runViewportRailAction,
-        styleSurface: element => window.BuretteNativeViewerMenus.styleControls(element, activeConfig?.themeTokens, resolveViewerTheme())
-      });
+        styleSurface: element => window.BuretteNativeViewerMenus?.styleControls?.(element, activeConfig?.themeTokens, resolveViewerTheme())
+      }) ?? null;
       viewportSelectionControls?.dispose();
-      window.BuretteNativeViewerMenus.styleControls(bar, activeConfig?.themeTokens, resolveViewerTheme());
-      viewportSelectionControls = window.BuretteNativeViewerMenus.mountSelectionToolbar(bar, {
+      window.BuretteNativeViewerMenus?.styleControls?.(bar, activeConfig?.themeTokens, resolveViewerTheme());
+      viewportSelectionControls = window.BuretteNativeViewerMenus?.mountSelectionToolbar?.(bar, {
         read: () => {
           const stats = viewportPlugin()?.managers?.structure?.selection?.stats;
           return { level: molstarSelectionLevel(), label: stats?.elementCount ? stats.label : 'Nothing selected' };
@@ -13149,7 +13340,7 @@ SOFTWARE.
         levels: VIEWPORT_GRANULARITIES,
         onLevel: level => { setMolstarSelectionLevel(level); updateSelectionBar(); },
         onAction: runSelectionBarAction
-      });
+      }) ?? null;
       // The menu is portalled to <body> so the bar cannot clip it, which puts both
       // its clicks and its dismissal on the document.
       document.addEventListener('click', event => {
@@ -14048,7 +14239,7 @@ SOFTWARE.
   const SEQUENCE_ALIGNMENT_GAP = -2;
   const SEQUENCE_ALIGNMENT_MAX_CELLS = 4e6;
 
-  function alignResidueSequences(referenceResidues, movingResidues) {
+  function alignResidueSequences(referenceResidues, movingResidues, includeGaps = false) {
     const rows = referenceResidues.length;
     const columns = movingResidues.length;
     if (!rows || !columns) return [];
@@ -14091,19 +14282,21 @@ SOFTWARE.
     const pairs = [];
     let row = rows;
     let column = columns;
-    while (row > 0 && column > 0) {
+    while (includeGaps ? row || column : row && column) {
       const move = moves[row * width + column];
       if (move === 0) {
         // Only identical residues become anchor points; a mismatch aligned by the
         // matrix still marks a position, but pairing it would drag the fit.
-        if (referenceResidues[row - 1].name === movingResidues[column - 1].name) {
+        if (includeGaps || referenceResidues[row - 1].name === movingResidues[column - 1].name) {
           pairs.push([row - 1, column - 1]);
         }
         row -= 1;
         column -= 1;
       } else if (move === 1) {
+        if (includeGaps) pairs.push([row - 1, -1]);
         row -= 1;
       } else {
+        if (includeGaps) pairs.push([-1, column - 1]);
         column -= 1;
       }
     }
@@ -15631,7 +15824,7 @@ SOFTWARE.
   function initStaticRendererToolbar() {
     const toolbar = document.getElementById('buret-toolbar');
     if (!toolbar) return;
-    window.BuretteNativeViewerMenus.styleToolbar(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
+    window.BuretteNativeViewerMenus?.styleToolbar?.(toolbar, activeConfig?.themeTokens, resolveViewerTheme());
     toolbar.querySelectorAll('.buret-panel-toggle').forEach(button => { button.classList.add('hidden'); });
     bindThemeButton(toolbar, null);
     bindMolstarLassoButton(toolbar);
@@ -20043,6 +20236,7 @@ SOFTWARE.
       changed = true;
     }
     if (changed) await update.commit();
+    await globalThis.BuretteSceneFiles?.setMatrixLighting?.(plugin, ignoreLight);
   }
 
   async function applyMolstarNonIllustrativePostprocessing(viewer) {
@@ -20113,6 +20307,7 @@ SOFTWARE.
   }
 
   function molstarHasTranslucentNonWater(plugin) {
+    if (globalThis.BuretteSceneFiles?.hasMatrixOverlay?.(plugin)) return true;
     for (const structure of plugin?.managers?.structure?.hierarchy?.current?.structures || []) {
       for (const component of structure.components || []) {
         if (isMolstarWaterComponent(component)) continue;
@@ -22194,7 +22389,8 @@ SOFTWARE.
         if (!current()) return;
         const undo = captureMolstarSceneUndoSnapshot(`superposition by ${plan.methodLabel}`);
         await commitSuperpositionPlan(viewer, entries, plan);
-        result = plan;
+        result = { ...plan, chains: request.chains };
+        postHostMessage({ type: 'residueViewChanged' });
         comparison?.aligned(plan);
         if (undo) pushMolstarEditUndoSnapshot(undo);
         sync();
@@ -22220,6 +22416,7 @@ SOFTWARE.
         if (!current()) return;
         const changed = await resetSuperpositionTransforms(viewer, entries);
         result = null;
+        postHostMessage({ type: 'residueViewChanged' });
         if ((changed || wasAligned) && undo) pushMolstarEditUndoSnapshot(undo);
         sync();
         if (comparison) comparison.aligned(null);
@@ -22254,6 +22451,8 @@ SOFTWARE.
           entries: [],
           story: Boolean(comparison),
           onApply: apply,
+          onViewAlignment: window.parent !== window && !isQuickLookHost() && !document.body.classList.contains('burette-mobile-host')
+            ? () => postHostMessage({ type: 'openResidueView' }) : null,
           onReset: reset,
           onClose: sync,
         });
@@ -32618,16 +32817,15 @@ SOFTWARE.
   function moleculeMenuPositionSubmenu(submenu, trigger) {
     submenu.hidden = false;
     submenu.style.visibility = 'hidden';
-    const triggerRect = trigger.getBoundingClientRect();
-    const submenuRect = submenu.getBoundingClientRect();
-    const gap = 4;
-    const roomRight = window.innerWidth - triggerRect.right - gap;
-    const left = roomRight >= submenuRect.width
-      ? triggerRect.right + gap
-      : Math.max(8, triggerRect.left - submenuRect.width - gap);
-    const top = Math.max(8, Math.min(triggerRect.top - 4, window.innerHeight - submenuRect.height - 8));
-    submenu.style.left = `${Math.round(left)}px`;
-    submenu.style.top = `${Math.round(top)}px`;
+    const parentMenu = trigger.closest('.buret-molecule-context-submenu, .buret-molecule-context-menu') || trigger.parentElement || trigger;
+    if (window.BuretteNativeViewerMenus?.positionSubmenu) {
+      window.BuretteNativeViewerMenus.positionSubmenu(submenu, parentMenu, trigger, {
+        preferSide: 'right',
+        gap: 6,
+        margin: 8,
+        alignOffset: -4,
+      });
+    }
     submenu.style.visibility = '';
   }
 
@@ -34276,6 +34474,14 @@ ${config.label || 'structure'} (${formatLabel}${size ? `, ${size}` : ''})`);
     }
     try {
       if (prepared.kind !== 'session') await applyConfiguredMolstarPreset(viewer, activeConfig || config);
+      if (prepared.kind !== 'session' && /(?:^|[\\/])AF-[A-Z0-9]+-F\d+-model_v\d+\.cif$/iu.test(config.sourcePath || config.label || '')) {
+        for (const structure of molstarCurrentStructures(viewer)) {
+          const names = structure.cell?.obj?.data?.models?.[0]?.sourceData?.data?.frame?.categoryNames;
+          if (names?.includes('ma_qa_metric_local')) {
+            await viewer.plugin.managers.structure.component.updateRepresentationsTheme(structure.components, { color: 'plddt-confidence' });
+          }
+        }
+      }
     } catch (error) {
       debug('Configured Mol* preset failed: ' + (error?.message || String(error)));
       if (window.BuretteNativeFirstFrame) throw error;
