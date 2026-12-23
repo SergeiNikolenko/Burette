@@ -1,7 +1,9 @@
 use std::{
+    ffi::OsStr,
     fmt::Write,
     fs::File,
     io::Read,
+    path::PathBuf,
     sync::OnceLock,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -132,6 +134,47 @@ pub fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    burette_compute_protocol::encode_hex(Sha256::digest(bytes))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuntimeRootError {
+    Usage(&'static str),
+    Missing(&'static str),
+    Invalid(&'static str),
+}
+
+impl std::fmt::Display for RuntimeRootError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Usage(binary) => write!(f, "usage: {binary} --runtime-root <directory>"),
+            Self::Missing(label) => write!(f, "{label} runtime root is missing"),
+            Self::Invalid(label) => write!(f, "{label} runtime root is invalid"),
+        }
+    }
+}
+
+impl std::error::Error for RuntimeRootError {}
+
+pub fn parse_runtime_root(
+    binary: &'static str,
+    label: &'static str,
+) -> Result<PathBuf, RuntimeRootError> {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(OsStr::new("--runtime-root")) {
+        return Err(RuntimeRootError::Usage(binary));
+    }
+    let root = args
+        .next()
+        .map(PathBuf::from)
+        .ok_or(RuntimeRootError::Missing(label))?;
+    if args.next().is_some() || !root.is_dir() {
+        return Err(RuntimeRootError::Invalid(label));
+    }
+    Ok(root)
 }
 
 #[cfg(target_os = "macos")]

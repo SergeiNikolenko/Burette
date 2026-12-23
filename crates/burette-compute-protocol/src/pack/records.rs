@@ -198,7 +198,7 @@ fn hex_nibble(value: u8) -> u8 {
     }
 }
 
-fn encode_hex(bytes: impl AsRef<[u8]>) -> String {
+pub fn encode_hex(bytes: impl AsRef<[u8]>) -> String {
     let mut encoded = String::with_capacity(64);
     for byte in bytes.as_ref() {
         use std::fmt::Write;

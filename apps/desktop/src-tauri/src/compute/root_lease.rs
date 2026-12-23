@@ -2,7 +2,6 @@ use std::{
     fs::File,
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 #[cfg(unix)]
@@ -96,7 +95,7 @@ impl ComputeRootLease {
             schema_version: LOCK_DIAGNOSTIC_SCHEMA,
             instance_id: &instance_id,
             pid: std::process::id(),
-            started_at_ms: now_ms(),
+            started_at_ms: super::service::now_ms(),
         };
         write_lock_diagnostic(&lock_file, &diagnostic)?;
         platform_fs::sync_directory(&root_directory)
@@ -825,13 +824,6 @@ fn write_lock_diagnostic(mut file: &File, diagnostic: &LockDiagnostic<'_>) -> Co
 
 fn identity(device: u64, inode: u64) -> FileIdentity {
     FileIdentity { device, inode }
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 fn filesystem(message: impl Into<String>) -> ComputeCoordinatorError {

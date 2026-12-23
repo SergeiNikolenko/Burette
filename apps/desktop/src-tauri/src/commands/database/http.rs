@@ -82,6 +82,30 @@ impl DatabaseRequest {
 
 pub(crate) const FETCH_CANCELLED: &str = "The request was cancelled";
 
+#[derive(Debug)]
+pub(crate) enum FetchError {
+    Cancelled,
+    HttpStatus { status: u16, message: String },
+    Other(String),
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Cancelled => f.write_str(FETCH_CANCELLED),
+            Self::HttpStatus { message, .. } | Self::Other(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for FetchError {}
+
+impl From<FetchError> for String {
+    fn from(error: FetchError) -> Self {
+        error.to_string()
+    }
+}
+
 /// A redirect chain is the classic way around a URL allow-list, so the hop count
 /// is bounded.
 const MAX_REDIRECTS: usize = 3;
@@ -89,6 +113,7 @@ const MAX_REDIRECTS: usize = 3;
 /// curl reports the redirect target through this marker on stderr, which keeps
 /// stdout holding nothing but the response body.
 const REDIRECT_MARKER: &str = "burette-redirect:";
+const HTTP_STATUS_MARKER: &str = "burette-http-status:";
 
 /// Runs one request and returns the raw response body.
 ///
@@ -108,8 +133,15 @@ pub(crate) fn fetch_cancellable(
     request: &DatabaseRequest,
     cancel: &AtomicBool,
 ) -> Result<Vec<u8>, String> {
+    fetch_cancellable_detailed(request, cancel).map_err(String::from)
+}
+
+fn fetch_cancellable_detailed(
+    request: &DatabaseRequest,
+    cancel: &AtomicBool,
+) -> Result<Vec<u8>, FetchError> {
     let deadline = Instant::now() + Duration::from_secs(u64::from(request.timeout_seconds));
-    let origin = validate_request_url(&request.url)?;
+    let origin = validate_request_url(&request.url).map_err(FetchError::Other)?;
     let mut target = origin.clone();
     for _ in 0..=MAX_REDIRECTS {
         // Only the originally requested origin is trusted with the credentials and
@@ -117,15 +149,17 @@ pub(crate) fn fetch_cancellable(
         // curl itself does for 301/302/303 and for `Authorization` across hosts.
         let trusted = target.origin() == origin.origin();
         if cancel.load(Ordering::Relaxed) {
-            return Err(FETCH_CANCELLED.to_string());
+            return Err(FetchError::Cancelled);
         }
         let (body, redirect) = run_curl(request, &target, trusted, deadline, cancel)?;
         let Some(redirect) = redirect else {
             return Ok(body);
         };
-        target = validate_request_url(&redirect)?;
+        target = validate_request_url(&redirect).map_err(FetchError::Other)?;
     }
-    Err("The database request was redirected too many times".to_string())
+    Err(FetchError::Other(
+        "The database request was redirected too many times".to_string(),
+    ))
 }
 
 /// One hop. Returns the response body and, when the answer was a redirect, its
@@ -136,12 +170,14 @@ fn run_curl(
     trusted: bool,
     deadline: Instant,
     cancel: &AtomicBool,
-) -> Result<(Vec<u8>, Option<String>), String> {
+) -> Result<(Vec<u8>, Option<String>), FetchError> {
     let max_filesize = request.max_bytes.to_string();
-    let addresses = public_fetch_addresses(target, deadline)?;
+    let addresses = public_fetch_addresses(target, deadline).map_err(FetchError::Other)?;
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
-        return Err("Database request deadline expired".into());
+        return Err(FetchError::Other(
+            "Database request deadline expired".into(),
+        ));
     }
     // curl treats zero as unlimited. The pipe supervisor uses the exact deadline.
     let timeout = format!("{:.3}", remaining.as_secs_f64().max(0.001));
@@ -171,7 +207,9 @@ fn run_curl(
         "--user-agent",
         "Burette/1.0",
         "--write-out",
-        &format!("%{{stderr}}\n{REDIRECT_MARKER}%{{redirect_url}}\n"),
+        &format!(
+            "%{{stderr}}\n{REDIRECT_MARKER}%{{redirect_url}}\n{HTTP_STATUS_MARKER}%{{http_code}}\n"
+        ),
     ]);
     for header in &request.headers {
         command.args(["--header", header]);
@@ -206,19 +244,28 @@ fn run_curl(
         cancel,
     )
     .map_err(|error| match error.kind() {
-        std::io::ErrorKind::Interrupted => FETCH_CANCELLED.to_string(),
-        _ => format!("Database request failed: {error}"),
+        std::io::ErrorKind::Interrupted => FetchError::Cancelled,
+        _ => FetchError::Other(format!("Database request failed: {error}")),
     })?;
-    let (message, redirect) = split_curl_stderr(&String::from_utf8_lossy(&output.stderr));
+    let (message, redirect, status) = split_curl_stderr(&String::from_utf8_lossy(&output.stderr));
     if !output.status.success() {
-        return Err(if message.is_empty() {
+        let error_message = if message.is_empty() {
             format!("The database request failed with status {}", output.status)
         } else {
             message
+        };
+        return Err(match status {
+            Some(code) => FetchError::HttpStatus {
+                status: code,
+                message: error_message,
+            },
+            None => FetchError::Other(error_message),
         });
     }
     if output.stdout.len() as u64 > request.max_bytes {
-        return Err("The database answered with more data than Burette accepts".to_string());
+        return Err(FetchError::Other(
+            "The database answered with more data than Burette accepts".to_string(),
+        ));
     }
     Ok((output.stdout, redirect))
 }
@@ -242,26 +289,43 @@ fn curl_address_pin(target: &url::Url, addresses: &[std::net::IpAddr]) -> Option
     ))
 }
 
-/// Separates curl's diagnostics from the redirect target `--write-out` appended.
-fn split_curl_stderr(stderr: &str) -> (String, Option<String>) {
+/// Separates curl's diagnostics from the redirect and HTTP status markers `--write-out` appended.
+fn split_curl_stderr(stderr: &str) -> (String, Option<String>, Option<u16>) {
     let mut message = String::new();
     let mut redirect = None;
+    let mut http_status = None;
     for line in stderr.lines() {
-        match line.strip_prefix(REDIRECT_MARKER) {
-            Some(target) if !target.trim().is_empty() => redirect = Some(target.trim().to_string()),
-            Some(_) => {}
-            None => {
-                message.push_str(line);
-                message.push('\n');
+        if let Some(target) = line.strip_prefix(REDIRECT_MARKER) {
+            if !target.trim().is_empty() {
+                redirect = Some(target.trim().to_string());
             }
+        } else if let Some(code) = line.strip_prefix(HTTP_STATUS_MARKER) {
+            if let Some(parsed) = parse_http_status(code) {
+                http_status = Some(parsed);
+            }
+        } else {
+            message.push_str(line);
+            message.push('\n');
         }
     }
-    (message.trim().to_string(), redirect)
+    (message.trim().to_string(), redirect, http_status)
 }
 
-pub(crate) fn fetch_text(request: &DatabaseRequest) -> Result<String, String> {
-    let bytes = fetch(request)?;
-    String::from_utf8(bytes).map_err(|_| "The database answered with invalid UTF-8".to_string())
+fn parse_http_status(raw: &str) -> Option<u16> {
+    let digits = raw.trim();
+    if digits.len() != 3 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let code = digits
+        .bytes()
+        .fold(0u16, |acc, byte| acc * 10 + u16::from(byte - b'0'));
+    (code >= 100).then_some(code)
+}
+
+pub(crate) fn fetch_text(request: &DatabaseRequest) -> Result<String, FetchError> {
+    let bytes = fetch_cancellable_detailed(request, &AtomicBool::new(false))?;
+    String::from_utf8(bytes)
+        .map_err(|_| FetchError::Other("The database answered with invalid UTF-8".to_string()))
 }
 
 pub(crate) fn validate_request_url(url: &str) -> Result<url::Url, String> {
@@ -317,6 +381,7 @@ mod tests {
             &AtomicBool::new(false)
         )
         .unwrap_err()
+        .to_string()
         .contains("deadline expired"));
         assert!(
             fetch(&DatabaseRequest::get("https://dns-must-not-run.invalid/").with_timeout(0))
@@ -419,18 +484,21 @@ mod tests {
     fn a_redirect_towards_a_private_service_is_refused_like_any_other_target() {
         // The follow loop hands every hop back to this guard, so the metadata
         // service is unreachable even when the first hop was a public host.
-        let (message, redirect) =
+        let (message, redirect, status) =
             split_curl_stderr("\nburette-redirect:http://169.254.169.254/latest/meta-data/\n");
         assert!(message.is_empty());
         assert!(validate_request_url(&redirect.expect("a redirect target")).is_err());
+        assert_eq!(status, None);
     }
 
     #[test]
     fn curl_diagnostics_survive_the_redirect_marker() {
-        let (message, redirect) =
-            split_curl_stderr("curl: (22) The requested URL returned 404\nburette-redirect:\n");
+        let (message, redirect, status) = split_curl_stderr(
+            "curl: (22) The requested URL returned 404\nburette-redirect:\nburette-http-status:429\n",
+        );
         assert_eq!(message, "curl: (22) The requested URL returned 404");
         assert_eq!(redirect, None);
+        assert_eq!(status, Some(429));
     }
 
     #[test]

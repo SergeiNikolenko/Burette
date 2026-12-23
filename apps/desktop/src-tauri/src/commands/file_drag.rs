@@ -33,12 +33,17 @@ pub(crate) async fn start_file_drag(
     if paths.is_empty() || paths.len() > MAX_DRAG_ITEMS {
         return Err(format!("Drag between 1 and {MAX_DRAG_ITEMS} items."));
     }
-    for path in &paths {
-        let path = Path::new(path);
-        if !path.is_absolute() || std::fs::symlink_metadata(path).is_err() {
-            return Err(format!("{} is not an existing item.", path.display()));
+    let paths = tauri::async_runtime::spawn_blocking(move || {
+        for path in &paths {
+            let path = Path::new(path);
+            if !path.is_absolute() || std::fs::symlink_metadata(path).is_err() {
+                return Err(format!("{} is not an existing item.", path.display()));
+            }
         }
-    }
+        Ok(paths)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     #[cfg(target_os = "macos")]
     {
         let (sender, mut receiver) = tauri::async_runtime::channel(1);
@@ -54,7 +59,7 @@ pub(crate) async fn start_file_drag(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = window;
+        let _ = (window, paths);
         Err("Dragging files to other apps is supported by the macOS app.".into())
     }
 }

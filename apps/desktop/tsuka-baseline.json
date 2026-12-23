@@ -1,0 +1,750 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/chemical-space-panel.tsx#indexingProgressLabel(state)",
+      "fingerprint": "1958dbb9e13a43ac"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/drop-action-executor.ts#runShellDropActionChoices(point)",
+      "fingerprint": "321d9dde600e367e"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/editor-area/editor-tabs.tsx#showNewTabMenu(selected)",
+      "fingerprint": "0f1024d51dc8dca2"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/file-thumbnail/renderers/use-object-url.ts#useObjectUrl(blob)",
+      "fingerprint": "d6bef195b141cab0"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/file-thumbnail/thumbnail-text.ts#readThumbnailTextStreamPrefix(cache)",
+      "fingerprint": "90e4ac9b322b293b"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ketcher-editor.tsx#createKetcherEditorApi(root)",
+      "fingerprint": "81afab6bd95cde8b"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ketcher-page.tsx#rxnToRdf(reactionSmiles)",
+      "fingerprint": "599b414c5545b3bf"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ketcher-page.tsx#takeQueuedKetcherImportRequest(id)",
+      "fingerprint": "f7811067cb580979"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ketcher/follow-active-molecule.ts#ketcherDraftSignature(draft)",
+      "fingerprint": "c2253911b1e765a2"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ketcher/follow-active-molecule.ts#ketcherFollowSource(mainTab)",
+      "fingerprint": "aff8384b4b1fd68e"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/settings-panel/index.tsx#preferenceRow(labels)",
+      "fingerprint": "ea546bae34f3c3c7"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/sidebar/use-sidebar-structure-drag.ts#sidebarDropTarget(element)",
+      "fingerprint": "ed24b62332cc3c30"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/text-file-viewer/markdown-html-block-decorations.ts#isInteractiveHtmlTarget(target)",
+      "fingerprint": "43887b2f73787040"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/email-viewer-eml.ts#decodeBytes(charset)",
+      "fingerprint": "e2e1913243992c96"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/file-thumbnail-extension.ts#extensionFromName(name)",
+      "fingerprint": "3fa8fce720614d81"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/file-thumbnail-extension.ts#mimeSubtypeToExtension(type)",
+      "fingerprint": "5a194fd73d9da0bc"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/pptx-viewer-renderer.ts#createPptxRenderer(onLoadTiming)",
+      "fingerprint": "7c14913fc7ddc726"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/scrub-number-input.tsx#getScrubCursorClass(bounds)",
+      "fingerprint": "0dd79ab3a47342db"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/text-viewer-chenglou-content.tsx#localFragmentHrefFromEventTarget(target)",
+      "fingerprint": "fec8074f5b0b4a8d"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/text-viewer-layout.ts#countSourceLineBreaks(raw)",
+      "fingerprint": "897061e2ec25a4ec"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/text-viewer-layout.ts#endsWithSourceLineBreak(raw)",
+      "fingerprint": "ba9a18bbffef3b98"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/text-viewer-layout.ts#parseMarkdownImageSrc(src)",
+      "fingerprint": "290a20b91786fa81"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/viewer-document-geometry.ts#readViewerDocumentVisualLayerRect(viewportElement)",
+      "fingerprint": "adefe7d3d15922d8"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/ui/viewer-download.tsx#triggerViewerDownload(options)",
+      "fingerprint": "a7f2b55fedd7e8ba"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/workbench/calculation-results-card.tsx#overlayFor(charges)",
+      "fingerprint": "2db0b9a289a291e7"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/workbench/measurement-coordinate-dialog.tsx#apply(event)",
+      "fingerprint": "45628abcac84b9be"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/workspace-panes/native-scene-window.ts#checkpointNativePopoutForExit(signal)",
+      "fingerprint": "de817f95ca2e5302"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/components/workspace-panes/pane-switcher.tsx#paneSwitcherItems(rename)",
+      "fingerprint": "2c63d008901ccab5"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/hooks/use-app-sidebar-projects.ts#appendSidebarProjectRoot(root)",
+      "fingerprint": "70d5a17956b44b8e"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/hooks/use-app-xtb-workflows.ts#xtbInputRequestForMolstarContextDocument(sourcePath)",
+      "fingerprint": "d58257a1f39865d3"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/hooks/use-open-drop.ts#elementFromTauriDropPosition(position)",
+      "fingerprint": "a9970109202c1258"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/hooks/use-open-drop.ts#isEditablePasteTarget(target)",
+      "fingerprint": "43260e8fd55df55f"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/hooks/use-open-drop.ts#tauriDropPoint(position)",
+      "fingerprint": "c8d140514c6f8c3d"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/agent-grid-state.ts#agentGridState(documentId)",
+      "fingerprint": "e395a49ee7d15fed"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/browser-dev-compute.ts#fetchRepresentationWithRetry(signal)",
+      "fingerprint": "764932a6319f720c"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/browser-dev-compute.ts#runBrowserDevChemicalSpace(signal)",
+      "fingerprint": "99a8198ac9e618f9"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/browser-dev-compute.ts#runBrowserDevChemicalSpaceClustering(signal)",
+      "fingerprint": "bccee4f1cee271a7"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/browser-dev-compute.ts#runBrowserDevChemicalSpaceStudy(signal)",
+      "fingerprint": "6f05743b827ee00c"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/browser-dev-startup.ts#browserDevFilesFromLocation(onImportRestoreError)",
+      "fingerprint": "4462c619d8c92904"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/compute-cluster.ts#representChemicalSpace(signal)",
+      "fingerprint": "04b02a37d8b9695f"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/compute-cluster.ts#runChemicalSpaceClusteringWorkflow(signal)",
+      "fingerprint": "797002f24f3724e7"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/compute-cluster.ts#runChemicalSpaceStudyWorkflow(signal)",
+      "fingerprint": "9300c1f98fec9d56"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/compute-cluster.ts#runChemicalSpaceWorkflow(signal)",
+      "fingerprint": "ee67b83cade683cd"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/compute-cluster.ts#runClusterWorkflow(signal)",
+      "fingerprint": "d38191a9000e648d"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/csv-normalizer.ts#createCsvNormalizer(options)",
+      "fingerprint": "f207eb6d83835c34"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/csv-parser.ts#createCsvParser(options)",
+      "fingerprint": "4dc5f13f7064f8e0"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/derived-columns.ts#fetchDerivedSourceRows(limit)",
+      "fingerprint": "18b1d4d0efb2ff38"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/direct-chemistry-guard.ts#directChemistryJobGuardMessage(extension)",
+      "fingerprint": "cd42dc8db5276bc2"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/extensions/avogadro-plugin-index.ts#readBoundedText(signal)",
+      "fingerprint": "276195970e258ad2"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/folding-results.ts#hasFoldingResultContent(bundle)",
+      "fingerprint": "faf1dd6da48e37a0"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/geometry-binding.ts#readGeometryBinding(signal)",
+      "fingerprint": "bb88938926ef48ea"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/hosted-mcp-widget.ts#selectHostedMcpInitialStructure(openAiResult)",
+      "fingerprint": "12f1b6742c190bfd"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/image-frame-source.ts#closeBitmap(bitmap)",
+      "fingerprint": "4fdceb216623c1e6"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/image-geometry.ts#normalizePixelRatio(pixelRatio)",
+      "fingerprint": "c4e394827f82a876"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/image-tiff-source.ts#createTiffFrameSource(maxDecodedPixels)",
+      "fingerprint": "c5ad532e8b5066a0"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/image-tiff-source.ts#createTiffFrameSource(signal)",
+      "fingerprint": "142e8e22faffaef3"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/indexed-trajectory-frame.ts#scanIndexedTrajectory(signal)",
+      "fingerprint": "0df077b8b260870b"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/interaction-diagram.ts#canMapInteractions(path)",
+      "fingerprint": "ab174ab37028637f"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/ketcher-agent.ts#safeEditorExport(operation)",
+      "fingerprint": "9280d8f1f4068a46"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/matched-pairs/matched-pairs.ts#findMatchedPairs(onProgress)",
+      "fingerprint": "5850ef7be739da38"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/molecular-workbench/biological-assembly.ts#materializeBiologicalAssembly(modelNumber)",
+      "fingerprint": "b3a62154723617b2"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/molecular-workbench/hessian.ts#hessianFromOrcaSection(masses)",
+      "fingerprint": "dd479555cfacfa80"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/molecular-workbench/quantum-client.ts#computeHarmonicModes(signal)",
+      "fingerprint": "81079f756bf9f795"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/molecular-workbench/quantum-client.ts#computePotentialGrids(signal)",
+      "fingerprint": "5270651bae8790f9"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/molecular-workbench/quantum-client.ts#computeQuantumGrid(signal)",
+      "fingerprint": "2115b717987458a5"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/pdf-document-resource.ts#hasAttachedDocument(document)",
+      "fingerprint": "a924a3191b3316e4"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/pdf-viewer-diagnostics.ts#isTruthyDiagnosticFlag(value)",
+      "fingerprint": "a76587a815647655"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/scrub-number-overflow.ts#measureContentOverflow(container)",
+      "fingerprint": "a642b1bdc11312cb"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/scrub-number-overflow.ts#measureContentOverflow(content)",
+      "fingerprint": "7d67179601f71e09"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/scrub-number-overflow.ts#useDisplayOverflowTruncated(contentRef)",
+      "fingerprint": "458c965aed6fb348"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/spectrum.ts#hasCv(element)",
+      "fingerprint": "498b6ab21c7b93a3"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/structure-story.ts#structureStoryFromViewerMessage(body)",
+      "fingerprint": "f50cc7e27fae118b"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/theme.ts#buildThemeStyle(systemThemeMode)",
+      "fingerprint": "200ba589b02ec92f"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/viewer-errors.ts#formatErrorUserMessage(error)",
+      "fingerprint": "80a2e7124980e0e6"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/viewer-resource.ts#fetchResource(init)",
+      "fingerprint": "96225ee970990b7e"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/web-demo-analytics.ts#trackWebDemoStructureView(extension)",
+      "fingerprint": "1986667be88fb30b"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/web-demo-analytics.ts#trackWebDemoStructureView(renderer)",
+      "fingerprint": "f2e1061507779103"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/workbench/scene-media.ts#recordSceneMovie(signal)",
+      "fingerprint": "7bbe214ef52669e1"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/workbench/scientific-source-state.ts#useImportedRevisions(documentId)",
+      "fingerprint": "a55bf74a20d11c57"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/workbench/selection.ts#useViewerAtomSelection(documentId)",
+      "fingerprint": "092197a2cdec59f1"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/workbench/trajectory-rmsd.ts#rmsdMatrix(progress)",
+      "fingerprint": "81e662cbfd227fad"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/workbench/zmatrix-draft.ts#sameDefinition(a)",
+      "fingerprint": "09244cea1c91fd4e"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/workbench/zmatrix-draft.ts#zmatrixOptimizedRevision(optimizedDefinition)",
+      "fingerprint": "6ec712ee53064dd5"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/xyzrender-animation.ts#encodeAnimation(signal)",
+      "fingerprint": "ef6fbf496aaadcc3"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/lib/xyzrender-export.ts#exportXyzrenderFigure(signal)",
+      "fingerprint": "2fc04f8e558bea9e"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/stores/tab-workspace-store.ts#getTabWorkspace(tabId)",
+      "fingerprint": "6ba0f6da42ec882b"
+    },
+    {
+      "rule": "overwide-contract",
+      "key": "src/stores/viewer-runtime-store.ts#usePendingTrajectorySmoothingToggle(documentId)",
+      "fingerprint": "887cdd9da019cc60"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/components/ui/image-viewer.tsx#looksLikeTiff",
+      "fingerprint": "b70a58f2dd284fab"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/components/ui/markdown-url-policy.ts#sanitizeMarkdownMediaUrl",
+      "fingerprint": "b2056dd8b232af64"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/components/ui/pptx-viewer-core.ts#getVisibleSlideSize",
+      "fingerprint": "0dc61fc7731cb94a"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/components/ui/pptx-viewer.tsx#preloadPptxViewer",
+      "fingerprint": "d7f9fcc443e1ef3d"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/components/ui/viewer-root.tsx#useOptionalViewerSidebar",
+      "fingerprint": "9d5aeb88da1914cd"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/components/ui/viewer-surface.tsx#useIsInsideViewerViewport",
+      "fingerprint": "347039bf2b64ef3e"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/components/ui/viewer-surface.tsx#useOptionalViewerSurfaceMeasurement",
+      "fingerprint": "e2b2d987409b7ced"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/browser-file-actions.ts#isLocalFilePath",
+      "fingerprint": "37180cf7bfb1edd2"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/molecular-workbench/crystal-symmetry.ts#latticeOf",
+      "fingerprint": "ba0a9fe65c239c1a"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/molecular-workbench/crystal-symmetry.ts#vectorsOf",
+      "fingerprint": "424387c4c78a6ae0"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/pdf-viewer-diagnostics.ts#isPdfViewerDiagnosticsEnabled",
+      "fingerprint": "b5d597b3687aea4e"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/pdf-viewer-diagnostics.ts#pdfBufferDiagnostics",
+      "fingerprint": "e769dc4274776dd1"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/pdf-viewer-diagnostics.ts#pdfViewerDiagnostic",
+      "fingerprint": "78da4402cde2b614"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/pdf-viewer-diagnostics.ts#safePdfUrlSummary",
+      "fingerprint": "eae0413c1bcf2b11"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/pdf-viewer-diagnostics.ts#summarizePdfError",
+      "fingerprint": "c96c25aa83098a2e"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/sidebar-projects.ts#normalizePath",
+      "fingerprint": "bf9e93a2faac2bce"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/viewer-source.ts#textPayloadIdentityKey",
+      "fingerprint": "25c5028ad3d15909"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/lib/workbench/optimizer-settings.ts#optimizerSettings",
+      "fingerprint": "9ddb61c7b72e7280"
+    },
+    {
+      "rule": "pass-through",
+      "key": "src/workers/conformer-extract.worker.ts#sha256Bytes",
+      "fingerprint": "6dc7993ffd0beece"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/editor-area/page-kinds/pose-review.tsx#findDocument",
+      "fingerprint": "1ca72c679251403f"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/settings-panel/index.tsx#browserDevIconUrl",
+      "fingerprint": "f4750c8b2fc3fbcd"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/settings-panel/index.tsx#editorIconText",
+      "fingerprint": "0e4ff2e7684b327d"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/spectrum-viewer.tsx#Metric",
+      "fingerprint": "abe1aed77b4694df"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/text-file-viewer/markdown-table-decorations.ts#update",
+      "fingerprint": "6d69e50d5dfd4ada"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/file-viewer-sidebar-controller.ts#pickCssCustomProperties",
+      "fingerprint": "23b4786fd1f2c771"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/image-viewer-zoom-motion.ts#hasDetachedImageZoomAxes",
+      "fingerprint": "4a187567d72d66de"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/image-viewer-zoom-motion.ts#readElementRect",
+      "fingerprint": "97e2da158281f483"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pdf-thumbnail-canvas.tsx#drawCanvasImage",
+      "fingerprint": "0dac87ee425a19bf"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pdf-viewer-page.tsx#drawCanvasImage",
+      "fingerprint": "4ca63cb9d9d32f30"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pdf-viewer-zoom-motion.ts#hasDetachedPdfZoomAxes",
+      "fingerprint": "626215388d26ec9c"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pdf-viewer-zoom-motion.ts#readElementRect",
+      "fingerprint": "f3eb3e524a7b0440"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pptx-viewer-slide.tsx#assignPptxRef",
+      "fingerprint": "b00fddaf240f2081"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pptx-viewer-slide.tsx#placePptxProjectedSlide",
+      "fingerprint": "ca27a93262be93d5"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pptx-viewer-slide.tsx#shouldFitPptxPerfectly",
+      "fingerprint": "ee4fafab85fd4ea1"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pptx-viewer-zoom-motion.ts#attachPptxZoomInterruptListeners",
+      "fingerprint": "d811bc57a2e7965e"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pptx-viewer-zoom-motion.ts#hasDetachedPptxZoomAxes",
+      "fingerprint": "972b61043a674078"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/pptx-viewer-zoom-motion.ts#readElementRect",
+      "fingerprint": "59406366e097f2b6"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/text-viewer-chenglou-content.tsx#chunkNativeFindLines",
+      "fingerprint": "0c62a4da193a764e"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/text-viewer-layout.ts#hashTextForPreparedDocument",
+      "fingerprint": "5be8bdb2a9c5ab21"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/ui/xlsx-shadow-scope.tsx#stripHasRules",
+      "fingerprint": "843e1c3fda2265b0"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/components/workbench/use-graph-draft.ts#normalized",
+      "fingerprint": "3489f02cf2612bcc"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/hooks/use-app-viewer-runtime-messages.ts#bodyActiveModel",
+      "fingerprint": "fee8dc23c2a3bb00"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/browser-dev-documents.ts#countXyzFrames",
+      "fingerprint": "2d9d7ff1e806c681"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/drop-actions.ts#fileExtension",
+      "fingerprint": "d48e266c01bc8e26"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/image-tiff-source.ts#validateWorkerFrameDescriptors",
+      "fingerprint": "893b4e4b1776bb26"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/crystal-operations.ts#cross",
+      "fingerprint": "96663bef6671690c"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/crystal-symmetry.ts#cross",
+      "fingerprint": "4a649d95de1e977c"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/fragment-insertion.ts#cross",
+      "fingerprint": "ba2873c9f1fc1395"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/hydrogen-geometry.ts#cross",
+      "fingerprint": "f2866b56faa96ece"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/measurement-coordinate.ts#cross",
+      "fingerprint": "f315713b8d059afa"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/metal-complex.ts#cross",
+      "fingerprint": "156de78b3e130e19"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/nucleic.ts#cross",
+      "fingerprint": "6af2eb9cb68e37b0"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/periodic-bonds.ts#cross",
+      "fingerprint": "6c2ca5657c16ad9b"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/polymer.ts#cross",
+      "fingerprint": "d190634b714b8561"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/poscar.ts#determinant",
+      "fingerprint": "600a46f313c7de86"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/scalar-field-ops.ts#cross",
+      "fingerprint": "58eecd973f3d0ba1"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/molecular-workbench/xrd/lattice.ts#cross",
+      "fingerprint": "ed555a83c7fe410a"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/structure-text.ts#pathHash",
+      "fingerprint": "ce1e4710244dbc2c"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/viewer-source.ts#extensionOf",
+      "fingerprint": "6a4afd95b1b2fda8"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/workbench/zmatrix-draft.ts#cross",
+      "fingerprint": "f8b5a85e9373a269"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/workbench/zmatrix-frozen-projection.ts#cross",
+      "fingerprint": "12ba139434c322bc"
+    },
+    {
+      "rule": "semantic-clone",
+      "key": "src/lib/workbench/zmatrix-optimization.ts#cross",
+      "fingerprint": "66553db8f839a997"
+    }
+  ]
+}

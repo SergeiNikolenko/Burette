@@ -27,7 +27,7 @@ pub use job::{
     SEMIEMPIRICAL_STAGE_IDS,
 };
 pub use pack::{
-    EnginePackManifest, EnginePackRef, EnginePackVersion, FrozenSourceIdentity,
+    encode_hex, EnginePackManifest, EnginePackRef, EnginePackVersion, FrozenSourceIdentity,
     MolecularSnapshotManifest, MolecularSnapshotRecordV1, MolecularSnapshotRecordVersion,
     MolecularSnapshotRef, MolecularSnapshotVersion, OrderedRecordMoleculeIdentityHasher,
     PackedArrayDescriptor, PackedByteOrder, PackedDType, PackedFileDescriptor, PackedLayout,

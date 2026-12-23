@@ -532,7 +532,7 @@ fn apply_grid_results(
                 "chargeModel": "molfile formal charge; valence population analysis",
                 "upstream": "https://github.com/guillaume-osmo/mlxmolkit",
             }),
-            created_at_ms: now_ms(),
+            created_at_ms: super::service::now_ms(),
             values,
             artifacts: vec![GridAnalysisArtifactInput {
                 artifact_id,
@@ -547,13 +547,6 @@ fn apply_grid_results(
 fn sha256(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 #[cfg(test)]
@@ -745,7 +738,7 @@ mod tests {
             &publication,
             Uuid::new_v4(),
             Uuid::new_v4(),
-            now_ms(),
+            crate::compute::service::now_ms(),
         )
         .unwrap();
         let rows = alignment_source_rows_by_indices(db, &[0, 1]).unwrap();

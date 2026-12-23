@@ -9,3 +9,6 @@ members = [
   "crates/burette-mdsmooth",
 ]
 resolver = "2"
+
+[workspace.metadata.korsai]
+profile = "slop"

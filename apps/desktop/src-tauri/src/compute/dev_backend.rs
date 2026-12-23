@@ -1,7 +1,4 @@
-use std::{
-    io::{Read, Write},
-    path::PathBuf,
-};
+use std::io::{Read, Write};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use burette_compute_core::{
@@ -116,7 +113,9 @@ struct DevChemicalSpaceRecord {
 }
 
 pub(crate) fn run() -> Result<(), String> {
-    let runtime_root = parse_runtime_root()?;
+    let runtime_root =
+        super::service::parse_runtime_root("burette-compute-dev-backend", "native Metal dev")
+            .map_err(|error| error.to_string())?;
     let request = read_request()?;
     let runtime = MetalTanimotoRuntime::load(&runtime_root, HELPER_SHA256_PLACEHOLDER)
         .map_err(|error| format!("native Metal dev backend is unavailable: {error}"))?;
@@ -355,7 +354,7 @@ fn execute_conformer(
         let identity_bytes = record.template.as_bytes();
         identities.push(ConformerMoleculeIdentity {
             source_record_id: (index + 1) as u64,
-            molecule_content_sha256: hex_sha256(identity_bytes),
+            molecule_content_sha256: super::service::sha256_hex(identity_bytes),
         });
         input_positions.push(
             if initialization == ConformerInitialization::InputGeometry {
@@ -427,13 +426,6 @@ fn decode_base64(label: &str, value: &str) -> Result<Vec<u8>, String> {
         return Err(format!("native {label} payload is empty or too large"));
     }
     Ok(bytes)
-}
-
-fn hex_sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn conformer_sdf(
@@ -525,21 +517,6 @@ fn molblock_with_positions(template: &str, positions: &[[f32; 3]]) -> Result<Str
         .to_string();
     }
     Ok(lines.join("\n"))
-}
-
-fn parse_runtime_root() -> Result<PathBuf, String> {
-    let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(std::ffi::OsStr::new("--runtime-root")) {
-        return Err("usage: burette-compute-dev-backend --runtime-root <directory>".into());
-    }
-    let root = args
-        .next()
-        .map(PathBuf::from)
-        .ok_or("native Metal dev runtime root is missing")?;
-    if args.next().is_some() || !root.is_dir() {
-        return Err("native Metal dev runtime root is invalid".into());
-    }
-    Ok(root)
 }
 
 fn read_request() -> Result<DevComputeRequest, String> {

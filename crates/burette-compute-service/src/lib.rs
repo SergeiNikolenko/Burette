@@ -16,8 +16,9 @@ mod stereo;
 mod unavailable;
 
 pub use capability::{
-    available_capability_report, current_executable_sha256, now_ms, platform_identity,
-    protocol_range, reason_code_for_runtime_error, unavailable_capability_report,
+    available_capability_report, current_executable_sha256, now_ms, parse_runtime_root,
+    platform_identity, protocol_range, reason_code_for_runtime_error, sha256_hex,
+    unavailable_capability_report, RuntimeRootError,
 };
 #[cfg(target_os = "macos")]
 pub use runtime::{run_compute_service, ComputeServiceClient};

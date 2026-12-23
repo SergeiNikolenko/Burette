@@ -30,3 +30,7 @@ strip = true
 # Native tests embed conformers and run force fields; keep the chemistry fast.
 [profile.dev.package.cosmolkit-core]
 opt-level = 3
+
+[package.metadata.korsai]
+profile = "slop"
+ignore = ["unwired-code"]

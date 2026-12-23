@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "rule": "silent-error",
+      "key": "molecule_editor::chem::cip_labels",
+      "fingerprint": "bc05203cb2e8fee4"
+    },
+    {
+      "rule": "silent-error",
+      "key": "molecule_editor::chem::int",
+      "fingerprint": "a99e52653f09c053"
+    },
+    {
+      "rule": "silent-error",
+      "key": "molecule_editor::chem::molfile_3d",
+      "fingerprint": "ea654537cd628baa"
+    },
+    {
+      "rule": "silent-error",
+      "key": "molecule_editor::editor::Editor::changed",
+      "fingerprint": "431e5d146416f669"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::add_hydrogens",
+      "fingerprint": "ab318640564410be"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::aromatic_bonds",
+      "fingerprint": "1e58712e8cd117fe"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::cip_labels",
+      "fingerprint": "7164f0b84c33e6a3"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::molfile_3d",
+      "fingerprint": "903bac17fe9456b9"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::parse",
+      "fingerprint": "30d302990af3089c"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::read_template",
+      "fingerprint": "f4dc4228c25f4ab0"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::read_v2000",
+      "fingerprint": "1d671276e1b6285a"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::relayout",
+      "fingerprint": "b921f5ec39b3ec86"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::chem::to_cosmol",
+      "fingerprint": "8637dde49e744484"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::editor::Editor::highlight_atoms",
+      "fingerprint": "c23f996d81ca1659"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::editor::Editor::insert",
+      "fingerprint": "42c82963e0a5e745"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::editor::Editor::load",
+      "fingerprint": "b1987a42d3226f7c"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::editor::Editor::molfile_3d",
+      "fingerprint": "e9275aad974c2520"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::editor::Editor::set_selection",
+      "fingerprint": "f0c883abf0131a9d"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::editor::Editor::set_template",
+      "fingerprint": "a9a50c99408754c3"
+    },
+    {
+      "rule": "stringly-error",
+      "key": "molecule_editor::template::Template::parse",
+      "fingerprint": "1f03b824b0d79263"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "molecule_editor::tests::svg_is_well_formed_and_fast",
+      "fingerprint": "6e610af077b0ff83"
+    },
+    {
+      "rule": "time-in-test",
+      "key": "molecule_editor::tests::thumbnails_fit_without_overlays",
+      "fingerprint": "aa7a890c25a0af66"
+    }
+  ]
+}

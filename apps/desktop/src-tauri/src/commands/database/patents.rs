@@ -9,7 +9,7 @@
 
 use serde_json::Value;
 
-use super::http::{fetch_text, DatabaseRequest};
+use super::http::{fetch_text, DatabaseRequest, FetchError};
 use super::table::DatabaseTable;
 use super::{scalar_text, DatabasePayload};
 
@@ -27,12 +27,12 @@ pub(crate) fn browser_url(query: &str) -> String {
 pub(crate) fn search(query: &str, limit: usize) -> Result<DatabasePayload, String> {
     let text =
         fetch_text(&DatabaseRequest::get(xhr_url(query)?).with_timeout(90)).map_err(|error| {
-            // 429 is the common one and reads as an unhelpful HTTP error otherwise.
-            if error.contains("429") {
-                "Google Patents is rate limiting this search. Open it in a browser instead."
-                    .to_string()
-            } else {
-                error
+            match error {
+                FetchError::HttpStatus { status: 429, .. } => {
+                    "Google Patents is rate limiting this search. Open it in a browser instead."
+                        .to_string()
+                }
+                other => other.to_string(),
             }
         })?;
     let (results, total) = parse_results(&text)?;

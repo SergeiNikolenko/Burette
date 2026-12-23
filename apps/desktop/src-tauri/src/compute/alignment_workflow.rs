@@ -1030,7 +1030,7 @@ fn apply_grid_scores(
                 "electrostaticFallback": "score unavailable when all atomic charges are zero",
                 "upstream": "https://github.com/guillaume-osmo/mlxmolkit",
             }),
-            created_at_ms: now_ms(),
+            created_at_ms: super::service::now_ms(),
             artifact_id,
             artifact_manifest_sha256: artifact_manifest_sha256.into(),
             assignments,
@@ -1070,13 +1070,6 @@ fn parse_fixed_f32(text: &str, start: usize, end: usize) -> Result<f32, String> 
 fn sha256(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 #[cfg(test)]
