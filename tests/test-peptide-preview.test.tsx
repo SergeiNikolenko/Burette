@@ -14,11 +14,17 @@ test("preview format changes replace the frame while theme changes retain the ex
     .replace(/const assets = import\.meta\.glob[^\n]+/, "const assets = {};").replace("export default function", "function");
   const code = new Bun.Transpiler({ loader: "tsx", tsconfig: { compilerOptions: { jsx: "react" } } }).transformSync(source);
   const refs: { current: unknown }[] = []; let cursor = 0, memo: { deps: unknown[]; value: unknown } | undefined;
-  const render = new Function("React", "useRef", "useMemo", "useEffect", "window", "bootstrapUrl", `${code};return GridMolecule3D;`)(React,
-    (value: unknown) => refs[cursor++] ??= { current: value }, (fn: () => unknown, deps: unknown[]) => {
+  const states: unknown[] = []; let stateCursor = 0;
+  const useState = (initial: unknown) => {
+    const index = stateCursor++;
+    if (!(index in states)) states[index] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+    return [states[index], (next: unknown) => { states[index] = typeof next === "function" ? (next as (prev: unknown) => unknown)(states[index]) : next; }];
+  };
+  const render = new Function("React", "useRef", "useState", "useMemo", "useEffect", "window", "bootstrapUrl", `${code};return GridMolecule3D;`)(React,
+    (value: unknown) => refs[cursor++] ??= { current: value }, useState, (fn: () => unknown, deps: unknown[]) => {
       if (!memo || deps.some((value, i) => !Object.is(value, memo!.deps[i]))) memo = { deps, value: fn() }; return memo.value;
     }, () => {}, { location: { href: "https://burette.test/" } }, "/bootstrap.js");
-  const view = (molblock: string, format: string, theme = "light") => { cursor = 0; return render({ molblock, format, theme, label: "Peptide", height: 240, hydrogenDisplay: "none", onOpen() {} }).props.srcDoc as string; };
+  const view = (molblock: string, format: string, theme = "light") => { cursor = 0; stateCursor = 0; return render({ molblock, format, theme, label: "Peptide", height: 240, hydrogenDisplay: "none", onOpen() {} }).props.srcDoc as string; };
   const input = (html: string) => JSON.parse(html.match(/id="burette-inspector-input">([^]*?)<\/script>/)![1]);
   const mol = view("old MOL source", "mol"), cif = peptideMmcif(buildPeptideGeometry("GP"));
   const first = view(cif, "mmcif");

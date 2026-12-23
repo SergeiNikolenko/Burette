@@ -40,8 +40,24 @@ const VIEWER_FILES = [
   "measurement-coordinate.js",
   "renderer-view-state.js",
   "svg-sanitizer.js",
+  "polymer-pick.js",
+  "atom-drag.js",
+  "scene-media.js",
+  "sdf-collection-scene.js",
+  "xyzrender-3d-editor.js",
   "viewer.js",
 ];
+
+const viewerSource = await readFile(path.join(SOURCE_VIEWER_ROOT, "viewer.js"), "utf8");
+const viewerFileSet = new Set(VIEWER_FILES);
+const ignoredLazyScripts = new Set(["molstar.js", "preview-config.js", "preview-data.js"]);
+for (const match of viewerSource.matchAll(/loadScript\([^\n]*?['"](?:\.\/)?([a-z0-9-]+\.js)['"]/g)) {
+  const script = match[1];
+  if (ignoredLazyScripts.has(script)) continue;
+  if (!viewerFileSet.has(script)) {
+    throw new Error(`build-hosted-viewer.mjs is missing lazy-loaded viewer script: ${script}`);
+  }
+}
 
 await Promise.all([
   rm(OUTPUT_VIEWER_ROOT, { recursive: true, force: true }),

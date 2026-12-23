@@ -5,6 +5,8 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::future::Future;
 use std::io::Read;
+#[cfg(any(target_os = "macos", test))]
+use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 use std::process::Stdio;
@@ -26,6 +28,10 @@ const RELEASE_DOWNLOAD_PREFIX: &str =
 const RELEASE_SIGNING_PUBLIC_KEY_B64: &str =
     include_str!("../../../../../packages/burette/bin/release-signing-key.txt");
 const MAX_UPDATE_ASSET_BYTES: u64 = 1024 * 1024 * 1024;
+#[cfg(any(target_os = "macos", test))]
+const MAX_UPDATE_EXPANDED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+#[cfg(any(target_os = "macos", test))]
+const MAX_UPDATE_ZIP_ENTRIES: usize = 100_000;
 const DOWNLOAD_PROGRESS_START: f64 = 0.04;
 const DOWNLOAD_PROGRESS_END: f64 = 0.34;
 const DOWNLOAD_PROGRESS_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -702,7 +708,7 @@ fn download_update(
 }
 
 fn download_asset(package_version: &str, url: &str, target: &Path) -> Result<(), String> {
-    let status = curl_download_command(package_version, url, target)
+    let status = curl_download_command(package_version, url, target, 65_536)
         .status()
         .map_err(|err| format!("Could not start curl: {err}"))?;
     if status.success() {
@@ -720,7 +726,7 @@ fn download_asset_with_progress(
     target: &Path,
     total_size: u64,
 ) -> Result<(), String> {
-    let mut child = curl_download_command(package_version, url, target)
+    let mut child = curl_download_command(package_version, url, target, MAX_UPDATE_ASSET_BYTES)
         .spawn()
         .map_err(|err| format!("Could not start curl: {err}"))?;
     let started_at = Instant::now();
@@ -745,10 +751,26 @@ fn download_asset_with_progress(
     }
 }
 
-fn curl_download_command(package_version: &str, url: &str, target: &Path) -> Command {
+fn curl_download_command(
+    package_version: &str,
+    url: &str,
+    target: &Path,
+    max_bytes: u64,
+) -> Command {
     let mut command = runtime_utils::background_command(runtime_utils::curl_program());
     command
-        .args(["--fail", "--location", "--silent", "--show-error"])
+        .arg("--disable")
+        .args(["--proto", "=https", "--proto-redir", "=https"])
+        .args([
+            "--fail",
+            "--location",
+            "--max-redirs",
+            "5",
+            "--max-filesize",
+            &max_bytes.to_string(),
+            "--silent",
+            "--show-error",
+        ])
         .args([
             "--connect-timeout",
             "20",
@@ -768,6 +790,7 @@ fn curl_download_command(package_version: &str, url: &str, target: &Path) -> Com
         .arg(format!("User-Agent: Burette/{package_version}"))
         .arg("--output")
         .arg(target)
+        .arg("--")
         .arg(url);
     command
 }
@@ -877,6 +900,9 @@ fn unpack_and_validate_update(
     let staging_dir = updates_dir.join(format!("Install-{}", safe_path_component(&uuid())));
     fs::create_dir_all(&staging_dir).map_err(|err| err.to_string())?;
 
+    update_progress::show(app, "Inspecting update archive...", Some(0.60));
+    validate_macos_update_zip(archive)?;
+
     update_progress::show(app, "Extracting update...", Some(0.64));
     run_status(
         "/usr/bin/ditto",
@@ -937,10 +963,11 @@ fn validate_request_for_target(
     let has_partial_ed25519 = has_partial_ed25519_assets(request);
     let has_manifest = request_has_manifest_assets(request);
     let has_partial_manifest = has_partial_manifest_assets(request);
-    if !request
-        .browser_download_url
-        .starts_with(RELEASE_DOWNLOAD_PREFIX)
-    {
+    if !is_valid_release_download_url(
+        &request.browser_download_url,
+        Some(&request.tag_name),
+        Some(&request.asset_name),
+    ) {
         return Err("Only Burette GitHub release assets can be installed.".into());
     }
     let lower_name = request.asset_name.to_ascii_lowercase();
@@ -1012,7 +1039,7 @@ fn validate_request_for_target(
         let sha256_size = request
             .sha256_size
             .expect("integrity validation requires sha256 size");
-        if !sha256_url.starts_with(RELEASE_DOWNLOAD_PREFIX) {
+        if !is_valid_release_download_url(sha256_url, Some(&request.tag_name), Some(sha256_name)) {
             return Err("Only Burette GitHub release digest assets can be installed.".into());
         }
         if sha256_name != format!("{}.sha256", request.asset_name) {
@@ -1036,7 +1063,11 @@ fn validate_request_for_target(
         let signature_size = request
             .ed25519_size
             .expect("ed25519 validation requires signature size");
-        if !signature_url.starts_with(RELEASE_DOWNLOAD_PREFIX) {
+        if !is_valid_release_download_url(
+            signature_url,
+            Some(&request.tag_name),
+            Some(signature_name),
+        ) {
             return Err("Only Burette GitHub release signature assets can be installed.".into());
         }
         if signature_name != format!("{}.ed25519", request.asset_name) {
@@ -1073,7 +1104,11 @@ fn validate_request_for_target(
             .manifest_signature_size
             .expect("integrity validation requires signature size");
 
-        if !manifest_url.starts_with(RELEASE_DOWNLOAD_PREFIX) {
+        if !is_valid_release_download_url(
+            manifest_url,
+            Some(&request.tag_name),
+            Some(manifest_name),
+        ) {
             return Err("Only Burette GitHub release manifest assets can be installed.".into());
         }
         if manifest_name != format!("{}.manifest.json", request.asset_name) {
@@ -1082,7 +1117,11 @@ fn validate_request_for_target(
                     .into(),
             );
         }
-        if !signature_url.starts_with(RELEASE_DOWNLOAD_PREFIX) {
+        if !is_valid_release_download_url(
+            signature_url,
+            Some(&request.tag_name),
+            Some(signature_name),
+        ) {
             return Err(
                 "Only Burette GitHub release manifest signature assets can be installed.".into(),
             );
@@ -1101,6 +1140,348 @@ fn validate_request_for_target(
         }
     }
     Ok(package_kind)
+}
+
+fn is_valid_release_download_url(
+    raw_url: &str,
+    expected_tag: Option<&str>,
+    expected_asset_name: Option<&str>,
+) -> bool {
+    if !raw_url.starts_with(RELEASE_DOWNLOAD_PREFIX)
+        || raw_url.contains('\\')
+        || raw_url.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return false;
+    }
+    let raw_suffix = &raw_url[RELEASE_DOWNLOAD_PREFIX.len()..];
+    let raw_parts: Vec<&str> = raw_suffix.split('/').collect();
+    if raw_parts.len() != 2 {
+        return false;
+    }
+    for part in &raw_parts {
+        let lower = part.to_ascii_lowercase();
+        if part.is_empty()
+            || *part == "."
+            || *part == ".."
+            || lower.contains("%2e")
+            || lower.contains("%2f")
+            || lower.contains("%5c")
+            || part.contains('?')
+            || part.contains('#')
+        {
+            return false;
+        }
+    }
+    let Ok(parsed) = url::Url::parse(raw_url) else {
+        return false;
+    };
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("github.com")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return false;
+    }
+    let Some(segments) = parsed.path_segments() else {
+        return false;
+    };
+    let segments: Vec<&str> = segments.collect();
+    if segments.len() != 6
+        || segments[0] != "SergeiNikolenko"
+        || segments[1] != "Burette"
+        || segments[2] != "releases"
+        || segments[3] != "download"
+    {
+        return false;
+    }
+    if let Some(tag) = expected_tag {
+        if segments[4] != tag {
+            return false;
+        }
+    }
+    if let Some(asset_name) = expected_asset_name {
+        if segments[5] != asset_name {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn update_zip_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(
+        bytes.get(offset..offset + 2)?.try_into().ok()?,
+    ))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn update_zip_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        bytes.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn update_zip_u64(bytes: &[u8], offset: usize) -> Option<u64> {
+    Some(u64::from_le_bytes(
+        bytes.get(offset..offset + 8)?.try_into().ok()?,
+    ))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn safe_update_zip_entry_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 1024
+        && !path.contains('\\')
+        && !path.contains(':')
+        && !path.chars().any(char::is_control)
+        && path.split('/').count() <= 64
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn symlink_target_stays_within_staging(_entry_path: &str, target: &str) -> bool {
+    if target.is_empty()
+        || target.starts_with('/')
+        || target.contains('\\')
+        || target.chars().any(char::is_control)
+    {
+        return false;
+    }
+    !target.split('/').any(|component| component == "..")
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn validate_macos_update_zip(archive_path: &Path) -> Result<(), String> {
+    const INVALID: &str = "The update archive is malformed or unsafe to extract.";
+    let mut file = fs::File::open(archive_path).map_err(|err| err.to_string())?;
+    let file_len = file.metadata().map_err(|err| err.to_string())?.len();
+    if !(22..=MAX_UPDATE_ASSET_BYTES).contains(&file_len) {
+        return Err(INVALID.into());
+    }
+    let tail_len = file_len.min(22 + 65_535) as usize;
+    let tail_offset = file_len - tail_len as u64;
+    file.seek(SeekFrom::Start(tail_offset))
+        .map_err(|err| err.to_string())?;
+    let mut tail = vec![0_u8; tail_len];
+    file.read_exact(&mut tail).map_err(|err| err.to_string())?;
+    let eocd = (0..=tail_len - 22)
+        .rev()
+        .find(|&offset| {
+            update_zip_u32(&tail, offset) == Some(0x0605_4b50)
+                && update_zip_u16(&tail, offset + 20)
+                    .is_some_and(|comment_len| offset + 22 + usize::from(comment_len) == tail_len)
+        })
+        .ok_or(INVALID)?;
+    let (disk, cd_disk) = (
+        update_zip_u16(&tail, eocd + 4),
+        update_zip_u16(&tail, eocd + 6),
+    );
+    let (on_disk, total_u16) = (
+        update_zip_u16(&tail, eocd + 8),
+        update_zip_u16(&tail, eocd + 10),
+    );
+    let (cd_size_u32, cd_offset_u32) = (
+        update_zip_u32(&tail, eocd + 12),
+        update_zip_u32(&tail, eocd + 16),
+    );
+    let (Some(0), Some(0), Some(on_disk), Some(total_u16), Some(cd_size_u32), Some(cd_offset_u32)) = (
+        disk,
+        cd_disk,
+        on_disk,
+        total_u16,
+        cd_size_u32,
+        cd_offset_u32,
+    ) else {
+        return Err(INVALID.into());
+    };
+    if on_disk != total_u16 {
+        return Err(INVALID.into());
+    }
+    let (total, cd_size, cd_offset) =
+        if total_u16 == u16::MAX || cd_size_u32 == u32::MAX || cd_offset_u32 == u32::MAX {
+            if eocd < 20 || update_zip_u32(&tail, eocd - 20) != Some(0x0706_4b50) {
+                return Err(INVALID.into());
+            }
+            let zip64_eocd_offset = update_zip_u64(&tail, eocd - 12).ok_or(INVALID)?;
+            if zip64_eocd_offset.saturating_add(56) > file_len {
+                return Err(INVALID.into());
+            }
+            let mut z64 = [0_u8; 56];
+            file.seek(SeekFrom::Start(zip64_eocd_offset))
+                .map_err(|err| err.to_string())?;
+            file.read_exact(&mut z64).map_err(|err| err.to_string())?;
+            if update_zip_u32(&z64, 0) != Some(0x0606_4b50) {
+                return Err(INVALID.into());
+            }
+            let total =
+                usize::try_from(update_zip_u64(&z64, 32).ok_or(INVALID)?).map_err(|_| INVALID)?;
+            let cd_size = update_zip_u64(&z64, 40).ok_or(INVALID)?;
+            let cd_offset = update_zip_u64(&z64, 48).ok_or(INVALID)?;
+            (total, cd_size, cd_offset)
+        } else {
+            (
+                usize::from(total_u16),
+                u64::from(cd_size_u32),
+                u64::from(cd_offset_u32),
+            )
+        };
+    if total > MAX_UPDATE_ZIP_ENTRIES
+        || cd_size > 64 * 1024 * 1024
+        || cd_offset
+            .checked_add(cd_size)
+            .is_none_or(|end| end > file_len)
+    {
+        return Err(INVALID.into());
+    }
+    file.seek(SeekFrom::Start(cd_offset))
+        .map_err(|err| err.to_string())?;
+    let mut cd = vec![0_u8; cd_size as usize];
+    file.read_exact(&mut cd).map_err(|err| err.to_string())?;
+    let mut cursor = 0_usize;
+    let mut expanded_total = 0_u64;
+    for _ in 0..total {
+        if update_zip_u32(&cd, cursor) != Some(0x0201_4b50) {
+            return Err(INVALID.into());
+        }
+        let made_by = update_zip_u16(&cd, cursor + 4).ok_or(INVALID)?;
+        let flags = update_zip_u16(&cd, cursor + 8).ok_or(INVALID)?;
+        let method = update_zip_u16(&cd, cursor + 10).ok_or(INVALID)?;
+        let compressed_u32 = update_zip_u32(&cd, cursor + 20).ok_or(INVALID)?;
+        let expanded_u32 = update_zip_u32(&cd, cursor + 24).ok_or(INVALID)?;
+        let name_len = usize::from(update_zip_u16(&cd, cursor + 28).ok_or(INVALID)?);
+        let extra_len = usize::from(update_zip_u16(&cd, cursor + 30).ok_or(INVALID)?);
+        let comment_len = usize::from(update_zip_u16(&cd, cursor + 32).ok_or(INVALID)?);
+        let external = update_zip_u32(&cd, cursor + 38).ok_or(INVALID)?;
+        let local_u32 = update_zip_u32(&cd, cursor + 42).ok_or(INVALID)?;
+        let name_end = cursor + 46 + name_len;
+        let extra_end = name_end + extra_len;
+        let next_cursor = extra_end + comment_len;
+        if next_cursor > cd.len() || flags & 0x0001 != 0 {
+            return Err(INVALID.into());
+        }
+        let name = std::str::from_utf8(&cd[cursor + 46..name_end]).map_err(|_| INVALID)?;
+        let trimmed = name.trim_end_matches('/');
+        if !safe_update_zip_entry_path(trimmed) {
+            return Err("Update archive contains an unsafe file path.".into());
+        }
+        let mut expanded = u64::from(expanded_u32);
+        let mut compressed = u64::from(compressed_u32);
+        let mut local = u64::from(local_u32);
+        if expanded_u32 == u32::MAX || compressed_u32 == u32::MAX || local_u32 == u32::MAX {
+            let extra = &cd[name_end..extra_end];
+            let mut pos = 0_usize;
+            while pos + 4 <= extra.len() {
+                let header_id = update_zip_u16(extra, pos).ok_or(INVALID)?;
+                let size = usize::from(update_zip_u16(extra, pos + 2).ok_or(INVALID)?);
+                pos += 4;
+                if pos + size > extra.len() {
+                    return Err(INVALID.into());
+                }
+                if header_id == 0x0001 {
+                    let block = &extra[pos..pos + size];
+                    let mut field = 0_usize;
+                    if expanded_u32 == u32::MAX {
+                        expanded = update_zip_u64(block, field).ok_or(INVALID)?;
+                        field += 8;
+                    }
+                    if compressed_u32 == u32::MAX {
+                        compressed = update_zip_u64(block, field).ok_or(INVALID)?;
+                        field += 8;
+                    }
+                    if local_u32 == u32::MAX {
+                        local = update_zip_u64(block, field).ok_or(INVALID)?;
+                    }
+                }
+                pos += size;
+            }
+        }
+        expanded_total = expanded_total
+            .checked_add(expanded)
+            .filter(|&sum| sum <= MAX_UPDATE_EXPANDED_BYTES)
+            .ok_or("Update archive expands beyond the allowed size limit.")?;
+        let unix_mode = if matches!(made_by >> 8, 3 | 19) {
+            external >> 16
+        } else {
+            0
+        };
+        let file_type = unix_mode & 0o170_000;
+        if !matches!(file_type, 0 | 0o040_000 | 0o100_000 | 0o120_000) {
+            return Err("Update archive contains an unsupported special file.".into());
+        }
+        if local.saturating_add(30) > cd_offset {
+            return Err(INVALID.into());
+        }
+        let mut lfh = [0_u8; 30];
+        file.seek(SeekFrom::Start(local))
+            .map_err(|err| err.to_string())?;
+        file.read_exact(&mut lfh).map_err(|err| err.to_string())?;
+        if update_zip_u32(&lfh, 0) != Some(0x0403_4b50) {
+            return Err(INVALID.into());
+        }
+        let lfh_name_len = usize::from(update_zip_u16(&lfh, 26).ok_or(INVALID)?);
+        let lfh_extra_len = u64::from(update_zip_u16(&lfh, 28).ok_or(INVALID)?);
+        if lfh_name_len != name_len {
+            return Err(INVALID.into());
+        }
+        let lfh_name_end = local
+            .checked_add(30)
+            .and_then(|v| v.checked_add(lfh_name_len as u64))
+            .ok_or(INVALID)?;
+        if lfh_name_end > cd_offset {
+            return Err(INVALID.into());
+        }
+        let mut lfh_name_bytes = vec![0_u8; lfh_name_len];
+        file.read_exact(&mut lfh_name_bytes)
+            .map_err(|err| err.to_string())?;
+        if lfh_name_bytes.as_slice() != &cd[cursor + 46..name_end] {
+            return Err("Update archive header path mismatch.".into());
+        }
+        let data_offset = lfh_name_end.checked_add(lfh_extra_len).ok_or(INVALID)?;
+        if data_offset
+            .checked_add(compressed)
+            .is_none_or(|end| end > cd_offset)
+        {
+            return Err(INVALID.into());
+        }
+        if file_type == 0o120_000 {
+            if expanded > 4096 || compressed > 4096 || !matches!(method, 0 | 8) {
+                return Err("Update archive contains an invalid symbolic link.".into());
+            }
+            file.seek(SeekFrom::Start(data_offset))
+                .map_err(|err| err.to_string())?;
+            let mut raw = vec![0_u8; compressed as usize];
+            file.read_exact(&mut raw).map_err(|err| err.to_string())?;
+            let target_bytes = if method == 0 {
+                if raw.len() as u64 != expanded {
+                    return Err("Update archive contains an invalid symbolic link.".into());
+                }
+                raw
+            } else {
+                let mut decoded = Vec::new();
+                flate2::read::DeflateDecoder::new(raw.as_slice())
+                    .take(4097)
+                    .read_to_end(&mut decoded)
+                    .map_err(|_| INVALID)?;
+                if decoded.len() > 4096 || decoded.len() as u64 != expanded {
+                    return Err("Update archive contains an invalid symbolic link.".into());
+                }
+                decoded
+            };
+            let target = std::str::from_utf8(&target_bytes)
+                .map_err(|_| "Update archive contains a non-UTF-8 symbolic link.")?;
+            if !symlink_target_stays_within_staging(trimmed, target) {
+                return Err("Update archive contains a symbolic link escaping staging.".into());
+            }
+        }
+        cursor = next_cursor;
+    }
+    Ok(())
 }
 
 fn request_has_digest_assets(request: &UpdateInstallRequest) -> bool {
@@ -1322,7 +1703,6 @@ fn validate_windows_release_identity(
             request.asset_name, request.tag_name
         ));
     }
-    let expected_tag_prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{}/", request.tag_name);
     for url in [
         request.browser_download_url.as_str(),
         request
@@ -1334,7 +1714,7 @@ fn validate_windows_release_identity(
             .as_deref()
             .unwrap_or_default(),
     ] {
-        if !url.starts_with(&expected_tag_prefix) {
+        if !is_valid_release_download_url(url, Some(&request.tag_name), None) {
             return Err(format!(
                 "Windows update asset URL must belong to release {}.",
                 request.tag_name
@@ -1383,7 +1763,6 @@ fn validate_linux_release_identity(
             request.asset_name, expected_format, request.tag_name
         ));
     }
-    let expected_tag_prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{}/", request.tag_name);
     for url in [
         request.browser_download_url.as_str(),
         request
@@ -1395,7 +1774,7 @@ fn validate_linux_release_identity(
             .as_deref()
             .unwrap_or_default(),
     ] {
-        if !url.starts_with(&expected_tag_prefix) {
+        if !is_valid_release_download_url(url, Some(&request.tag_name), None) {
             return Err(format!(
                 "Linux update asset URL must belong to release {}.",
                 request.tag_name
@@ -1412,6 +1791,12 @@ fn find_downloaded_app(directory: &Path) -> Result<PathBuf, String> {
         for entry in fs::read_dir(&path).map_err(|err| err.to_string())? {
             let entry = entry.map_err(|err| err.to_string())?;
             let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
             if path.extension().is_some_and(|extension| extension == "app")
                 && read_plist_value(&path.join("Contents/Info.plist"), "CFBundleIdentifier")
                     .as_deref()
@@ -1419,7 +1804,7 @@ fn find_downloaded_app(directory: &Path) -> Result<PathBuf, String> {
             {
                 return Ok(path);
             }
-            if path.is_dir() {
+            if meta.is_dir() {
                 stack.push(path);
             }
         }
@@ -2027,7 +2412,7 @@ if (-not $exited) {{
 }}
 
 Start-Sleep -Seconds 1
-$installPrefix = $installDir.TrimEnd('') + ''
+$installPrefix = $installDir.TrimEnd('\') + '\'
 for ($i = 0; $i -lt 20; $i++) {{
   $stray = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {{
     $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($installPrefix, [System.StringComparison]::OrdinalIgnoreCase)
@@ -3402,5 +3787,162 @@ mod tests {
         .expect("render deb updater");
         assert!(deb_script.contains("pkexec /bin/sh -c"));
         assert!(deb_script.contains("apt-get install -y --allow-downgrades"));
+    }
+
+    #[test]
+    fn release_url_validation_rejects_traversal_and_enforces_exact_release_path() {
+        assert!(is_valid_release_download_url(
+            "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.12.35/Burette-2026.12.35.zip",
+            Some("v2026.12.35"),
+            Some("Burette-2026.12.35.zip"),
+        ));
+        for bad in [
+            "https://github.com/SergeiNikolenko/Burette/releases/download/../../../attacker/repo/releases/download/v1/evil.zip",
+            "https://github.com/SergeiNikolenko/Burette/releases/download/%2e%2e/evil.zip",
+            "https://github.com/SergeiNikolenko/Burette/releases/download/v1/sub/Burette.zip",
+            "https://github.com/SergeiNikolenko/Burette/releases/download/v1/Burette.zip?foo=1",
+            "https://github.com/SergeiNikolenko/Burette/releases/download/v1/Burette.zip#frag",
+            "https://github.com/SergeiNikolenko/Burette/releases/download/v1/Burette.zip\t",
+            "https://github.com/SergeiNikolenko/Burette/releases/download/v1/Burette.zip\n",
+        ] {
+            assert!(!is_valid_release_download_url(bad, None, None), "{bad}");
+        }
+        let cmd = curl_download_command(
+            "2026.12.35",
+            "https://github.com/SergeiNikolenko/Burette/releases/download/v2026.12.35/Burette.zip",
+            Path::new("/tmp/Burette.zip"),
+            MAX_UPDATE_ASSET_BYTES,
+        );
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args.first().map(String::as_str), Some("--disable"));
+        assert!(args.windows(2).any(|w| w == ["--proto", "=https"]));
+        assert!(args.windows(2).any(|w| w == ["--proto-redir", "=https"]));
+        assert!(args.windows(2).any(|w| w == ["--max-redirs", "5"]));
+        assert!(args.windows(2).any(|w| w[0] == "--max-filesize"));
+    }
+
+    #[test]
+    fn macos_update_zip_validation_allows_internal_framework_symlinks_and_rejects_escapes() {
+        fn build_stored_zip(files: &[(&str, &str, &[u8], u32, u8)]) -> Vec<u8> {
+            let (mut body, mut directory) = (Vec::new(), Vec::new());
+            for &(lfh_name, cd_name, data, mode, create_system) in files {
+                let mut crc = flate2::Crc::new();
+                crc.update(data);
+                let offset = body.len() as u32;
+                body.extend_from_slice(&0x0403_4b50_u32.to_le_bytes());
+                body.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                body.extend_from_slice(&crc.sum().to_le_bytes());
+                body.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                body.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                body.extend_from_slice(&(lfh_name.len() as u16).to_le_bytes());
+                body.extend_from_slice(&[0, 0]);
+                body.extend_from_slice(lfh_name.as_bytes());
+                body.extend_from_slice(data);
+                directory.extend_from_slice(&0x0201_4b50_u32.to_le_bytes());
+                directory.extend_from_slice(&[20, create_system, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                directory.extend_from_slice(&crc.sum().to_le_bytes());
+                directory.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                directory.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                directory.extend_from_slice(&(cd_name.len() as u16).to_le_bytes());
+                directory.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
+                directory.extend_from_slice(&(mode << 16).to_le_bytes());
+                directory.extend_from_slice(&offset.to_le_bytes());
+                directory.extend_from_slice(cd_name.as_bytes());
+            }
+            let (cd_offset, cd_size, count) = (
+                body.len() as u32,
+                directory.len() as u32,
+                files.len() as u16,
+            );
+            body.extend_from_slice(&directory);
+            body.extend_from_slice(&0x0605_4b50_u32.to_le_bytes());
+            body.extend_from_slice(&[0, 0, 0, 0]);
+            body.extend_from_slice(&count.to_le_bytes());
+            body.extend_from_slice(&count.to_le_bytes());
+            body.extend_from_slice(&cd_size.to_le_bytes());
+            body.extend_from_slice(&cd_offset.to_le_bytes());
+            body.extend_from_slice(&[0, 0]);
+            body
+        }
+
+        assert!(symlink_target_stays_within_staging(
+            "Burette.app/Contents/Frameworks/Sparkle.framework/Versions/Current",
+            "B"
+        ));
+        assert!(symlink_target_stays_within_staging(
+            "Burette.app/Contents/Frameworks/Sparkle.framework/Sparkle",
+            "Versions/Current/Sparkle"
+        ));
+        assert!(!symlink_target_stays_within_staging(
+            "Burette.app/evil",
+            "../../outside"
+        ));
+        assert!(!symlink_target_stays_within_staging(
+            "Burette.app/a/l1",
+            "../b"
+        ));
+        assert!(!symlink_target_stays_within_staging(
+            "Burette.app/evil",
+            "/etc/passwd"
+        ));
+        let dir = std::env::temp_dir().join(format!("burette-updzip-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let archive = dir.join("test.zip");
+        let good = build_stored_zip(&[
+            (
+                "Burette.app/Contents/Frameworks/Sparkle.framework/Versions/Current",
+                "Burette.app/Contents/Frameworks/Sparkle.framework/Versions/Current",
+                b"B",
+                0o120_777,
+                3,
+            ),
+            (
+                "Burette.app/Contents/Info.plist",
+                "Burette.app/Contents/Info.plist",
+                b"<plist/>",
+                0o100_644,
+                3,
+            ),
+        ]);
+        fs::write(&archive, good).unwrap();
+        validate_macos_update_zip(&archive).expect("internal framework symlink should pass");
+
+        let escaping = build_stored_zip(&[(
+            "Burette.app/evil",
+            "Burette.app/evil",
+            b"../../etc/passwd",
+            0o120_777,
+            3,
+        )]);
+        fs::write(&archive, escaping).unwrap();
+        assert!(validate_macos_update_zip(&archive).is_err());
+
+        let darwin_symlink = build_stored_zip(&[(
+            "Burette.app/osx_link",
+            "Burette.app/osx_link",
+            b"/etc/passwd",
+            0o120_777,
+            19,
+        )]);
+        fs::write(&archive, darwin_symlink).unwrap();
+        assert!(validate_macos_update_zip(&archive).is_err());
+
+        let mismatched_lfh = build_stored_zip(&[(
+            "Burette.app/../../pwned.txt",
+            "Burette.app/safe.txt",
+            b"x",
+            0o100_644,
+            3,
+        )]);
+        fs::write(&archive, mismatched_lfh).unwrap();
+        assert!(validate_macos_update_zip(&archive).is_err());
+
+        let traversal = build_stored_zip(&[("../evil.app", "../evil.app", b"x", 0o100_644, 3)]);
+        fs::write(&archive, traversal).unwrap();
+        assert!(validate_macos_update_zip(&archive).is_err());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

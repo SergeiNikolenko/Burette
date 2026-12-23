@@ -189,6 +189,12 @@ describe("viewer resource contract", () => {
     expect(source).toContain('canvasBackground: "auto"');
     expect(source).not.toContain('canvasBackground: "black"');
     expect(source).toContain("BuretteHostedAppBridge");
+    expect(source).toContain('"viewer-react.js"');
+    expect(source).toContain('"native-viewer-menus.js"');
+    expect(source).toContain('"scene-file-actions.js"');
+    expect(source).toContain('"svg-sanitizer.js"');
+    expect(source.indexOf('"viewer-react.js"')).toBeLessThan(source.indexOf('"native-viewer-menus.js"'));
+    expect(source.indexOf('"native-viewer-menus.js"')).toBeLessThan(source.indexOf('"viewer.js"'));
     expect(source).not.toContain("<iframe");
     expect(source).not.toContain("srcdoc");
   });

@@ -42,10 +42,19 @@ export function registerBrowserDevAppIconRoute(
         sendJson(res, 404, { error: "Icon not found" });
         return;
       }
+      const source = appIcons[id];
+      if (typeof source === "string" && source.toLowerCase().endsWith(".png") && existsSync(source)) {
+        const bytes = await readFile(source);
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "image/png");
+        res.setHeader("Content-Length", String(bytes.length));
+        res.setHeader("Cache-Control", "no-cache");
+        res.end(method === "HEAD" ? undefined : bytes);
+        return;
+      }
       const cacheDir = join(homedir(), process.platform === "darwin" ? "Library/Caches" : ".cache", "Burette", "app-icons");
       const outputPath = join(cacheDir, `${id}.png`);
       if (!existsSync(outputPath)) {
-        const source = appIcons[id];
         const iconPath = typeof source === "function" ? await source() : source;
         if (!iconPath || !existsSync(iconPath)) {
           sendJson(res, 404, { error: "Icon not found" });
@@ -56,6 +65,12 @@ export function registerBrowserDevAppIconRoute(
         try {
           await execFileAsync("/usr/bin/sips", ["-s", "format", "png", iconPath, "--out", pendingPath]);
           await rename(pendingPath, outputPath);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+            sendJson(res, 404, { error: "Icon not found" });
+            return;
+          }
+          throw error;
         } finally {
           await rm(pendingPath, { force: true });
         }

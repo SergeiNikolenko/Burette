@@ -44,14 +44,6 @@ Burette v10 dev build
 HDR
 
 require_tool() { command -v "$1" >/dev/null 2>&1 || { echo "error: $1 is required. $2" >&2; exit 1; }; }
-require_asset() {
-  local path="$1"
-  [[ -s "$path" ]] || {
-    echo "error: missing vendored web asset: $path" >&2
-    echo "Run: bun install --frozen-lockfile --ignore-scripts && bun run vendor:molstar && bun run vendor:rdkit" >&2
-    exit 1
-  }
-}
 clean_detritus() {
   local path="$1"
   [[ -e "$path" ]] || return 0
@@ -105,7 +97,7 @@ with open(source_path, "rb") as source_file:
     source = plistlib.load(source_file)
 with open(target_path, "rb") as target_file:
     target = plistlib.load(target_file)
-for key in ("CFBundleDocumentTypes", "UTExportedTypeDeclarations"):
+for key in ("CFBundleDocumentTypes", "UTExportedTypeDeclarations", "CFBundleURLTypes"):
     target[key] = source[key]
 with open(target_path, "wb") as target_file:
     plistlib.dump(target, target_file, sort_keys=False)
@@ -116,33 +108,12 @@ require_tool bun "Install it with: brew install oven-sh/bun/bun"
 require_tool xcodebuild "Install full Xcode from the App Store."
 require_tool ditto "ditto is normally present on macOS."
 
-require_asset PreviewExtension/Web/molstar.js
-require_asset PreviewExtension/Web/molstar.css
-require_asset PreviewExtension/Web/molstar-preset-preview-controller.js
-require_asset PreviewExtension/Web/burette-agent.js
-require_asset PreviewExtension/Web/viewer.js
-require_asset PreviewExtension/Web/viewer-react.js
-require_asset PreviewExtension/Web/grid-ui.js
-require_asset PreviewExtension/Web/grid-viewer.js
-require_asset PreviewExtension/Web/grid.css
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.js
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.wasm
-
-bun scripts/check-js-syntax.mjs \
-  PreviewExtension/Web/viewer.js \
-  PreviewExtension/Web/molstar-preset-preview-controller.js \
-  PreviewExtension/Web/burette-agent.js \
-  PreviewExtension/Web/viewer-react.js \
-  PreviewExtension/Web/grid-ui.js \
-  PreviewExtension/Web/grid-viewer.js >/dev/null
+source "$ROOT/scripts/lib/viewer-web-assets.sh"
+verify_viewer_web_source_assets "$ROOT"
 
 if [[ ! -d node_modules || ! -d node_modules/@hugeicons/react || ! -d node_modules/@tauri-apps/cli ]]; then
   bun install --frozen-lockfile --ignore-scripts
 fi
-
-pushd apps/desktop >/dev/null
-../../node_modules/.bin/vp build --config vite.config.ts
-popd >/dev/null
 
 bun run build:tauri
 cargo build --release -p burette-compute-service --bin burette-compute-service
@@ -184,6 +155,9 @@ ditto --norsrc --noextattr "$QUICKLOOK_APPEX_SOURCE" "$TAURI_BUILT_APP/Contents/
 mark_regular_desktop_app "$TAURI_BUILT_APP"
 copy_app_plist_metadata "$TAURI_BUILT_APP"
 clean_detritus "$TAURI_BUILT_APP"
+codesign --force --sign - "$TAURI_BUILT_APP/Contents/Helpers/burette-compute-service" >/dev/null
+codesign --force --sign - --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BurettePreview.appex" >/dev/null
+codesign --force --sign - "$TAURI_BUILT_APP" >/dev/null
 
 rm -rf "$LOCAL_APP"
 mkdir -p "$(dirname "$LOCAL_APP")"

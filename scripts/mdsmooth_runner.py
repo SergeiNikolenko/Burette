@@ -10,6 +10,7 @@ core in ``scripts/mdsmooth_core``. Progress goes to stderr as
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -452,7 +453,13 @@ def capabilities():
 
 
 def install_deeptica(request):
-    python_path = core_learned.create_venv(index_url=request.get("indexUrl"))
+    index_url = request.get("indexUrl")
+    if index_url is not None and index_url != "":
+        if not isinstance(index_url, str) or not re.fullmatch(
+            r"https://download\.pytorch\.org/whl/[A-Za-z0-9._-]+", index_url
+        ):
+            raise ValueError("Unsupported PyTorch wheel index URL")
+    python_path = core_learned.create_venv(index_url=index_url)
     return {"ok": True, "deepTicaInstalled": True, "pythonPath": python_path}
 
 

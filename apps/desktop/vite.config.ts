@@ -41,6 +41,7 @@ import {
   browserDevDescriptorStatus,
   calculateBrowserDevDescriptors,
   calculateBrowserDevGridDescriptors,
+  cancelBrowserDevGridDescriptors,
   cancelBrowserDevDescriptorInstall,
   installBrowserDevDescriptorRuntime,
 } from "./vite/browser-dev/descriptor-runner";
@@ -121,13 +122,18 @@ const BROWSER_DEV_APP_ICONS = {
   "default-app": join(repoRoot, "apps", "desktop", "src-tauri", "icons", "icon.png"),
   finder: "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/FinderIcon.icns",
   maestro: async () => {
+    if (process.platform !== "darwin" || !existsSync("/Applications")) return undefined;
     const standalone = "/Applications/Maestro.app/Contents/Resources/Maestro.icns";
     if (existsSync(standalone)) return standalone;
-    const suites = (await readdir("/Applications"))
-      .filter((name) => /^SchrodingerSuites\d{4}-\d+$/u.test(name))
-      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    return suites.map((suite) => join("/Applications", suite, "Maestro.app/Contents/Resources/Maestro.icns"))
-      .find((path) => existsSync(path));
+    try {
+      const suites = (await readdir("/Applications"))
+        .filter((name) => /^SchrodingerSuites\d{4}-\d+$/u.test(name))
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      return suites.map((suite) => join("/Applications", suite, "Maestro.app/Contents/Resources/Maestro.icns"))
+        .find((path) => existsSync(path));
+    } catch {
+      return undefined;
+    }
   },
   chimerax: "/Applications/ChimeraX-1.10.app/Contents/Resources/chimerax-icon.icns",
   pymol: "/Applications/PyMOL.app/Contents/Resources/pymol.icns",
@@ -187,6 +193,7 @@ export function browserDevXyzrenderPlugin() {
       registerBrowserDevDescriptorRoutes(server, {
         calculate: calculateBrowserDevDescriptors,
         calculateGrid: (body) => calculateBrowserDevGridDescriptors(body, isDevFileReadAllowed),
+        cancelGrid: cancelBrowserDevGridDescriptors,
         cancelInstall: cancelBrowserDevDescriptorInstall,
         gridJobs: browserDevDescriptorJobs,
         gridSummary: (documentId, path) => browserDevDescriptorGridSummary(documentId, path, isDevFileReadAllowed),
@@ -230,6 +237,7 @@ export function browserDevXyzrenderPlugin() {
       registerBrowserDevXyzrenderRoute(server, {
         buildArgs: buildXyzrenderArgs,
         execFileAsync,
+        isDevFileReadAllowed,
         normalizeControls: normalizeXyzrenderControls,
         normalizeInputExtension: normalizeXyzrenderInputExtension,
         normalizeOrientationRef,

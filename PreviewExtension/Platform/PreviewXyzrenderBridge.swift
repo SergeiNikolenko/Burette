@@ -54,19 +54,6 @@ extension PreviewViewController {
                 controls = ["fieldMode": "density", "fieldIso": 0.3, "fieldOpacity": 0.45, "fieldSurfaceStyle": "solid"]
                 surfaceMode = "density"
             }
-        } else if descriptor.contains("sl2r"), let surfaceURL = pairedNCISurfaceCubeURL(fileURL) {
-            controls = [
-                "extraArguments": cubeSurfaceArguments([
-                    "--nci-surf",
-                    quoteCommandToken(surfaceURL.path)
-                ] + nciIsoArguments(for: surfaceURL) + [
-                    "--opacity",
-                    "0.45",
-                    "--surface-style",
-                    "solid"
-                ])
-            ]
-            surfaceMode = "nci"
         } else if let surfaceURL = pairedNCISurfaceCubeURL(fileURL) {
             controls = [
                 "extraArguments": cubeSurfaceArguments([
@@ -171,8 +158,18 @@ extension PreviewViewController {
         for (from, to) in replacements where lower.hasSuffix(from) {
             let prefix = String(name.prefix(name.count - from.count))
             let candidate = fileURL.deletingLastPathComponent().appendingPathComponent(prefix + to)
-            if candidate != fileURL && FileManager.default.fileExists(atPath: candidate.path) {
-                return candidate
+            if candidate != fileURL {
+                var info = stat()
+                guard lstat(candidate.path, &info) == 0,
+                      (info.st_flags & UInt32(SF_DATALESS)) == 0,
+                      (info.st_mode & S_IFMT) == S_IFREG else {
+                    continue
+                }
+                let limit = BuretteCoreBridge.quickLookSizeLimit(fileExtension: structurePathExtension(for: candidate))
+                    ?? Int64(25 * 1024 * 1024)
+                if Int64(info.st_size) <= limit {
+                    return candidate
+                }
             }
         }
         return nil
@@ -248,12 +245,19 @@ enum PreviewExternalXyzrenderWorker {
             customConfigPath: normalizedControls["customConfigPath"] as? String ?? customConfigPath
         )
         let effectivePreset = safePreset == "custom" && configArgument == "default" ? "default" : safePreset
+        let effectiveTransparent = (normalizedControls["transparentBackground"] as? Bool) == true || transparent
+        let effectiveExtraArguments = sanitizedExtraArguments(
+            (normalizedControls["extraArguments"] as? String) ?? extraArguments,
+            stripFieldArguments: normalizedControls["fieldMode"] != nil
+        )
         let cacheKey = xyzrenderCacheKey(
             inputData: inputData,
             sourceFilename: sourceFilename,
             preset: safePreset,
             configArgument: configArgument,
             controls: normalizedControls,
+            transparent: effectiveTransparent,
+            extraArguments: effectiveExtraArguments,
             orientationRefText: orientationRefText,
             executablePath: runtime.cacheKeyPath
         )
@@ -278,15 +282,12 @@ enum PreviewExternalXyzrenderWorker {
         if let orientationRefURL {
             arguments += ["--ref", orientationRefURL.path]
         }
-        if (normalizedControls["transparentBackground"] as? Bool) == true || transparent {
+        if effectiveTransparent {
             arguments.append("--transparent")
         }
         arguments.append(inputURL.path)
         arguments += cliArguments(from: normalizedControls, inputPath: inputURL.path, preset: safePreset)
-        arguments += sanitizedExtraArguments(
-            (normalizedControls["extraArguments"] as? String) ?? extraArguments,
-            stripFieldArguments: normalizedControls["fieldMode"] != nil
-        )
+        arguments += effectiveExtraArguments
 
         let started = Date()
         let extensionBundle = Bundle(for: PreviewViewController.self).bundleURL
@@ -402,17 +403,30 @@ enum PreviewExternalXyzrenderWorker {
 
     private static func writeCacheEntry(_ entry: URL, outputURL: URL, logURL: URL, elapsedMs: Int) throws {
         let fileManager = FileManager.default
-        try fileManager.createDirectory(at: entry, withIntermediateDirectories: true)
-        try copyItemReplacingExisting(from: outputURL, to: entry.appendingPathComponent("xyzrender.svg"))
+        let parent = entry.deletingLastPathComponent()
+        try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staged = parent.appendingPathComponent(".\(entry.lastPathComponent).\(UUID().uuidString).tmp", isDirectory: true)
+        try fileManager.createDirectory(at: staged, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: staged) }
+        try fileManager.copyItem(at: outputURL, to: staged.appendingPathComponent("xyzrender.svg"))
         if fileManager.fileExists(atPath: logURL.path) {
-            try? copyItemReplacingExisting(from: logURL, to: entry.appendingPathComponent("log.txt"))
+            try? fileManager.copyItem(at: logURL, to: staged.appendingPathComponent("log.txt"))
         }
         let metadata: [String: Any] = [
             "elapsedMs": elapsedMs,
             "cachedAtMs": Int(Date().timeIntervalSince1970 * 1000)
         ]
         if let data = try? JSONSerialization.data(withJSONObject: metadata, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: entry.appendingPathComponent("meta.json"), options: [.atomic])
+            try? data.write(to: staged.appendingPathComponent("meta.json"), options: [.atomic])
+        }
+        if fileManager.fileExists(atPath: entry.path) {
+            _ = try fileManager.replaceItemAt(entry, withItemAt: staged)
+        } else {
+            do {
+                try fileManager.moveItem(at: staged, to: entry)
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileWriteFileExists.rawValue {
+                _ = try fileManager.replaceItemAt(entry, withItemAt: staged)
+            }
         }
     }
 
@@ -474,6 +488,8 @@ enum PreviewExternalXyzrenderWorker {
         preset: String,
         configArgument: String,
         controls: [String: Any],
+        transparent: Bool,
+        extraArguments: [String],
         orientationRefText: String?,
         executablePath: String
     ) -> String {
@@ -489,6 +505,8 @@ enum PreviewExternalXyzrenderWorker {
             "preset": preset,
             "configArgument": configArgument,
             "controls": controls,
+            "transparent": transparent,
+            "extraArguments": extraArguments,
             "executablePath": executableURL.standardizedFileURL.path,
             "executableSize": executableSize?.uint64Value as Any,
             "executableModifiedMs": executableModified.map { Int($0 * 1000) } as Any,
@@ -1027,6 +1045,7 @@ enum PreviewExternalXyzrenderWorker {
     private static func sanitizedExtraArguments(_ value: String, stripFieldArguments: Bool = false) -> [String] {
         var blockedValueFlags = Set(["-o", "--output", "-go", "--gif-output", "--config", "--ref"])
         var blocked = blockedValueFlags
+        let blockedLongValueFlags = ["--output", "--gif-output", "--config", "--ref"]
         var blockedValueCounts: [String: Int] = [:]
         blocked.insert("--hull")
         [
@@ -1043,7 +1062,7 @@ enum PreviewExternalXyzrenderWorker {
             blocked.insert($0)
             blockedValueFlags.insert($0)
         }
-        ["--pore", "--hull-edge", "--no-hull-edge"].forEach { blocked.insert($0) }
+        ["--pore", "--hull-edge", "--no-hull-edge", "-k", "-I", "--interactive", "--gif-rot", "--gif-bounce", "--gif-trj", "--gif-ts", "--gif-diffuse"].forEach { blocked.insert($0) }
         if stripFieldArguments {
             ["--esp", "--nci-surf", "--iso", "--opacity", "--surface-style", "--dens-color", "--cmap-palette"].forEach {
                 blocked.insert($0)
@@ -1060,11 +1079,31 @@ enum PreviewExternalXyzrenderWorker {
                 skipNext -= 1
                 continue
             }
+            if token == "--" { continue }
             if blocked.contains(token) {
                 skipNext = blockedValueCounts[token] ?? (blockedValueFlags.contains(token) ? 1 : 0)
                 continue
             }
             if blocked.contains(where: { token.hasPrefix($0 + "=") }) { continue }
+            if token.hasPrefix("-"), !token.hasPrefix("--"), token.count > 1 {
+                let cluster = token.dropFirst()
+                if cluster.contains(where: { $0 == "o" || $0 == "g" || $0 == "k" || $0 == "I" }) {
+                    if cluster.last == "o" || cluster.last == "g" {
+                        skipNext = 1
+                    }
+                    continue
+                }
+            }
+            if token.hasPrefix("--") {
+                let optionName = token.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? token
+                if optionName == "--gif" || optionName.hasPrefix("--gif-") { continue }
+                if optionName.count >= 3, let matched = blocked.first(where: { $0.hasPrefix("--") && $0.hasPrefix(optionName) }) {
+                    if !token.contains("=") {
+                        skipNext = blockedValueCounts[matched] ?? ((blockedLongValueFlags.contains(where: { $0.hasPrefix(optionName) }) || blockedValueFlags.contains(matched)) ? 1 : 0)
+                    }
+                    continue
+                }
+            }
             result.append(token)
         }
         return result

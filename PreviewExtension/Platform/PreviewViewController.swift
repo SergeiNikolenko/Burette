@@ -47,6 +47,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     static let minViewerPageZoom: CGFloat = 0.9
     static let maxViewerPageZoom: CGFloat = 0.9
     private static let previewSourceMonitorQueue = DispatchQueue(label: "com.local.BuretteV10.preview-source-monitor")
+    private static let logWriteQueue = DispatchQueue(label: "com.local.BuretteV10.preview-log-writer", qos: .utility)
     static let gridRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'self' blob:;"
     static let molstarRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: https://data.rcsb.org; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'self' blob:;"
     static let externalArtifactRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file:; script-src 'self' 'unsafe-inline' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'none';"
@@ -150,7 +151,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
                     // preview showed the first megabyte of atom lines with nothing to
                     // say the molecular preview had been skipped, which reads as a
                     // broken preview. Let the outer handler render the real reason.
-                    if Self.deservesExplicitPreviewError(error) { throw error }
+                    if Self.deservesExplicitPreviewError(error)
+                        || Self.shouldAllowSystemFallback(for: error, fileExtension: Self.structurePathExtension(for: url)) {
+                        throw error
+                    }
                     result = try Self.buildTextFallbackPreviewResult(for: url, requestID: requestID.uuidString, originalError: error)
                 }
                 DispatchQueue.main.async { [weak self] in
@@ -212,12 +216,21 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
 
     private func startPreviewSourceMonitoring(for url: URL) {
         stopPreviewSourceMonitoring()
-        previewSourceFingerprint = Self.previewSourceFingerprint(for: url)
+        Self.previewSourceMonitorQueue.async { [weak self] in
+            let initial = Self.previewSourceFingerprint(for: url)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.currentPreviewURL?.standardizedFileURL == url.standardizedFileURL else { return }
+                if self.previewSourceFingerprint == nil {
+                    self.previewSourceFingerprint = initial
+                }
+            }
+        }
         let timer = DispatchSource.makeTimerSource(queue: Self.previewSourceMonitorQueue)
         timer.schedule(deadline: .now() + 0.75, repeating: 0.75)
         timer.setEventHandler { [weak self] in
+            let fingerprint = Self.previewSourceFingerprint(for: url)
             DispatchQueue.main.async {
-                self?.pollPreviewSourceIfNeeded()
+                self?.pollPreviewSourceIfNeeded(url: url, fingerprint: fingerprint)
             }
         }
         previewSourceMonitor = timer
@@ -234,10 +247,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
         previewSourceFingerprint = nil
     }
 
-    private func pollPreviewSourceIfNeeded() {
+    private func pollPreviewSourceIfNeeded(url: URL, fingerprint: PreviewSourceFingerprint?) {
         guard renderTimeoutWorkItem == nil else { return }
-        guard let url = currentPreviewURL else { return }
-        guard let fingerprint = Self.previewSourceFingerprint(for: url) else { return }
+        guard currentPreviewURL?.standardizedFileURL == url.standardizedFileURL else { return }
+        guard let fingerprint else { return }
         guard let currentFingerprint = previewSourceFingerprint else {
             previewSourceFingerprint = fingerprint
             return
@@ -255,14 +268,22 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             guard let self else { return }
             guard self.renderTimeoutWorkItem == nil else { return }
             guard self.currentPreviewURL?.standardizedFileURL == url.standardizedFileURL else { return }
-            guard let latestFingerprint = Self.previewSourceFingerprint(for: url) else { return }
-            guard latestFingerprint == fingerprint else {
-                self.schedulePreviewSourceReload(for: url, fingerprint: latestFingerprint)
-                return
+            Self.previewSourceMonitorQueue.async { [weak self] in
+                let latestFingerprint = Self.previewSourceFingerprint(for: url)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    guard self.renderTimeoutWorkItem == nil else { return }
+                    guard self.currentPreviewURL?.standardizedFileURL == url.standardizedFileURL else { return }
+                    guard let latestFingerprint else { return }
+                    guard latestFingerprint == fingerprint else {
+                        self.schedulePreviewSourceReload(for: url, fingerprint: latestFingerprint)
+                        return
+                    }
+                    guard self.previewSourceFingerprint != latestFingerprint else { return }
+                    self.appendLog("preview source changed on disk; reloading current preview")
+                    self.reloadCurrentPreview(sourceFingerprint: latestFingerprint, reason: "source-changed")
+                }
             }
-            guard self.previewSourceFingerprint != latestFingerprint else { return }
-            self.appendLog("preview source changed on disk; reloading current preview")
-            self.reloadCurrentPreview(sourceFingerprint: latestFingerprint, reason: "source-changed")
         }
         pendingPreviewSourceReloadWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: workItem)
@@ -340,6 +361,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
             } catch {
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.activePreviewRequestID == requestID else { return }
+                    self.previewSourceFingerprint = sourceFingerprint ?? Self.previewSourceFingerprint(for: url)
                     self.pendingPreviewSourceFingerprint = nil
                     self.appendLog("native renderer switch error: \(Self.describe(error))")
                     self.appendFailedPreviewTrace(requestID: requestID, error: error, message: "native renderer switch error")
@@ -622,24 +644,30 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
     }
 
     private static func resetLogFiles() {
-        for url in logURLs { try? FileManager.default.removeItem(at: url) }
+        let urls = logURLs
+        logWriteQueue.async {
+            for url in urls { try? FileManager.default.removeItem(at: url) }
+        }
     }
 
     private static func writeLogLine(_ line: String) {
         let data = Data((line + "\n").utf8)
-        for url in logURLs {
-            do {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if FileManager.default.fileExists(atPath: url.path) {
-                    let handle = try FileHandle(forWritingTo: url)
-                    handle.seekToEndOfFile()
-                    handle.write(data)
-                    handle.closeFile()
-                } else {
-                    try data.write(to: url, options: [.atomic])
+        let urls = logURLs
+        logWriteQueue.async {
+            for url in urls {
+                do {
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        let handle = try FileHandle(forWritingTo: url)
+                        handle.seekToEndOfFile()
+                        handle.write(data)
+                        handle.closeFile()
+                    } else {
+                        try data.write(to: url, options: [.atomic])
+                    }
+                } catch {
+                    NSLog("[BuretteV10] could not write log to \(url.path): \(String(describing: error))")
                 }
-            } catch {
-                NSLog("[BuretteV10] could not write log to \(url.path): \(String(describing: error))")
             }
         }
     }
@@ -702,21 +730,23 @@ final class PreviewViewController: NSViewController, QLPreviewingController, WKN
 
     private static func writePreviewTracePayload(_ payload: [String: Any]) {
         guard let url = previewTraceURL else { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
-            var line = data
-            line.append(Data("\n".utf8))
-            if FileManager.default.fileExists(atPath: url.path) {
-                let handle = try FileHandle(forWritingTo: url)
-                handle.seekToEndOfFile()
-                handle.write(line)
-                handle.closeFile()
-            } else {
-                try line.write(to: url, options: [.atomic])
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) else { return }
+        var line = data
+        line.append(Data("\n".utf8))
+        logWriteQueue.async {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if FileManager.default.fileExists(atPath: url.path) {
+                    let handle = try FileHandle(forWritingTo: url)
+                    handle.seekToEndOfFile()
+                    handle.write(line)
+                    handle.closeFile()
+                } else {
+                    try line.write(to: url, options: [.atomic])
+                }
+            } catch {
+                NSLog("[BuretteV10] could not write preview trace to \(url.path): \(String(describing: error))")
             }
-        } catch {
-            NSLog("[BuretteV10] could not write preview trace to \(url.path): \(String(describing: error))")
         }
     }
 

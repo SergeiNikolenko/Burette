@@ -615,19 +615,28 @@ enum MoleculeGridPreviewBuilder {
     }
 
     private static func inferSmilesColumnIndexes(rows: [String], columnCount: Int, separator: Character) -> [Int] {
-        var indexes: [Int] = []
-        for columnIndex in 0..<columnCount {
-            var nonEmpty = 0
-            var valid = 0
-            for row in rows {
-                let cells = parseDelimitedLine(row, separator: separator)
-                guard columnIndex < cells.count else { continue }
+        guard columnCount > 0 else { return [] }
+        var nonEmptyCounts = Array(repeating: 0, count: columnCount)
+        var validCounts = Array(repeating: 0, count: columnCount)
+        var sampledRows = 0
+        for row in rows {
+            guard sampledRows < 200 else { break }
+            let cells = parseDelimitedLine(row, separator: separator)
+            if !cells.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                continue
+            }
+            sampledRows += 1
+            let limit = min(columnCount, cells.count)
+            for columnIndex in 0..<limit {
                 let value = cells[columnIndex].trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !value.isEmpty else { continue }
-                nonEmpty += 1
-                if looksLikeSmiles(value) { valid += 1 }
+                nonEmptyCounts[columnIndex] += 1
+                if looksLikeSmiles(value) { validCounts[columnIndex] += 1 }
             }
-            if isLikelySmilesColumn(nonEmpty: nonEmpty, valid: valid) {
+        }
+        var indexes: [Int] = []
+        for columnIndex in 0..<columnCount {
+            if isLikelySmilesColumn(nonEmpty: nonEmptyCounts[columnIndex], valid: validCounts[columnIndex]) {
                 indexes.append(columnIndex)
             }
         }

@@ -7,7 +7,7 @@ import { act } from "react";
 import { browser, button, click, input, mount } from "./structure-controls-dom";
 
 // The source pickers are selects inside a form, which the select primitive looks up.
-Object.defineProperty(globalThis, "HTMLFormElement", { configurable: true, value: browser.HTMLFormElement });
+Object.defineProperty(globalThis, "HTMLFormElement", { configurable: true, writable: true, value: browser.HTMLFormElement });
 
 const { EnumerateLibraryDialogHost } = await import("../apps/desktop/src/components/workbench/enumerate-library-dialog-host");
 const { openEnumerateLibrary } = await import("../apps/desktop/src/lib/library-enumeration-task");

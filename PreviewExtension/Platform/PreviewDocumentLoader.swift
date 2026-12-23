@@ -93,7 +93,7 @@ extension PreviewViewController {
         }
 
         func requiresPreparedConversion(previewPlan: BurettePreviewPlan?) -> Bool {
-            self == .convert && previewPlan?.converter?.required == true
+            (self == .convert || self == .external) && previewPlan?.converter?.required == true
         }
 
         func supportsFallbackRenderer(_ renderer: String, previewPlan: BurettePreviewPlan?) -> Bool {
@@ -117,7 +117,7 @@ extension PreviewViewController {
         diagnostics: inout [String]
     ) {
         func diag(_ message: String) { diagnostics.append("[build] " + message) }
-        guard strategy == .convert else { return }
+        guard strategy == .convert || strategy.requiresPreparedConversion(previewPlan: previewPlan) else { return }
         if state.renderer == BuretteRendererMode.molstar,
            let convertedStructure = preparedConversion {
             state.applyConvertedStructure(convertedStructure)
@@ -163,9 +163,8 @@ extension PreviewViewController {
         func diag(_ message: String) { diagnostics.append("[build] " + message) }
 
         let pathExtension = structurePathExtension(for: url)
-        let isSupportedStructure = BuretteCoreBridge.supportedExtension(pathExtension)
-            ?? BundledFormatRegistry.supportedExtension(pathExtension)
-            ?? false
+        let isSupportedStructure = (BuretteCoreBridge.supportedExtension(pathExtension) ?? false)
+            || pathExtension == "json"
         guard isSupportedStructure else {
             throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
         }
@@ -236,6 +235,9 @@ extension PreviewViewController {
         }
 
         if shouldUseSpectrumPreview(fileExtension: pathExtension, previewPlan: previewPlan, data: structureData, url: url) {
+            if usesBoundedCollectionPreview {
+                throw PreviewError.fileTooLarge(url.lastPathComponent, structureSize, sizeLimit)
+            }
             return try buildSpectrumPreviewResult(
                 for: url,
                 requestID: requestID,
@@ -286,10 +288,16 @@ extension PreviewViewController {
             return gridPreviewResult
         }
         if requiresGridPreview(fileExtension: pathExtension, previewPlan: previewPlan) {
+            if !MoleculeGridFileSupport.canPreview(fileExtension: pathExtension) {
+                throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
+            }
             if !gridFileSupport.supports(fileExtension: pathExtension) {
                 throw PreviewError.gridFileTypeDisabled(pathExtension)
             }
             throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
+        }
+        if usesBoundedCollectionPreview {
+            throw PreviewError.fileTooLarge(url.lastPathComponent, structureSize, sizeLimit)
         }
 
         let structurePreview = try buildStructurePreviewPayload(
@@ -711,8 +719,6 @@ extension PreviewViewController {
             temporaryExternalDirectory: nil,
             xyzrenderControls: xyzrenderControlsOverride
         )
-        // Quick Look's sandbox denies process-fork, so the core bridge never returns a
-        // plan there. MD coordinate and topology files still look for their pair.
         let pairsTrajectory = structureStrategy == .trajectory || (previewPlan == nil
             && trajectoryCoordinateExtensions.union(trajectoryTopologyExtensions).contains(structurePathExtension(for: url)))
         let nativeTrajectoryPair = pairsTrajectory
@@ -730,24 +736,32 @@ extension PreviewViewController {
             state.structureData = Data("\n".utf8)
             diag("trajectory.pair model=\(nativeTrajectoryPair.modelURL.lastPathComponent) coordinates=\(nativeTrajectoryPair.coordinateURL.lastPathComponent)")
         }
-        let preparedConversion = PreviewStructureTextConverter.convertedData(
-            from: structureData,
-            fileExtension: pathExtension,
-            label: url.lastPathComponent
-        )
-        prepareConvertStructurePreviewIfNeeded(
-            state: &state,
-            strategy: structureStrategy,
-            previewPlan: previewPlan,
-            preparedConversion: preparedConversion,
-            pathExtension: pathExtension,
-            diagnostics: &diagnostics
-        )
-        if structureStrategy != .convert,
-           (state.renderer == BuretteRendererMode.molstar || PreviewStructureTextConverter.shouldPreferConvertedMolstarData(fileExtension: pathExtension)),
-           let convertedStructure = preparedConversion {
-            state.applyConvertedStructure(convertedStructure)
-            diag("molstar.converted=\(pathExtension)-pdb")
+        let preparedConversion = nativeTrajectoryPair == nil
+            ? PreviewStructureTextConverter.convertedData(
+                from: structureData,
+                fileExtension: pathExtension,
+                label: url.lastPathComponent
+            )
+            : nil
+        if nativeTrajectoryPair == nil {
+            if pathExtension == "json", preparedConversion == nil {
+                throw PreviewError.unsupportedStructureFile(url.lastPathComponent)
+            }
+            prepareConvertStructurePreviewIfNeeded(
+                state: &state,
+                strategy: structureStrategy,
+                previewPlan: previewPlan,
+                preparedConversion: preparedConversion,
+                pathExtension: pathExtension,
+                diagnostics: &diagnostics
+            )
+            if structureStrategy != .convert,
+               !structureStrategy.requiresPreparedConversion(previewPlan: previewPlan),
+               (state.renderer == BuretteRendererMode.molstar || PreviewStructureTextConverter.shouldPreferConvertedMolstarData(fileExtension: pathExtension)),
+               let convertedStructure = preparedConversion {
+                state.applyConvertedStructure(convertedStructure)
+                diag("molstar.converted=\(pathExtension)-pdb")
+            }
         }
         let xyzrenderPreset = BuretteXyzrenderPreset.normalize(xyzrenderPresetOverride ?? preferences.xyzrenderPreset)
         let xyzPayload = state.format.molstarFormat == "xyz" && !state.format.isBinary ? makeXYZPayload(from: state.structureData) : nil
@@ -921,7 +935,9 @@ extension PreviewViewController {
             .filter { candidate in
                 // Quick Look cannot download a sibling evicted to iCloud; reading it would block.
                 var info = stat()
-                return lstat(candidate.path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) == 0
+                return lstat(candidate.path, &info) == 0
+                    && (info.st_mode & S_IFMT) == S_IFREG
+                    && (info.st_flags & UInt32(SF_DATALESS)) == 0
             }
         let candidates = Array(Set([url.path] + urls.map(\.path))).map(URL.init(fileURLWithPath:))
         let coordinateURL = trajectoryCoordinateExtensions.contains(sourceExtension)
@@ -932,6 +948,20 @@ extension PreviewViewController {
         guard let modelURL = preferredTrajectoryCandidate(in: modelCandidates, extensions: trajectoryModelExtensions, sourceURL: url)
             ?? preferredTrajectoryCandidate(in: modelCandidates, extensions: trajectoryTopologyExtensions, sourceURL: url) else {
             return nil
+        }
+        if coordinateURL.standardizedFileURL != url.standardizedFileURL {
+            let coordinateSize = (try? fileSize(for: coordinateURL, fileManager: fileManager)) ?? Int64.max
+            guard coordinateSize <= quickLookSizeLimit(for: coordinateURL) else {
+                diagnostics.append("[build] trajectory.pair.skipped.coordinateTooLarge bytes=\(coordinateSize)")
+                return nil
+            }
+        }
+        if modelURL.standardizedFileURL != url.standardizedFileURL {
+            let modelSize = (try? fileSize(for: modelURL, fileManager: fileManager)) ?? Int64.max
+            guard modelSize <= quickLookSizeLimit(for: modelURL) else {
+                diagnostics.append("[build] trajectory.pair.skipped.modelTooLarge bytes=\(modelSize)")
+                return nil
+            }
         }
         let coordinateData = coordinateURL.standardizedFileURL == url.standardizedFileURL
             ? sourceData
@@ -1271,6 +1301,9 @@ extension PreviewViewController {
         if let previewPlan {
             return previewPlan.capabilities.canOpenInVesta
         }
+        if let resolved = BundledFormatRegistry.canOpenInVesta(fileExtension: fileExtension) {
+            return resolved
+        }
         return ["xyz", "cub", "cube"].contains(fileExtension.lowercased())
     }
 
@@ -1279,7 +1312,7 @@ extension PreviewViewController {
     static func deservesExplicitPreviewError(_ error: Error) -> Bool {
         guard let previewError = error as? PreviewError else { return false }
         switch previewError {
-        case .fileTooLarge, .couldNotExtractBoundedMaestroPreview:
+        case .fileTooLarge, .couldNotExtractBoundedMaestroPreview, .ubiquitousFileNotDownloaded:
             return true
         default:
             return false

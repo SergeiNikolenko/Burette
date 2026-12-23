@@ -192,6 +192,9 @@ pub(crate) async fn avogadro_plugin_prepare<R: Runtime>(
     job_id: String,
     name: String,
 ) -> Result<InstalledPlugin, String> {
+    if !index::valid_name(&name) {
+        return Err("Invalid plugin name".into());
+    }
     let root = plugins_root(&app)?;
     let job = JobGuard::register(&job_id)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -213,6 +216,9 @@ pub(crate) async fn avogadro_plugin_run<R: Runtime>(
     operation: runner::PluginOperation,
     input: String,
 ) -> Result<String, String> {
+    if !index::valid_name(&name) {
+        return Err("Invalid plugin name".into());
+    }
     let root = plugins_root(&app)?;
     let job = JobGuard::register(&job_id)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -236,6 +242,9 @@ pub(crate) fn avogadro_plugin_options<R: Runtime>(
     name: String,
     path: String,
 ) -> Result<String, String> {
+    if !index::valid_name(&name) {
+        return Err("Invalid plugin name".into());
+    }
     runner::read_options(&plugins_root(&app)?, &name, &path)
 }
 

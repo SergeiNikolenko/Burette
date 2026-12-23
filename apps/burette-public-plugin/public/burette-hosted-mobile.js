@@ -162,8 +162,14 @@
       "viewer-shell.js",
       "viewer-bootstrap.js",
       "burette-agent.js",
+      "renderer-view-state.js",
       "trajectory-smoothing.js",
       "molstar-preset-preview-controller.js",
+      "viewer-react.js",
+      "color-picker.js",
+      "native-viewer-menus.js",
+      "scene-file-actions.js",
+      "svg-sanitizer.js",
       "viewer.js",
     ];
 

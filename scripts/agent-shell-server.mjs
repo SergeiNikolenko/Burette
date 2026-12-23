@@ -7,7 +7,7 @@ import { constants, existsSync, readFileSync, realpathSync, statSync, watch } fr
 import { mkdir, open, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
-import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeWorkbenchArtifact } from './workbench-artifact.mjs';
 import { resolveModelPython } from './model-runtime-path.mjs';
@@ -63,6 +63,8 @@ const STATIC_MIME_TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ]);
 const RUNTIME_ASSET_PATHS = new Set([
+  'mesoscale.js',
+  'mesoscale.css',
   'viewer-runtime.css',
   'viewer-bootstrap.js',
   'viewer-shell.js',
@@ -362,18 +364,31 @@ async function handleAgentSession(req, res, method, url) {
       sendJson(res, 405, { error: 'Method not allowed' });
       return;
     }
+    const sendActionsEvent = () => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`event: actions\ndata: ${JSON.stringify({ file: 'actions.json', at: new Date().toISOString() })}\n\n`);
+    };
+    let watcher;
+    try {
+      watcher = watch(sessionDir, (_eventType, changedFileName) => {
+        if (changedFileName === 'actions.json') sendActionsEvent();
+      });
+    } catch (error) {
+      sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
-    const sendActionsEvent = () => {
-      res.write(`event: actions\ndata: ${JSON.stringify({ file: 'actions.json', at: new Date().toISOString() })}\n\n`);
-    };
     sendActionsEvent();
-    const watcher = watch(sessionDir, (_eventType, changedFileName) => {
-      if (changedFileName === 'actions.json') sendActionsEvent();
+    watcher.on('error', () => {
+      try { watcher.close(); } catch {}
+      if (!res.writableEnded) res.end();
     });
-    req.on('close', () => watcher.close());
+    req.on('close', () => {
+      try { watcher.close(); } catch {}
+    });
     return;
   }
   const filePath = resolve(sessionDir, fileName);
@@ -394,7 +409,7 @@ async function handleAgentSession(req, res, method, url) {
       sendJson(res, 405, { error: 'session.json is read-only' });
       return;
     }
-    const body = await readJsonBody(req);
+    const body = await readJsonBody(req, 16 * 1024 * 1024);
     await writeWorkbenchArtifact(filePath, Buffer.from(`${JSON.stringify(body, null, 2)}\n`), { overwrite: true });
     sendJson(res, 200, { ok: true });
     return;
@@ -408,8 +423,21 @@ async function handleAppIcon(res, method, url) {
     return;
   }
   const iconId = decodeURIComponent(url.pathname.replace('/__burette/app-icon/', '').replace(/^\/+/, '')).replace(/\.png$/u, '');
-  const iconPath = APP_ICONS[iconId];
+  const iconPath = Object.hasOwn(APP_ICONS, iconId) ? APP_ICONS[iconId] : null;
   if (!iconPath || !existsSync(iconPath)) {
+    sendJson(res, 404, { error: 'Icon not found' });
+    return;
+  }
+  if (iconPath.toLowerCase().endsWith('.png')) {
+    const bytes = await readFile(iconPath);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Length', String(bytes.length));
+    res.setHeader('Cache-Control', 'no-cache');
+    res.end(method === 'HEAD' ? undefined : bytes);
+    return;
+  }
+  if (process.platform !== 'darwin' || !existsSync('/usr/bin/sips')) {
     sendJson(res, 404, { error: 'Icon not found' });
     return;
   }
@@ -911,6 +939,7 @@ function runNativeCompute(runtime, input) {
         rejectPromise(error);
       }
     });
+    child.stdin.on('error', () => {});
     child.stdin.end(input);
   });
 }
@@ -994,6 +1023,7 @@ function runJsonWorker(command, commandArgs, input, timeoutMs, environment = {},
         rejectPromise(error);
       }
     });
+    child.stdin.on('error', () => {});
     child.stdin.end(input);
   });
 }
@@ -1169,7 +1199,7 @@ async function readAllowedFile(path) {
 
 function isWithin(path, root) {
   const relation = relative(root, path);
-  return relation === '' || (relation && !relation.startsWith('..') && !relation.startsWith('/'));
+  return relation === '' || (!isAbsolute(relation) && relation !== '..' && !relation.startsWith(`..${sep}`));
 }
 
 function fileExtension(path) {
@@ -1217,7 +1247,7 @@ function languageForTextExtension(extension) {
   return 'text';
 }
 
-async function readJsonBody(req, byteLimit = Number.POSITIVE_INFINITY) {
+async function readJsonBody(req, byteLimit = 16 * 1024 * 1024) {
   let raw = '';
   let byteCount = 0;
   for await (const chunk of req) {

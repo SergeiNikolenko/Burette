@@ -210,11 +210,10 @@ between desktop previews and Finder previews are documented in
 - Launch Services is still pointing at an older app bundle.
 - A deleted or trashed dev build is still registered and owns a shared UTI.
 - The selected file type is not registered to the expected forced content type.
-- A feature depends on a helper process. The Quick Look sandbox denies
-  `process-fork`, so `burette-core-bridge` never answers there and
-  `previewPlan` is always unavailable. Behavior keyed on the plan needs a Swift
-  fallback. In zsh, read sandbox denials with `/usr/bin/log stream`; the bare
-  `log` name is a shell builtin.
+- A feature attempts to spawn a child process. The Quick Look sandbox denies
+  `process-fork`, so format and renderer resolution must stay in-process via
+  the bundled `preview-formats.json` registry. In zsh, read sandbox denials
+  with `/usr/bin/log stream`; the bare `log` name is a shell builtin.
 
 ## Quick Look RCA
 

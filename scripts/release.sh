@@ -27,7 +27,6 @@ while [[ $# -gt 0 ]]; do
 done
 
 require_tool() { command -v "$1" >/dev/null 2>&1 || { echo "error: $1 is required. $2" >&2; exit 1; }; }
-require_asset() { local p="$1"; [[ -s "$p" ]] || { echo "error: missing vendored web asset: $p" >&2; echo "Run: bun install --frozen-lockfile --ignore-scripts && bun run vendor:molstar && bun run vendor:rdkit" >&2; exit 1; }; }
 resolve_signing_mode() {
   case "$ALLOW_ADHOC" in
     auto)
@@ -81,27 +80,8 @@ write_digest() {
 
 require_tool bun "Install it with: brew install oven-sh/bun/bun"
 
-require_asset PreviewExtension/Web/molstar.js
-require_asset PreviewExtension/Web/molstar.css
-require_asset PreviewExtension/Web/viewer-runtime.css
-require_asset PreviewExtension/Web/viewer-shell.js
-require_asset PreviewExtension/Web/molstar-preset-preview-controller.js
-require_asset PreviewExtension/Web/burette-agent.js
-require_asset PreviewExtension/Web/viewer.js
-require_asset PreviewExtension/Web/viewer-react.js
-require_asset PreviewExtension/Web/grid-ui.js
-require_asset PreviewExtension/Web/grid-viewer.js
-require_asset PreviewExtension/Web/grid.css
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.js
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.wasm
-bun scripts/check-js-syntax.mjs \
-  PreviewExtension/Web/viewer.js \
-  PreviewExtension/Web/viewer-shell.js \
-  PreviewExtension/Web/molstar-preset-preview-controller.js \
-  PreviewExtension/Web/burette-agent.js \
-  PreviewExtension/Web/viewer-react.js \
-  PreviewExtension/Web/grid-ui.js \
-  PreviewExtension/Web/grid-viewer.js >/dev/null
+source "$ROOT/scripts/lib/viewer-web-assets.sh"
+verify_viewer_web_source_assets "$ROOT"
 
 if [[ "$DRY_RUN" == "1" ]]; then
   "$ROOT/scripts/create-dmg.sh" --dry-run

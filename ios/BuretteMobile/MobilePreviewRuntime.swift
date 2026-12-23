@@ -1,6 +1,78 @@
 import Foundation
 import CryptoKit
 
+enum MobileFormatRegistry {
+    private struct RegistryDocument: Decodable {
+        let formats: [RegistryFormat]
+    }
+
+    private struct RegistryFormat: Decodable {
+        let extensions: [String]
+        let viewer: RegistryViewer?
+        let preview: RegistryPreview?
+    }
+
+    private struct RegistryViewer: Decodable {
+        let molstarFormat: String
+        let binary: Bool
+    }
+
+    private struct RegistryPreview: Decodable {
+        let formats: RegistryTrajectoryFormats?
+    }
+
+    private struct RegistryTrajectoryFormats: Decodable {
+        let coordinatesBinary: [String]?
+    }
+
+    struct FormatMetadata {
+        let molstarFormat: String
+        let isBinary: Bool
+    }
+
+    private static let fallbackBinaryExtensions: Set<String> = [
+        "molx", "mesozip", "bcif", "mvsx", "mmtf",
+        "ccp4", "mrc", "map", "mtz",
+        "xtc", "trr", "dcd", "nctraj", "nc", "ncdf", "netcdf", "ncrst",
+        "tng", "h5md", "gsd", "trz", "coor", "namdbin"
+    ]
+
+    private static let byExtension: [String: FormatMetadata] = {
+        guard let url = Bundle.main.url(forResource: "preview-formats", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let doc = try? JSONDecoder().decode(RegistryDocument.self, from: data) else {
+            return [:]
+        }
+        var map: [String: FormatMetadata] = [:]
+        for entry in doc.formats {
+            let binaryTrajectory = Set((entry.preview?.formats?.coordinatesBinary ?? []).map { $0.lowercased() })
+            for ext in entry.extensions {
+                let normalized = ext.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard map[normalized] == nil else { continue }
+                if binaryTrajectory.contains(normalized) {
+                    map[normalized] = FormatMetadata(molstarFormat: normalized, isBinary: true)
+                } else if let viewer = entry.viewer {
+                    map[normalized] = FormatMetadata(molstarFormat: viewer.molstarFormat, isBinary: viewer.binary)
+                }
+            }
+        }
+        return map
+    }()
+
+    static func isBinary(fileExtension: String) -> Bool {
+        let normalized = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let entry = byExtension[normalized] {
+            return entry.isBinary
+        }
+        return fallbackBinaryExtensions.contains(normalized)
+    }
+
+    static func molstarFormat(fileExtension: String) -> String? {
+        let normalized = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return byExtension[normalized]?.molstarFormat
+    }
+}
+
 enum MobileThemeSelection: String, CaseIterable, Identifiable {
     case system
     case dark
@@ -136,7 +208,11 @@ struct MobilePreviewDocument: Identifiable, Hashable {
     var displayName: String { filename }
 
     var fileExtension: String {
-        URL(fileURLWithPath: filename).pathExtension.lowercased()
+        let lowered = filename.lowercased()
+        if lowered.hasSuffix(".mae.gz") {
+            return "maegz"
+        }
+        return URL(fileURLWithPath: filename).pathExtension.lowercased()
     }
 
     var resourceName: String {
@@ -144,16 +220,27 @@ struct MobilePreviewDocument: Identifiable, Hashable {
     }
 
     var format: String {
-        switch fileExtension {
+        if let registered = MobileFormatRegistry.molstarFormat(fileExtension: fileExtension) {
+            return registered
+        }
+        return switch fileExtension {
         case "":
             "pdb"
         case "xyzr":
             "xyz"
         case "mesozip":
             "zip"
+        case "ccp4", "mrc", "map":
+            "ccp4"
+        case "bcif":
+            "mmcif"
         default:
             fileExtension
         }
+    }
+
+    var isBinaryFormat: Bool {
+        MobileFormatRegistry.isBinary(fileExtension: fileExtension)
     }
 
     var bundlePath: String {
@@ -180,7 +267,14 @@ struct MobilePreviewDocument: Identifiable, Hashable {
     func xyzFrameCount(bundle: Bundle = .main, frameLimit: Int = .max) -> Int {
         guard fileExtension == "xyz" || fileExtension == "xyzr",
               let url = bundleURL(bundle: bundle),
-              let data = try? MobilePreviewRuntime.readPreviewData(at: url),
+              let data = try? MobilePreviewRuntime.readPreviewData(at: url) else {
+            return 0
+        }
+        return xyzFrameCount(in: data, frameLimit: frameLimit)
+    }
+
+    func xyzFrameCount(in data: Data, frameLimit: Int = .max) -> Int {
+        guard fileExtension == "xyz" || fileExtension == "xyzr",
               let text = String(data: data, encoding: .utf8) else {
             return 0
         }
@@ -266,7 +360,11 @@ enum MobileImportedDocumentStore {
             }
         }
 
-        let fileName = sourceURL.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawName = sourceURL.lastPathComponent
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "\\", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fileName = String(rawName.drop(while: { $0 == "." }))
         guard !fileName.isEmpty else { throw ImportError.missingFilename }
 
         let destinationURL = uniqueDestinationURL(
@@ -274,7 +372,28 @@ enum MobileImportedDocumentStore {
             preferredFilename: fileName,
             fileManager: fileManager
         )
-        try fileManager.copyItem(at: sourceURL, to: destinationURL)
+        var coordinationError: NSError?
+        var copyError: Error?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinationError) { coordinatedURL in
+            do {
+                let attributes = try fileManager.attributesOfItem(atPath: coordinatedURL.path)
+                guard (attributes[.type] as? FileAttributeType) == .typeRegular else {
+                    copyError = ImportError.missingFilename
+                    return
+                }
+                if let size = (attributes[.size] as? NSNumber)?.intValue,
+                   size > MobilePreviewRuntime.maximumPreviewBytes {
+                    copyError = MobilePreviewRuntime.RuntimeError.sampleTooLarge
+                    return
+                }
+                try fileManager.copyItem(at: coordinatedURL, to: destinationURL)
+            } catch {
+                copyError = error
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        if let copyError { throw copyError }
         return MobilePreviewDocument(filename: destinationURL.lastPathComponent, importedFileURL: destinationURL)
     }
 
@@ -524,12 +643,26 @@ struct MobileStructureSummary: Equatable {
     }
 
     private static func parseSDF(document: MobilePreviewDocument, byteCount: Int, text: String) -> MobileStructureSummary {
-        let records = text.components(separatedBy: "$$$$")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .enumerated()
-            .map { index, recordText in sdfRecordSummary(index: index, text: recordText) }
-        let recordCount = max(1, records.count)
+        let maximumSummaryRecords = 250
+        var records: [MobileSDFRecordSummary] = []
+        records.reserveCapacity(min(maximumSummaryRecords, 32))
+        var totalRecords = 0
+        var cursor = text.startIndex
+        while cursor < text.endIndex {
+            let delimiterRange = text.range(of: "$$$$", range: cursor..<text.endIndex)
+            let sliceEnd = delimiterRange?.lowerBound ?? text.endIndex
+            let slice = text[cursor..<sliceEnd]
+            if let firstNonWS = slice.firstIndex(where: { !$0.isWhitespace && !$0.isNewline }) {
+                totalRecords += 1
+                if records.count < maximumSummaryRecords {
+                    let trimmed = String(slice[firstNonWS...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    records.append(sdfRecordSummary(index: records.count, text: trimmed))
+                }
+            }
+            guard let nextStart = delimiterRange?.upperBound else { break }
+            cursor = nextStart
+        }
+        let recordCount = max(1, totalRecords)
         let atomCount = records.first?.atomCount ?? 0
         return MobileStructureSummary(
             document: document,
@@ -686,6 +819,8 @@ private extension String {
 struct MobilePreviewRuntime {
     static let preparationQueue = DispatchQueue(label: "BuretteMobile.preview-preparation", qos: .userInitiated)
     static let sessionID = UUID().uuidString
+    private static let stagingLock = NSLock()
+    private static let retainedSessionPreviewDirectories = 6
     static let maximumPreviewBytes = 32 * 1024 * 1024
     private static let molstarRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob: https://data.rcsb.org; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'self' blob:;"
     static let rdkitRuntimeCSP = "default-src 'self' file: data: blob:; connect-src 'self' file: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data: blob:; worker-src 'none';"
@@ -741,7 +876,10 @@ struct MobilePreviewRuntime {
         let usesMesoscaleViewer = isMesoscalePreview(document: document, data: data)
 
         let previewsDirectory = try previewsDirectory(fileManager: fileManager)
-        _ = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
+        let assetsDirectory = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
+        if !usesMesoscaleViewer {
+            try stageRDKitWasmScript(in: assetsDirectory, fileManager: fileManager)
+        }
 
         let runtimeDirectory = previewsDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fileManager.createDirectory(at: runtimeDirectory, withIntermediateDirectories: true)
@@ -751,13 +889,24 @@ struct MobilePreviewRuntime {
         }
         try Data(inlineHTML(title: document.displayName, theme: theme, usesMesoscaleViewer: usesMesoscaleViewer).utf8)
             .write(to: runtimeDirectory.appendingPathComponent("index.html"), options: [.atomic])
-        try Data("window.BuretteConfig = \(previewConfigJSON(document: document, byteCount: data.count, theme: theme, style: style, waterRepresentation: waterRepresentation, molstarQuality: molstarQuality, usesMesoscaleViewer: usesMesoscaleViewer));\n".utf8)
+        let configJSON = try previewConfigJSON(
+            document: document,
+            data: data,
+            byteCount: data.count,
+            theme: theme,
+            style: style,
+            waterRepresentation: waterRepresentation,
+            molstarQuality: molstarQuality,
+            usesMesoscaleViewer: usesMesoscaleViewer
+        )
+        try Data("window.BuretteConfig = \(configJSON);\n".utf8)
             .write(to: runtimeDirectory.appendingPathComponent("preview-config.js"), options: [.atomic])
         let dataScript = "window.BuretteDataBase64 = '\(data.base64EncodedString())';\n"
         try Data(dataScript.utf8)
             .write(to: runtimeDirectory.appendingPathComponent("preview-data.js"), options: [.atomic])
 
         completed = true
+        pruneStalePreviewDirectories(in: previewsDirectory, keeping: runtimeDirectory, fileManager: fileManager)
         return Preview(indexURL: runtimeDirectory.appendingPathComponent("index.html"), readAccessURL: previewsDirectory)
     }
 
@@ -786,26 +935,149 @@ struct MobilePreviewRuntime {
         return Preview(indexURL: cardURL, readAccessURL: previewsDirectory)
     }
 
+    static func buildRDKitSharedRenderer(fileManager: FileManager = .default) throws -> Preview {
+        guard let webDirectory = Bundle.main.url(forResource: "Web", withExtension: nil) else {
+            throw RuntimeError.missingResource("Web")
+        }
+        let previewsDirectory = try previewsDirectory(fileManager: fileManager)
+        let assetsDirectory = try stageWebAssets(from: webDirectory, into: previewsDirectory, fileManager: fileManager)
+        try stageRDKitWasmScript(in: assetsDirectory, fileManager: fileManager)
+        let cardsDirectory = previewsDirectory.appendingPathComponent("rdkit-cards", isDirectory: true)
+        try fileManager.createDirectory(at: cardsDirectory, withIntermediateDirectories: true)
+        let rendererURL = cardsDirectory.appendingPathComponent("shared-renderer-v1.html")
+        if !fileManager.fileExists(atPath: rendererURL.path) {
+            try Data(rdkitSharedRendererHTML().utf8).write(to: rendererURL, options: [.atomic])
+        }
+        return Preview(indexURL: rendererURL, readAccessURL: previewsDirectory)
+    }
+
+    private static func rdkitSharedRendererHTML() -> String {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta charset="utf-8" />
+          <meta http-equiv="Content-Security-Policy" content="\(rdkitRuntimeCSP)" />
+          <script src="../assets/rdkit/rdkit-wasm.js"></script>
+          <script src="../assets/rdkit/RDKit_minimal.js"></script>
+        </head>
+        <body>
+          <script>
+            let rdkitPromise = null;
+            function base64ToBytes(value) {
+              const binary = atob(value);
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+              return bytes;
+            }
+            function getRDKit() {
+              if (!rdkitPromise) {
+                rdkitPromise = (async () => {
+                  if (!window.initRDKitModule) throw new Error('RDKit unavailable');
+                  const options = { locateFile: () => '../assets/rdkit/RDKit_minimal.wasm' };
+                  if (window.BuretteRDKitWasmBase64) {
+                    options.wasmBinary = base64ToBytes(window.BuretteRDKitWasmBase64);
+                    window.BuretteRDKitWasmBase64 = '';
+                  }
+                  return await window.initRDKitModule(options);
+                })();
+              }
+              return rdkitPromise;
+            }
+            function adaptSVG(svg, darkMode) {
+              if (!darkMode) return svg;
+              return svg
+                .replace(/stroke:#000000/gi, 'stroke:#F5F5F7')
+                .replace(/stroke:#000/gi, 'stroke:#F5F5F7')
+                .replace(/fill:#000000/gi, 'fill:#F5F5F7')
+                .replace(/fill:#000/gi, 'fill:#F5F5F7');
+            }
+            window.renderMolToPNG = async function(molblock, darkMode) {
+              const RDKit = await getRDKit();
+              const mol = RDKit.get_mol(molblock || '');
+              if (!mol || (typeof mol.is_valid === 'function' && !mol.is_valid())) {
+                if (mol && typeof mol.delete === 'function') mol.delete();
+                return '';
+              }
+              let svg = '';
+              try {
+                if (typeof mol.set_new_coords === 'function') mol.set_new_coords();
+                svg = adaptSVG(mol.get_svg(520, 380), Boolean(darkMode));
+              } finally {
+                if (mol && typeof mol.delete === 'function') mol.delete();
+              }
+              return await new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                  try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 520;
+                    canvas.height = 380;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, 520, 380);
+                    ctx.drawImage(img, 0, 0, 520, 380);
+                    const url = canvas.toDataURL('image/png');
+                    resolve(url.startsWith('data:image/png;base64,') ? url.slice('data:image/png;base64,'.length) : '');
+                  } catch (_) {
+                    resolve('');
+                  }
+                };
+                img.onerror = () => resolve('');
+                img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+              });
+            };
+          </script>
+        </body>
+        </html>
+        """
+    }
+
     private static func stageWebAssets(
         from webDirectory: URL,
         into previewsDirectory: URL,
         fileManager: FileManager
     ) throws -> URL {
+        stagingLock.lock()
+        defer { stagingLock.unlock() }
         let assetsDirectory = previewsDirectory.appendingPathComponent("assets", isDirectory: true)
         if !fileManager.fileExists(atPath: assetsDirectory.path) {
-            try fileManager.copyItem(at: webDirectory, to: assetsDirectory)
-        }
-        for name in ["svg-sanitizer.js", "viewer.js", "viewer-react.js", "native-viewer-menus.js"] {
-            let source = webDirectory.appendingPathComponent(name)
-            if fileManager.fileExists(atPath: source.path) {
-                let current = try Data(contentsOf: source)
-                try current.write(to: assetsDirectory.appendingPathComponent(name), options: [.atomic])
+            let stagingDirectory = previewsDirectory.appendingPathComponent(".assets-staging-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fileManager.removeItem(at: stagingDirectory) }
+            try fileManager.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+            let mobileAssetNames = [
+                "molstar.js",
+                "molstar.css",
+                "mesoscale.js",
+                "mesoscale.css",
+                "viewer-runtime.css",
+                "viewer-shell.js",
+                "sdf-collection-scene.js",
+                "polymer-pick.js",
+                "scene-media.js",
+                "atom-drag.js",
+                "measurement-coordinate.js",
+                "rdkit",
+            ] + viewerScriptAssets
+            var copiedAny = false
+            for name in Set(mobileAssetNames) {
+                let source = webDirectory.appendingPathComponent(name)
+                guard fileManager.fileExists(atPath: source.path) else { continue }
+                let destination = stagingDirectory.appendingPathComponent(name)
+                try fileManager.copyItem(at: source, to: destination)
+                copiedAny = true
             }
+            if !copiedAny {
+                try fileManager.removeItem(at: stagingDirectory)
+                try fileManager.copyItem(at: webDirectory, to: stagingDirectory)
+            }
+            try fileManager.moveItem(at: stagingDirectory, to: assetsDirectory)
         }
         return assetsDirectory
     }
 
     private static func stageRDKitWasmScript(in assetsDirectory: URL, fileManager: FileManager) throws {
+        stagingLock.lock()
+        defer { stagingLock.unlock() }
         let rdkitDir = assetsDirectory.appendingPathComponent("rdkit", isDirectory: true)
         let wasmScriptURL = rdkitDir.appendingPathComponent("rdkit-wasm.js")
         if fileManager.fileExists(atPath: wasmScriptURL.path) { return }
@@ -816,6 +1088,48 @@ struct MobilePreviewRuntime {
         let wasmData = try Data(contentsOf: wasmURL)
         let payload = "window.BuretteRDKitWasmBase64 = \"\(wasmData.base64EncodedString())\";\n"
         try Data(payload.utf8).write(to: wasmScriptURL, options: [.atomic])
+    }
+
+    private static func pruneStalePreviewDirectories(
+        in previewsDirectory: URL,
+        keeping currentDirectory: URL,
+        fileManager: FileManager
+    ) {
+        let entries = (try? fileManager.contentsOfDirectory(
+            at: previewsDirectory,
+            includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let documentDirectories = entries.filter { url in
+            let name = url.lastPathComponent
+            guard name != "assets", name != "rdkit-cards", url != currentDirectory else { return false }
+            return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        let maxOlder = max(0, retainedSessionPreviewDirectories - 1)
+        guard documentDirectories.count > maxOlder else { return }
+        let sorted = documentDirectories.sorted { lhs, rhs in
+            let leftDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let rightDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return leftDate > rightDate
+        }
+        for stale in sorted.dropFirst(maxOlder) {
+            try? fileManager.removeItem(at: stale)
+        }
+        let cardsDirectory = previewsDirectory.appendingPathComponent("rdkit-cards", isDirectory: true)
+        if let cardFiles = try? fileManager.contentsOfDirectory(
+            at: cardsDirectory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ), cardFiles.count > 64 {
+            let sortedCards = cardFiles.sorted { lhs, rhs in
+                let leftDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let rightDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return leftDate > rightDate
+            }
+            for staleCard in sortedCards.dropFirst(64) {
+                try? fileManager.removeItem(at: staleCard)
+            }
+        }
     }
 
     private static func jsonStringLiteral(_ value: String) -> String {
@@ -951,21 +1265,42 @@ struct MobilePreviewRuntime {
         return previewsDirectory
     }
 
+    private static func detectCIFFormat(data: Data) -> String {
+        let prefix = data.prefix(262_144)
+        let text = (String(data: prefix, encoding: .utf8) ?? String(decoding: prefix, as: UTF8.self)).lowercased()
+        if text.contains("_atom_site.cartn_x") ||
+            text.contains("_atom_site.label_atom_id") ||
+            text.contains("_atom_site.auth_atom_id") ||
+            text.contains("_entity_poly") ||
+            text.contains("_entity_poly_seq") ||
+            text.contains("_struct_asym") ||
+            text.contains("_chem_comp.") ||
+            text.contains("_ma_") ||
+            text.contains("mmcif_ma.dic") ||
+            text.contains("modelcif") ||
+            text.contains("_pdbx_") {
+            return "mmcif"
+        }
+        return "cifCore"
+    }
+
     private static func previewConfigJSON(
         document: MobilePreviewDocument,
+        data: Data,
         byteCount: Int,
         theme: MobilePreviewTheme,
         style: MobileMolecularStyle,
         waterRepresentation: MobileWaterRepresentation,
         molstarQuality: MobileMolstarQuality,
         usesMesoscaleViewer: Bool
-    ) -> String {
-        let xyzFrameCount = document.xyzFrameCount()
+    ) throws -> String {
+        let resolvedFormat = document.fileExtension == "cif" ? detectCIFFormat(data: data) : document.format
+        let xyzFrameCount = document.xyzFrameCount(in: data)
         let trajectoryFrameCount = xyzFrameCount > 1 ? xyzFrameCount : 0
         let payload: [String: Any] = [
-            "format": document.format,
-            "molstarFormat": document.format,
-            "binary": ["molx", "mesozip", "bcif"].contains(document.fileExtension),
+            "format": resolvedFormat,
+            "molstarFormat": resolvedFormat,
+            "binary": document.isBinaryFormat,
             "renderer": "molstar",
             "requestedRenderer": "molstar",
             "allowMolstarFallback": true,
@@ -1017,7 +1352,7 @@ struct MobilePreviewRuntime {
             "canOpenInVesta": false,
             "molstarAvailable": true
         ]
-        let data = try! JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
@@ -1127,6 +1462,10 @@ struct MobilePreviewRuntime {
             window.BurettePanelControlsVisible = false;
             window.BuretteCacheBuster = String(Date.now());
             window.BuretteRDKitWasmDataURL = '../assets/rdkit/rdkit-wasm.js';
+            window.BuretteSdfCollectionURL = '../assets/sdf-collection-scene.js';
+            window.BurettePolymerPickURL = '../assets/polymer-pick.js';
+            window.BuretteSceneMediaURL = '../assets/scene-media.js';
+            window.BuretteAtomDragURL = '../assets/atom-drag.js';
           </script>
           <script src="../assets/molstar.js"></script>
           <script src="preview-config.js"></script>

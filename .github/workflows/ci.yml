@@ -76,7 +76,7 @@ jobs:
             case "$path" in
               PreviewExtension/Web/*)
                 ;;
-              config/xyzrender/*|scripts/prepare-xyzrender-runtime.py|scripts/bundle-quicklook-xyzrender-launcher.sh|.github/actions/setup-burette-toolchain/*|App/*|PreviewExtension/*|Burette.xcodeproj/*|apps/desktop/src-tauri/*|scripts/build*.sh|scripts/install*.sh|scripts/ci.sh|package.json|bun.lock)
+              crates/*|compute/metal/*|config/preview-formats.json|config/xtb/*|config/xyzrender/*|scripts/lib/*|scripts/prepare-xyzrender-runtime.py|scripts/prepare-xyzrender-bytecode.py|scripts/prune-xyzrender-runtime.py|scripts/bundle-quicklook-xyzrender-launcher.sh|scripts/deduplicate-web-resources.py|scripts/prepare-sparkle.sh|scripts/sign-sparkle.sh|scripts/stage-native-widget.mjs|scripts/dev-namespace.mjs|.github/actions/setup-burette-toolchain/*|App/*|PreviewExtension/*|Burette.xcodeproj/*|apps/desktop/src-tauri/*|scripts/build*.sh|scripts/install*.sh|scripts/ci.sh|package.json|bun.lock)
                 version_only "$path" || native=true
                 ;;
             esac
@@ -86,15 +86,26 @@ jobs:
           echo "linux=$linux" >> "$GITHUB_OUTPUT"
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
 
-  validate:
-    name: Fast PR Validation (${{ matrix.scope }})
+  validate-js:
+    name: Fast PR Validation (js)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Burette toolchain
+        uses: ./.github/actions/setup-burette-toolchain
+        with:
+          install-dependencies: "false"
+
+      - name: Run fast CI
+        run: bash scripts/ci-fast.sh js
+
+  validate-rust:
+    name: Fast PR Validation (rust)
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        scope:
-          - js
-          - rust
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -107,23 +118,22 @@ jobs:
           install-dependencies: "false"
 
       - name: Cache Rust build
-        if: matrix.scope == 'rust'
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: fast-validation
 
       - name: Use all runner cores for cargo
-        if: matrix.scope == 'rust'
         run: echo "CARGO_BUILD_JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
 
       - name: Run fast CI
-        run: bash scripts/ci-fast.sh ${{ matrix.scope }}
+        run: bash scripts/ci-fast.sh rust
 
   native-build:
     name: Native Bundle Build
-    # Runs in parallel with fast validation; macOS minutes are free for this public repo.
+    # Serialize behind validate-rust so only one macOS runner is requested at a time.
     needs:
       - changes
+      - validate-rust
     if: github.event_name == 'pull_request' && needs.changes.outputs.native == 'true'
     runs-on: macos-latest
     env:

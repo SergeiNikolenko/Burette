@@ -32,7 +32,7 @@ extension PreviewViewController {
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") {
             return try fepEdgeListPreview(from: text)
         }
-        let document = try XMLDocument(data: data, options: [])
+        let document = try XMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever])
         let keys = try graphMLKeys(in: document)
         guard let moldictKey = graphMLKeyID(keys, target: "node", name: "moldict") else {
             throw PreviewError.unsupportedStructureFile("GraphML is missing node moldict data")
@@ -429,7 +429,8 @@ extension PreviewViewController {
           <meta http-equiv="Content-Security-Policy" content="\(gridRuntimeCSP)" />
           <title>\(safeTitle)</title>
           <style>
-            :root{color-scheme:light dark;--bg:light-dark(#ffffff,#181818);--text:light-dark(#1a1c1f,#ffffff);--text-secondary:light-dark(rgb(26 28 31 / .65),rgb(255 255 255 / .65));--paper:light-dark(#ffffff,#1b1b1b);--card-line:light-dark(#d4d4d4,#404040);--edge:light-dark(#8f8f8f,#8a8a8a);--atom-nitrogen:light-dark(#2f4fd8,#7da2ff)}
+            :root{color-scheme:light dark;--bg:#ffffff;--text:#1a1c1f;--text-secondary:rgba(26,28,31,0.65);--paper:#ffffff;--card-line:#d4d4d4;--edge:#8f8f8f;--atom-nitrogen:#2f4fd8}
+            @media (prefers-color-scheme: dark){:root{--bg:#181818;--text:#ffffff;--text-secondary:rgba(255,255,255,0.65);--paper:#1b1b1b;--card-line:#404040;--edge:#8a8a8a;--atom-nitrogen:#7da2ff}}
             html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text)}
             body{font:13px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
             .stage{position:absolute;inset:24px}
@@ -456,7 +457,7 @@ extension PreviewViewController {
             \(edgeLabels)
             \(nodes)
           </main>
-          <script src="preview-rdkit-wasm.js"></script>
+          <script src="../assets/rdkit/rdkit-wasm.js"></script>
           <script src="../assets/rdkit/RDKit_minimal.js"></script>
           <script>
             const fepNodeMolblocks = \(molblocksJSON);

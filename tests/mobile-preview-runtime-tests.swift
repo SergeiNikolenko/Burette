@@ -36,6 +36,12 @@ struct MobilePreviewRuntimeTests {
         precondition(document.xyzFrameCount() == 0)
         precondition(MobilePreviewRuntime.rdkitRuntimeCSP.contains("'wasm-unsafe-eval'"))
         precondition(MobilePreviewRuntime.rdkitRuntimeCSP.contains("worker-src 'none'"))
+        for binaryExt in ["mvsx", "mmtf", "ccp4", "mrc", "map", "mtz", "xtc", "dcd", "bcif", "molx", "mesozip"] {
+            precondition(MobilePreviewDocument(filename: "sample.\(binaryExt)").isBinaryFormat)
+        }
+        for textExt in ["pdb", "cif", "sdf", "xyz", "mvsj", "molj"] {
+            precondition(!MobilePreviewDocument(filename: "sample.\(textExt)").isBinaryFormat)
+        }
         print("Mobile runtime: malformed XYZ, frame limits, and bounded input passed")
     }
 }

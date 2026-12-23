@@ -164,7 +164,6 @@ fn resolve_numeric_backend(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn planned_stage(
     stage_id: &str,
     kind: StageKind,

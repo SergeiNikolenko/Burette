@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export type BrowserDevFileScan = {
   truncated: boolean;
@@ -87,7 +87,7 @@ export function canonicalExistingPath(path: string) {
 export function isBrowserDevPathAllowed(path: string, allowedRoots: string[]) {
   const canonicalPath = canonicalExistingPath(path);
   return allowedRoots.some((root) => {
-    const relation = relative(root, canonicalPath);
-    return relation === "" || (relation && !relation.startsWith("..") && !relation.startsWith("/"));
+    const relation = relative(canonicalExistingPath(root), canonicalPath);
+    return relation === "" || (!isAbsolute(relation) && relation !== ".." && !relation.startsWith(`..${sep}`));
   });
 }

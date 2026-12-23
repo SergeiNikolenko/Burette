@@ -298,7 +298,7 @@ function aggregate(reflections: Reflections, prepared: Prepared, request: Powder
     start = end;
   }
   const strongest = peaks.reduce((max, peak) => Math.max(max, peak.intensity), 0);
-  for (const peak of peaks) peak.relativeIntensity = strongest > 0 ? 100 * peak.intensity / strongest : 0;
+  for (const peak of peaks) peak.relativeIntensity = strongest > 0 ? (peak.intensity / strongest) * 100 : 0;
   return { peaks, absent };
 }
 
@@ -425,7 +425,7 @@ export function broadenPattern(pattern: ProfileInput, shape: ProfileShape, fwhm:
     intensity[index] = sum;
   }
   const max = intensity.reduce((value, item) => Math.max(value, item), 0);
-  if (max > 0) for (let index = 0; index < intensity.length; index++) intensity[index] = 100 * intensity[index] / max;
+  if (max > 0) for (let index = 0; index < intensity.length; index++) intensity[index] = (intensity[index] / max) * 100;
   return { shape, fwhm, twoTheta, intensity };
 }
 

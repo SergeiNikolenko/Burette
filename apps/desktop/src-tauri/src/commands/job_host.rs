@@ -1,46 +1,70 @@
 //! Host-side helpers for long-running jobs: keeping the computer awake while
 //! any window runs a job, and posting a notification when one finishes.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use tauri::{Runtime, WebviewWindow};
+use tauri::{Manager, Runtime, WebviewWindow};
 
 struct SleepPrevention {
     active_windows: BTreeSet<String>,
+    window_generations: BTreeMap<String, u64>,
     caffeinate: Option<Child>,
 }
 
 static SLEEP_PREVENTION: Mutex<SleepPrevention> = Mutex::new(SleepPrevention {
     active_windows: BTreeSet::new(),
+    window_generations: BTreeMap::new(),
     caffeinate: None,
 });
+
+static SLEEP_PREVENTION_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Records whether the calling window has running jobs that should keep the
 /// system awake. A `caffeinate -i -w <pid>` child (a `systemd-inhibit` child on
 /// Linux, a hidden PowerShell child on Windows) holds the idle-sleep assertion
 /// while any window asks for it, and exits with the app.
 #[tauri::command]
-pub(crate) fn set_sleep_prevention<R: Runtime>(
+pub(crate) async fn set_sleep_prevention<R: Runtime>(
     window: WebviewWindow<R>,
     active: bool,
 ) -> Result<(), String> {
-    SLEEP_PREVENTION
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .set_window_active(window.label(), active)
+    let label = window.label().to_string();
+    let app = window.app_handle().clone();
+    let seq = SLEEP_PREVENTION_SEQ.fetch_add(1, Ordering::AcqRel);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut state = SLEEP_PREVENTION
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if active && app.get_webview_window(&label).is_none() {
+            return Ok(());
+        }
+        state.set_window_active(&label, active, seq)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 pub(crate) fn window_destroyed(label: &str) {
+    let seq = SLEEP_PREVENTION_SEQ.fetch_add(1, Ordering::AcqRel);
     let _ = SLEEP_PREVENTION
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .set_window_active(label, false);
+        .set_window_active(label, false, seq);
 }
 
 impl SleepPrevention {
-    fn set_window_active(&mut self, label: &str, active: bool) -> Result<(), String> {
+    fn set_window_active(&mut self, label: &str, active: bool, seq: u64) -> Result<(), String> {
+        if self
+            .window_generations
+            .get(label)
+            .is_some_and(|&latest| seq < latest)
+        {
+            return Ok(());
+        }
+        self.window_generations.insert(label.to_string(), seq);
         if active {
             self.active_windows.insert(label.to_string());
         } else {
@@ -263,12 +287,13 @@ mod tests {
     fn closing_windows_releases_sleep_assertion_after_last_requester() {
         let mut state = SleepPrevention {
             active_windows: BTreeSet::new(),
+            window_generations: BTreeMap::new(),
             caffeinate: None,
         };
-        state.set_window_active("first", true).unwrap();
-        state.set_window_active("second", true).unwrap();
+        state.set_window_active("first", true, 1).unwrap();
+        state.set_window_active("second", true, 2).unwrap();
         let pid = state.caffeinate.as_ref().unwrap().id();
-        state.set_window_active("first", false).unwrap();
+        state.set_window_active("first", false, 3).unwrap();
         assert_eq!(state.active_windows, BTreeSet::from(["second".to_string()]));
         assert_eq!(state.caffeinate.as_ref().unwrap().id(), pid);
         assert!(state
@@ -278,10 +303,14 @@ mod tests {
             .try_wait()
             .unwrap()
             .is_none());
-        state.set_window_active("second", false).unwrap();
+        state.set_window_active("second", false, 4).unwrap();
         assert!(state.active_windows.is_empty());
         assert!(state.caffeinate.is_none());
-        state.set_window_active("second", false).unwrap();
+        // Stale active=true arriving out of order must not re-enable sleep prevention.
+        state.set_window_active("second", true, 2).unwrap();
+        assert!(state.active_windows.is_empty());
+        assert!(state.caffeinate.is_none());
+        state.set_window_active("second", false, 5).unwrap();
         assert!(state.caffeinate.is_none());
     }
 }

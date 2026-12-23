@@ -47,9 +47,11 @@ function assertExportedTypeDeclarations(actualTypes, expectedFormats, label) {
 }
 
 function plist(path) {
-  const json = execFileSync('plutil', ['-convert', 'json', '-o', '-', path], {
-    encoding: 'utf8',
-  });
+  const json = execFileSync(
+    'python3',
+    ['-c', 'import json, plistlib, sys; print(json.dumps(plistlib.load(open(sys.argv[1], "rb"))))', path],
+    { encoding: 'utf8' },
+  );
   return JSON.parse(json);
 }
 

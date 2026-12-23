@@ -1,4 +1,4 @@
-import packageInfo from "../../../../package.json";
+import { version as PACKAGE_VERSION } from "../../../../package.json";
 import type { BuildInfo } from "../components/types";
 import { isTauriRuntime } from "./tauri";
 
@@ -42,7 +42,7 @@ function buildInfoFromValues(
 
 export const defaultBuildInfo = buildInfoFromValues(
   "Burette",
-  packageInfo.version,
+  PACKAGE_VERSION,
   buildIdentifier ?? (import.meta.env.DEV ? "browser-dev" : RELEASE_IDENTIFIER),
   import.meta.env.DEV || isAgentShell,
   buildFlavor,

@@ -9,7 +9,7 @@ const IGNORED_PATH_PATTERNS = [
   /(^|\/)dist\//,
   /(^|\/)target\//,
   /(^|\/)node_modules\//,
-  /^PreviewExtension\/Web\/(molstar|mesoscale|grid-ui|sequence-panel|native-viewer-menus)\.js$/,
+  /^PreviewExtension\/Web\/(molstar|mesoscale|grid-ui|sequence-panel|native-viewer-menus|viewer-react|svg-sanitizer)\.js$/,
   /^PreviewExtension\/Web\/(rdkit|rdkit-conformer|rdkit-compute|openchemlib)\//,
   /^plugins\/burette-agent\/mcp\/lib\/server-chunk-.*\.mjs$/,
   /^plugins\/burette-agent\/scripts\/mvs-schema-validator\.mjs$/,

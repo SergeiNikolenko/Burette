@@ -465,7 +465,6 @@ sign_quicklook_xyzrender_launcher() {
   codesign "${CODESIGN_ARGS[@]}" "$libpython" >/dev/null
   codesign "${CODESIGN_ARGS[@]}" "$appex/Contents/Resources/xyzrender-python3" >/dev/null
 }
-require_asset() { local p="$1"; [[ -s "$p" ]] || { echo "error: missing vendored web asset: $p" >&2; echo "Run: bun install --frozen-lockfile --ignore-scripts && bun run vendor:molstar && bun run vendor:rdkit" >&2; exit 1; }; }
 build_compute_metal_runtime() {
   local runtime="$SAFE_ROOT/compute/metal/runtime"
   rm -f "$runtime/current.json"
@@ -603,27 +602,8 @@ grep -q 'preview-content-type.mjs' scripts/force-preview.sh || { echo "error: fo
 grep -q 'config.*preview-formats.json' scripts/preview-content-type.mjs || { echo "error: preview content type helper is not using the preview format registry." >&2; exit 1; }
 bun --eval "import { readFileSync } from 'node:fs'; const registry = JSON.parse(readFileSync('config/preview-formats.json', 'utf8')); if (!registry.formats?.some((format) => format.contentType === 'com.local.burette10.pdb')) process.exit(1);" || { echo "error: preview format registry is not v10." >&2; exit 1; }
 
-require_asset PreviewExtension/Web/molstar.js
-require_asset PreviewExtension/Web/molstar.css
-require_asset PreviewExtension/Web/viewer-runtime.css
-require_asset PreviewExtension/Web/viewer-shell.js
-require_asset PreviewExtension/Web/molstar-preset-preview-controller.js
-require_asset PreviewExtension/Web/burette-agent.js
-require_asset PreviewExtension/Web/viewer.js
-require_asset PreviewExtension/Web/viewer-react.js
-require_asset PreviewExtension/Web/grid-ui.js
-require_asset PreviewExtension/Web/grid-viewer.js
-require_asset PreviewExtension/Web/grid.css
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.js
-require_asset PreviewExtension/Web/rdkit/RDKit_minimal.wasm
-bun scripts/check-js-syntax.mjs \
-  PreviewExtension/Web/viewer.js \
-  PreviewExtension/Web/viewer-shell.js \
-  PreviewExtension/Web/molstar-preset-preview-controller.js \
-  PreviewExtension/Web/burette-agent.js \
-  PreviewExtension/Web/viewer-react.js \
-  PreviewExtension/Web/grid-ui.js \
-  PreviewExtension/Web/grid-viewer.js >/dev/null
+source "$ROOT/scripts/lib/viewer-web-assets.sh"
+verify_viewer_web_source_assets "$ROOT"
 if [[ -z "${BURETTE_DEV_FLAVOR:-}" ]]; then
   clean_detritus "$ROOT"
   rm -f /tmp/Burette.log "${TMPDIR:-/tmp}/Burette.log" 2>/dev/null || true
@@ -658,11 +638,7 @@ pushd "$SAFE_ROOT" >/dev/null
 rm -rf build
 bun install --frozen-lockfile --ignore-scripts
 bun run build:agent-shell
-pushd apps/desktop >/dev/null
-../../node_modules/.bin/vp build --config vite.config.ts
-popd >/dev/null
 bun run build:tauri ${TAURI_BUILD_ARGS[@]+"${TAURI_BUILD_ARGS[@]}"}
-cargo build --release --bin burette-core-bridge ${BUILD_TARGET:+--target "$BUILD_TARGET"}
 cargo build --release --bin burette-compute-service ${BUILD_TARGET:+--target "$BUILD_TARGET"}
 XCODE_SIGN_ARGS=(CODE_SIGN_IDENTITY="$SIGN_IDENTITY" CODE_SIGNING_ALLOWED=YES)
 if [[ -n "$DEVELOPMENT_TEAM" ]]; then
@@ -687,15 +663,11 @@ for candidate in "${TAURI_BUILT_APP_CANDIDATES[@]}"; do
 done
 QUICKLOOK_APPEX="build/Build/Products/$XCODE_CONFIGURATION/BurettePreview.appex"
 THUMBNAIL_APPEX="build/Build/Products/$XCODE_CONFIGURATION/BuretteThumbnail.appex"
-CORE_BRIDGE="$TAURI_TARGET_DIR/release/burette-core-bridge"
 COMPUTE_SERVICE="$TAURI_TARGET_DIR/release/burette-compute-service"
 [[ -n "$TAURI_BUILT_APP" ]] || { echo "error: Tauri app bundle missing. Checked: ${TAURI_BUILT_APP_CANDIDATES[*]}" >&2; exit 1; }
 [[ -d "$QUICKLOOK_APPEX" ]] || { echo "error: Quick Look extension missing: $QUICKLOOK_APPEX" >&2; exit 1; }
 [[ -d "$THUMBNAIL_APPEX" ]] || { echo "error: Quick Look thumbnail extension missing: $THUMBNAIL_APPEX" >&2; exit 1; }
-[[ -x "$CORE_BRIDGE" ]] || { echo "error: burette-core bridge helper missing: $CORE_BRIDGE" >&2; exit 1; }
 [[ -x "$COMPUTE_SERVICE" ]] || { echo "error: burette-compute-service helper missing: $COMPUTE_SERVICE" >&2; exit 1; }
-ditto --norsrc --noextattr "$CORE_BRIDGE" "$QUICKLOOK_APPEX/Contents/Resources/burette-core-bridge"
-chmod 755 "$QUICKLOOK_APPEX/Contents/Resources/burette-core-bridge"
 mkdir -p "$TAURI_BUILT_APP/Contents/PlugIns"
 rm -rf "$TAURI_BUILT_APP/Contents/PlugIns/BurettePreview.appex"
 rm -rf "$TAURI_BUILT_APP/Contents/PlugIns/BuretteThumbnail.appex"
@@ -710,8 +682,7 @@ bundle_compute_service "$TAURI_BUILT_APP" "$COMPUTE_SERVICE"
 # Original unstripped executables remain in the Cargo target directory.
 for binary in \
   "$TAURI_BUILT_APP/Contents/MacOS/burette" \
-  "$TAURI_BUILT_APP/Contents/Helpers/burette-compute-service" \
-  "$TAURI_BUILT_APP/Contents/PlugIns/BurettePreview.appex/Contents/Resources/burette-core-bridge"; do
+  "$TAURI_BUILT_APP/Contents/Helpers/burette-compute-service"; do
   xcrun strip -x "$binary"
 done
 python3 "$ROOT/scripts/deduplicate-web-resources.py" "$TAURI_BUILT_APP"
@@ -740,9 +711,8 @@ codesign "${CODESIGN_ARGS[@]}" "$TAURI_BUILT_APP/Contents/Helpers/burette-comput
 if [[ "$BUILD_ARCH" != "arm64" ]]; then
   codesign "${CODESIGN_ARGS[@]}" "$TAURI_BUILT_APP/Contents/MacOS/burette-compute-dev-backend" >/dev/null
 fi
-codesign "${CODESIGN_ARGS[@]}" "$TAURI_BUILT_APP/Contents/PlugIns/BurettePreview.appex/Contents/Resources/burette-core-bridge" >/dev/null
 codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BurettePreview.appex" >/dev/null
-codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BurettePreview.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BuretteThumbnail.appex" >/dev/null
+codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/PreviewExtension/BuretteThumbnail.entitlements" "$TAURI_BUILT_APP/Contents/PlugIns/BuretteThumbnail.appex" >/dev/null
 codesign "${CODESIGN_ARGS[@]}" "$TAURI_BUILT_APP" >/dev/null
 clean_detritus "$TAURI_BUILT_APP"
 popd >/dev/null
@@ -779,7 +749,6 @@ if not expected or missing:
 PY
 [[ -x "$LOCAL_APP/Contents/MacOS/burette" ]] || { echo "error: built Tauri app executable missing: $LOCAL_APP/Contents/MacOS/burette" >&2; exit 1; }
 [[ -d "$LOCAL_APP/Contents/PlugIns/BurettePreview.appex" ]] || { echo "error: embedded Quick Look extension missing in Tauri app." >&2; exit 1; }
-[[ -x "$LOCAL_APP/Contents/PlugIns/BurettePreview.appex/Contents/Resources/burette-core-bridge" ]] || { echo "error: embedded Quick Look extension is missing burette-core bridge helper." >&2; exit 1; }
 [[ -d "$LOCAL_APP/Contents/PlugIns/BuretteThumbnail.appex" ]] || { echo "error: embedded Quick Look thumbnail extension missing in Tauri app." >&2; exit 1; }
 assert_bundled_xyzrender_runtime "$LOCAL_APP" "in build output"
 assert_bundled_compute_metal_runtime "$LOCAL_APP" "in build output"

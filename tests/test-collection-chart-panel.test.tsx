@@ -10,7 +10,7 @@ for (const key of ["window", "document", "navigator", "DocumentFragment", "HTMLE
   "HTMLInputElement", "HTMLButtonElement", "SVGElement", "Element", "Node", "NodeFilter", "Event", "MouseEvent", "KeyboardEvent",
   "PointerEvent", "FocusEvent", "MessageEvent", "CustomEvent", "MutationObserver", "getComputedStyle", "DOMRect", "CSS",
   "DOMException"] as const) {
-  Object.defineProperty(globalThis, key, { configurable: true, value: key === "window" ? browser : (browser as any)[key] });
+  Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: key === "window" ? browser : (browser as any)[key] });
 }
 // The canvas has a size as soon as it is observed, and frames run on a timer.
 const WIDTH = 640;

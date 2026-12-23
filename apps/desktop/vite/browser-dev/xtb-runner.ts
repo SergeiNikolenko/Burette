@@ -223,7 +223,11 @@ async function browserDevXtbWorkDir(
       if (!context.isDevFileReadAllowed(inputPath)) throw new Error(`Forbidden source path: ${inputPath}`);
       const info = await stat(inputPath);
       if (!info.isFile()) throw new Error(`${inputPath} is not a file.`);
-      return createBrowserDevXtbRunDir(xtbRunParentForSourcePath(inputPath), operation);
+      const candidateParent = xtbRunParentForSourcePath(inputPath);
+      const parentDir = context.isDevFileReadAllowed(candidateParent)
+        ? candidateParent
+        : (context.isDevFileReadAllowed(dirname(inputPath)) ? dirname(inputPath) : context.xtbJobsRoot);
+      return createBrowserDevXtbRunDir(parentDir, operation);
     }
   }
   const workDir = join(context.xtbJobsRoot, `${startedAt}-${safeSlug(request.label || operation)}`);

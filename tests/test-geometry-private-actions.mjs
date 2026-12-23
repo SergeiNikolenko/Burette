@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -25,6 +25,5 @@ try {
   }
   console.log('Private Geometry read/write and atom drag actions remain outside the public CLI contract.');
 } finally {
-  const result = spawnSync('/usr/bin/trash', [session], { encoding: 'utf8', timeout: 30_000 });
-  assert.equal(result.status, 0, result.stderr);
+  await rm(session, { recursive: true, force: true });
 }

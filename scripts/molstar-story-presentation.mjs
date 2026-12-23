@@ -150,11 +150,13 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
     if (active) active.edited = true;
   });
   let stopCallouts;
+  let disposed = false;
   let queue = Promise.resolve();
   const belongsToStory = snapshot => Array.from(plugin.managers.snapshot.state.entries)
     .some(entry => entry.snapshot === snapshot);
 
   async function apply(snapshot) {
+    if (disposed) return;
     const settings = presentation.settings();
     let previous = active;
     active = undefined;
@@ -183,6 +185,7 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
         ? withIllustrativeTransition(snapshot)
         : snapshot;
       const result = await original.call(state, prepared);
+      if (disposed) return result;
       await presentation.appearance(settings.appearance);
       return result;
     }
@@ -208,11 +211,15 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
           transition: undefined, startAnimation: false,
         });
       }
+      if (disposed) return;
       const camera = cached && cached.scene === scene ? cached.camera : presentation.resolveCamera(snapshot.camera);
       if (!reuse) await presentation.appearance(appearance);
+      if (disposed) return;
       if (!scene) {
         await presentation.automatic();
+        if (disposed) return;
         await bindTrajectoryCallouts(plugin);
+        if (disposed) return;
         scene = { appearance, data: state.data.getSnapshot() };
       }
       cache.set(snapshot, { scene, camera });
@@ -220,6 +227,7 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
         ? { ...camera, transitionStyle: snapshot.camera.transitionStyle, transitionDurationInMs: snapshot.camera.transitionDurationInMs }
         : camera);
       if (!reuse || !saved) await presentation.camera(target);
+      if (disposed) return;
       if (saved && !reuse) {
         canvas?.commit?.(true);
         canvas?.camera?.transition?.complete();
@@ -240,7 +248,9 @@ export function installAutomaticStoryPresentation(plugin, presentation) {
   };
   state.setSnapshot = wrapped;
   const dispose = () => {
+    disposed = true;
     stopCallouts?.();
+    stopCallouts = undefined;
     flags?.unsubscribe();
     views.dispose();
     if (state.setSnapshot === wrapped) state.setSnapshot = original;

@@ -19,8 +19,8 @@ writeFileSync(harness, `
 import Foundation
 final class PreviewViewController: NSObject {}
 for ext in ["cjson", "mrc", "map", "ccp4"] {
-    precondition(BuretteCoreBridge.previewPlan(fileExtension: ext, requestedMode: "auto") == nil,
-        "This harness deliberately has no subprocess bridge")
+    let plan = BuretteCoreBridge.previewPlan(fileExtension: ext, requestedMode: "auto")!
+    precondition(plan.strategy == (ext == "cjson" ? "external" : "direct"))
     let format = BuretteCoreBridge.format(fileExtension: ext)!
     precondition(format.molstarFormat == (ext == "cjson" ? "cjson" : "ccp4"))
     precondition(format.isBinary == (ext != "cjson"))
@@ -31,9 +31,22 @@ for ext in ["cjson", "mrc", "map", "ccp4"] {
         precondition(policy.molstarAvailable == (ext != "cjson"))
     }
 }
+precondition(BuretteCoreBridge.quickLookSizeLimit(fileExtension: "pdb") == 35 * 1024 * 1024)
+precondition(BuretteCoreBridge.quickLookSizeLimit(fileExtension: "xtc") == 75 * 1024 * 1024)
+precondition(BuretteCoreBridge.quickLookSizeLimit(fileExtension: "unknown") == 20 * 1024 * 1024)
+let xtcPlan = BuretteCoreBridge.previewPlan(fileExtension: "xtc", requestedMode: "auto")!
+precondition(xtcPlan.strategy == "trajectory" && xtcPlan.primary?.binary == true && xtcPlan.capabilities.hasTrajectoryControls)
+let sdfGridPlan = BuretteCoreBridge.previewPlan(fileExtension: "sdf", requestedMode: "grid2d")!
+precondition(sdfGridPlan.strategy == "grid" && sdfGridPlan.renderer == "grid2d")
+let comPlan = BuretteCoreBridge.previewPlan(fileExtension: "com", requestedMode: "auto")!
+precondition(comPlan.strategy == "external" && comPlan.renderer == "molstar" && comPlan.converter?.required == true)
+precondition(comPlan.fallbacks.contains { $0.renderer == "xyzrender-external" })
+precondition(BundledFormatRegistry.canOpenInVesta(fileExtension: "cif") == true)
+precondition(BundledFormatRegistry.canOpenInVesta(fileExtension: "vasp") == true)
+precondition(BundledFormatRegistry.canOpenInVesta(fileExtension: "pdb") == false)
 precondition(BuretteCoreBridge.format(fileExtension: "not-a-structure") == nil)
 precondition(BundledFormatRegistry.supportedExtension("CJSON") == true)
-print("Quick Look registry fallback routing passed without subprocess bridge")
+print("Quick Look bundled registry routing passed in-process without subprocess bridge")
 `);
 try {
   const binary = join(contents, 'MacOS/registry-fallback');

@@ -4,8 +4,10 @@
 // Every edit writes a new file beside the source (name.editN.ext) without
 // overwriting the original coordinates.
 
-import { access, readFile, writeFile } from "node:fs/promises";
+import { access, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+const MAX_EDIT_FILE_BYTES = 16 * 1024 * 1024;
 
 export class GeometryEditError extends Error {
   constructor(code, message) {
@@ -503,6 +505,13 @@ export async function nextEditPath(sourcePath) {
 export async function editGeometryFile(sourcePath, edit) {
   const resolvedSource = path.resolve(String(sourcePath || ""));
   const format = detectEditableFormat(resolvedSource);
+  const info = await stat(resolvedSource);
+  if (!info.isFile()) {
+    throw new GeometryEditError("not_a_file", `Not a regular file: ${resolvedSource}`);
+  }
+  if (info.size > MAX_EDIT_FILE_BYTES) {
+    throw new GeometryEditError("file_too_large", `Structure file exceeds ${MAX_EDIT_FILE_BYTES} bytes: ${resolvedSource}`);
+  }
   const text = await readFile(resolvedSource, "utf8");
   const applied = applyGeometryEditToText(text, format, edit);
 

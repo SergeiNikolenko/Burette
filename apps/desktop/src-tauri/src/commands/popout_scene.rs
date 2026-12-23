@@ -75,7 +75,27 @@ fn scene_bytes(encoded: &str) -> Result<Vec<u8>, String> {
 /// A popout checkpoints the complete Mol* archive, including its asset files.
 /// Each checkpoint is a new private recovery document; original files are never overwritten.
 #[tauri::command]
-pub(crate) fn save_popout_scene<R: tauri::Runtime>(
+pub(crate) async fn save_popout_scene<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    data_base64: String,
+    source_path: Option<String>,
+    scene_unsaved: Option<bool>,
+    scene_source_paths: Option<Vec<String>>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        save_popout_scene_blocking(
+            app,
+            data_base64,
+            source_path,
+            scene_unsaved,
+            scene_source_paths,
+        )
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+fn save_popout_scene_blocking<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     data_base64: String,
     source_path: Option<String>,
@@ -318,25 +338,25 @@ mod tests {
             "geometry": { "left": 0, "top": 0, "width": 200, "height": 180, "rotation": 0 }
         }] });
         let recovery = std::path::PathBuf::from(
-            save_popout_sheet(
+            tauri::async_runtime::block_on(save_popout_sheet(
                 app.handle().clone(),
                 original.to_string_lossy().into_owned(),
                 None,
                 sheet.clone(),
                 Some(true),
                 None,
-            )
+            ))
             .unwrap(),
         );
         fs::remove_file(&original).unwrap();
-        let checkpoint = save_popout_sheet(
+        let checkpoint = tauri::async_runtime::block_on(save_popout_sheet(
             app.handle().clone(),
             original.to_string_lossy().into_owned(),
             Some(recovery.to_string_lossy().into_owned()),
             sheet.clone(),
             Some(true),
             None,
-        )
+        ))
         .map(std::path::PathBuf::from)
         .unwrap();
         assert_eq!(fs::read(&checkpoint).unwrap(), b"ATOM recovery");
@@ -377,25 +397,25 @@ mod tests {
         fs::write(&original, b"ATOM original").unwrap();
         // Use the production writer to create a complete checkpoint.
         let checkpoint = std::path::PathBuf::from(
-            save_popout_sheet(
+            tauri::async_runtime::block_on(save_popout_sheet(
                 app.handle().clone(),
                 original.to_string_lossy().into_owned(),
                 None,
                 sheet.clone(),
                 Some(true),
                 None,
-            )
+            ))
             .unwrap(),
         );
         let attempt = |source: &std::path::Path, candidate: &std::path::Path| {
-            save_popout_sheet(
+            tauri::async_runtime::block_on(save_popout_sheet(
                 app.handle().clone(),
                 source.to_string_lossy().into_owned(),
                 Some(candidate.to_string_lossy().into_owned()),
                 sheet.clone(),
                 Some(true),
                 None,
-            )
+            ))
         };
         assert!(
             attempt(&recovery, &checkpoint).is_err(),
@@ -543,7 +563,29 @@ fn validate_sheet(sheet: &serde_json::Value) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn save_popout_sheet<R: tauri::Runtime>(
+pub(crate) async fn save_popout_sheet<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    source_path: String,
+    recovery_path: Option<String>,
+    sheet: serde_json::Value,
+    scene_unsaved: Option<bool>,
+    scene_source_paths: Option<Vec<String>>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        save_popout_sheet_blocking(
+            app,
+            source_path,
+            recovery_path,
+            sheet,
+            scene_unsaved,
+            scene_source_paths,
+        )
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+fn save_popout_sheet_blocking<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     source_path: String,
     recovery_path: Option<String>,

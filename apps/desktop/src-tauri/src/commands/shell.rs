@@ -214,7 +214,6 @@ pub(crate) enum WorkspaceOpenTarget {
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)] // Keep existing command arguments compatible.
 pub(crate) fn open_new_workspace_window<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: WebviewWindow<R>,
@@ -380,13 +379,27 @@ pub(crate) fn close_workspace_window<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn read_external_preview_svg(runtime_path: String) -> Result<String, String> {
-    let index_path = PathBuf::from(&runtime_path)
-        .canonicalize_simplified()
-        .map_err(|err| format!("{runtime_path}: {err}"))?;
-    let runtime_directory = index_path
-        .parent()
-        .ok_or_else(|| "Preview runtime directory is unavailable".to_string())?;
+pub(crate) async fn read_external_preview_svg<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    runtime_path: String,
+) -> Result<String, String> {
+    let viewer_root = app
+        .path()
+        .app_cache_dir()
+        .map_err(|err| err.to_string())?
+        .join("viewer");
+    tauri::async_runtime::spawn_blocking(move || {
+        read_external_preview_svg_in_root(&viewer_root, &runtime_path)
+    })
+    .await
+    .map_err(|err| format!("Reading preview SVG task failed: {err}"))?
+}
+
+fn read_external_preview_svg_in_root(
+    viewer_root: &Path,
+    runtime_path: &str,
+) -> Result<String, String> {
+    let runtime_directory = resolve_viewer_runtime_directory(viewer_root, runtime_path)?;
     let config_path = runtime_directory.join("preview-config.js");
     let config = fs::read_to_string(&config_path)
         .map_err(|err| format!("{}: {err}", config_path.display()))?;
@@ -412,40 +425,88 @@ pub(crate) fn read_external_preview_svg(runtime_path: String) -> Result<String, 
         .get("path")
         .and_then(Value::as_str)
         .ok_or_else(|| "The active preview SVG path is unavailable".to_string())?;
-    let svg_path = runtime_directory.join(relative_path);
+    let normalized = normalize_runtime_relative_path(relative_path)?;
+    let svg_path = runtime_directory
+        .join(normalized)
+        .canonicalize_simplified()
+        .map_err(|err| format!("{}: {err}", runtime_directory.join(relative_path).display()))?;
+    if !svg_path.starts_with(&runtime_directory) {
+        return Err("External preview SVG path is outside the preview runtime directory".into());
+    }
     fs::read_to_string(&svg_path).map_err(|err| format!("{}: {err}", svg_path.display()))
 }
 
 #[tauri::command]
-pub(crate) fn read_viewer_runtime_file_base64(
+pub(crate) async fn read_viewer_runtime_file_base64<R: Runtime>(
+    app: tauri::AppHandle<R>,
     runtime_path: String,
     relative_path: String,
 ) -> Result<String, String> {
-    let index_path = PathBuf::from(&runtime_path)
-        .canonicalize_simplified()
-        .map_err(|err| format!("{runtime_path}: {err}"))?;
-    let runtime_directory = index_path
-        .parent()
-        .ok_or_else(|| "Preview runtime directory is unavailable".to_string())?;
-    let normalized = normalize_runtime_relative_path(&relative_path)?;
+    let viewer_root = app
+        .path()
+        .app_cache_dir()
+        .map_err(|err| err.to_string())?
+        .join("viewer");
+    tauri::async_runtime::spawn_blocking(move || {
+        read_viewer_runtime_file_base64_in_root(&viewer_root, &runtime_path, &relative_path)
+    })
+    .await
+    .map_err(|err| format!("Reading preview runtime file task failed: {err}"))?
+}
+
+fn read_viewer_runtime_file_base64_in_root(
+    viewer_root: &Path,
+    runtime_path: &str,
+    relative_path: &str,
+) -> Result<String, String> {
+    let runtime_directory = resolve_viewer_runtime_directory(viewer_root, runtime_path)?;
+    let normalized = normalize_runtime_relative_path(relative_path)?;
     let file_path = runtime_directory.join(normalized);
     let file_path = file_path
         .canonicalize_simplified()
         .map_err(|err| format!("{}: {err}", file_path.display()))?;
-    if !file_path.starts_with(runtime_directory) {
+    if !file_path.starts_with(&runtime_directory) {
         return Err("Runtime file path is outside the preview runtime directory".into());
     }
     let bytes = fs::read(&file_path).map_err(|err| format!("{}: {err}", file_path.display()))?;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+fn resolve_viewer_runtime_directory(
+    viewer_root: &Path,
+    runtime_path: &str,
+) -> Result<PathBuf, String> {
+    let canonical_root = viewer_root
+        .canonicalize_simplified()
+        .map_err(|err| format!("{}: {err}", viewer_root.display()))?;
+    let index_path = PathBuf::from(runtime_path)
+        .canonicalize_simplified()
+        .map_err(|err| format!("{runtime_path}: {err}"))?;
+    let runtime_directory = index_path
+        .parent()
+        .ok_or_else(|| "Preview runtime directory is unavailable".to_string())?;
+    if !index_path.starts_with(&canonical_root)
+        || !runtime_directory.starts_with(&canonical_root)
+        || runtime_directory == canonical_root
+        || index_path.file_name() != Some(std::ffi::OsStr::new("index.html"))
+    {
+        return Err("Preview runtime path is outside the preview cache directory".into());
+    }
+    Ok(runtime_directory.to_path_buf())
+}
+
 fn normalize_runtime_relative_path(path: &str) -> Result<PathBuf, String> {
     let normalized = PathBuf::from(path.replace('\\', "/"));
     if normalized.as_os_str().is_empty()
         || normalized.is_absolute()
-        || normalized
-            .components()
-            .any(|component| matches!(component, std::path::Component::ParentDir))
+        || normalized.components().any(|component| {
+            matches!(
+                component,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
     {
         return Err("Invalid runtime file path".into());
     }
@@ -876,8 +937,9 @@ fn unix_timestamp_ms() -> u128 {
 mod tests {
     use super::{
         changed_project_roots, copy_redacted_text_file, is_allowed_external_url,
-        read_external_preview_svg, redact_diagnostic_text, write_base64_file, write_text_file,
-        WriteBase64FileRequest, WriteTextFileRequest,
+        read_external_preview_svg_in_root, read_viewer_runtime_file_base64_in_root,
+        redact_diagnostic_text, write_base64_file, write_text_file, WriteBase64FileRequest,
+        WriteTextFileRequest,
     };
     use base64::Engine;
     use std::fs;
@@ -1005,7 +1067,8 @@ mod tests {
 
     #[test]
     fn reads_inline_external_preview_svg_from_runtime_config() {
-        let runtime = temp_dir("inline-svg");
+        let root = temp_dir("inline-svg");
+        let runtime = root.join("session");
         fs::create_dir_all(&runtime).expect("runtime dir should be created");
         let index = runtime.join("index.html");
         fs::write(&index, "<!doctype html>").expect("index should be writable");
@@ -1015,16 +1078,17 @@ mod tests {
         )
         .expect("config should be writable");
 
-        let svg = read_external_preview_svg(index.to_string_lossy().to_string())
+        let svg = read_external_preview_svg_in_root(&root, &index.to_string_lossy())
             .expect("inline SVG should be returned");
 
         assert_eq!(svg, r#"<svg id="molecule"></svg>"#);
-        let _ = fs::remove_dir_all(runtime);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
     fn reads_external_preview_svg_from_relative_artifact_path() {
-        let runtime = temp_dir("path-svg");
+        let root = temp_dir("path-svg");
+        let runtime = root.join("session");
         fs::create_dir_all(&runtime).expect("runtime dir should be created");
         let index = runtime.join("index.html");
         fs::write(&index, "<!doctype html>").expect("index should be writable");
@@ -1035,11 +1099,52 @@ mod tests {
         )
         .expect("config should be writable");
 
-        let svg = read_external_preview_svg(index.to_string_lossy().to_string())
+        let svg = read_external_preview_svg_in_root(&root, &index.to_string_lossy())
             .expect("relative SVG should be returned");
 
         assert_eq!(svg, "<svg></svg>");
-        let _ = fs::remove_dir_all(runtime);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn rejects_external_svg_and_runtime_reads_outside_viewer_root() {
+        let root = temp_dir("viewer-isolation-root");
+        let outside = temp_dir("viewer-isolation-outside");
+        let runtime = root.join("session");
+        fs::create_dir_all(&runtime).expect("runtime dir should be created");
+        fs::create_dir_all(&outside).expect("outside dir should be created");
+        let secret = outside.join("secret.svg");
+        fs::write(&secret, "<svg>secret</svg>").expect("secret should be writable");
+        let outside_index = outside.join("index.html");
+        fs::write(&outside_index, "<!doctype html>").expect("outside index should be writable");
+        fs::write(
+            outside.join("preview-config.js"),
+            r#"window.BuretteConfig = {"externalArtifact":{"type":"svg","path":"secret.svg"}};"#,
+        )
+        .expect("outside config should be writable");
+        let runtime_index = runtime.join("index.html");
+        fs::write(&runtime_index, "<!doctype html>").expect("runtime index should be writable");
+        fs::write(
+            runtime.join("preview-config.js"),
+            r#"window.BuretteConfig = {"externalArtifact":{"type":"svg","path":"../secret.svg"}};"#,
+        )
+        .expect("traversal config should be writable");
+
+        assert!(
+            read_external_preview_svg_in_root(&root, &outside_index.to_string_lossy()).is_err()
+        );
+        assert!(
+            read_external_preview_svg_in_root(&root, &runtime_index.to_string_lossy()).is_err()
+        );
+        assert!(read_viewer_runtime_file_base64_in_root(
+            &root,
+            &outside_index.to_string_lossy(),
+            "secret.svg"
+        )
+        .is_err());
+
+        let _ = fs::remove_dir_all(root);
+        let _ = fs::remove_dir_all(outside);
     }
 
     #[test]

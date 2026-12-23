@@ -1220,7 +1220,6 @@ fn packed_array(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn push_analysis_array(
     writer: &mut ArtifactWriter<'_>,
     arrays: &mut Vec<PackedArrayDescriptor>,
@@ -1262,7 +1261,6 @@ fn require_equal_analysis_lengths(records: u64, lengths: &[usize]) -> ComputeRes
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn packed_array_with_unit(
     name: &str,
     semantic: &str,

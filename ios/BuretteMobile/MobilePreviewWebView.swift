@@ -1,6 +1,18 @@
 import SwiftUI
 import WebKit
 
+private final class WeakMobileScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var delegate: (any WKScriptMessageHandler)?
+
+    init(delegate: any WKScriptMessageHandler) {
+        self.delegate = delegate
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        delegate?.userContentController(userContentController, didReceive: message)
+    }
+}
+
 struct MobilePreviewWebView: UIViewRepresentable {
     let document: MobilePreviewDocument
     let theme: MobilePreviewTheme
@@ -28,7 +40,7 @@ struct MobilePreviewWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let userContentController = WKUserContentController()
-        userContentController.add(context.coordinator, name: "burette")
+        userContentController.add(WeakMobileScriptMessageHandler(delegate: context.coordinator), name: "burette")
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -39,9 +51,11 @@ struct MobilePreviewWebView: UIViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        #if DEBUG
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
         }
+        #endif
         webView.isOpaque = false
         webView.backgroundColor = theme.uiBackgroundColor
         webView.scrollView.backgroundColor = theme.uiBackgroundColor
@@ -95,6 +109,7 @@ struct MobilePreviewWebView: UIViewRepresentable {
         private var generation = UUID()
         private var readyGeneration: UUID?
         private var pageURL: URL?
+        private var readAccessURL: URL?
         private var runtimeDirectories: [URL] = []
         private var preparation: DispatchWorkItem?
 
@@ -103,6 +118,7 @@ struct MobilePreviewWebView: UIViewRepresentable {
             readyGeneration = nil
             preparation?.cancel()
             pageURL = nil
+            readAccessURL = nil
             pendingActionID = nil
             pendingContextCommandID = nil
         }
@@ -118,6 +134,7 @@ struct MobilePreviewWebView: UIViewRepresentable {
 
         private var pendingActionID: UUID?
         private var pendingContextCommandID: UUID?
+        private var activeNavigation: WKNavigation?
         private var desiredAction: MobileMolstarControlAction?
         private var desiredContextCommand: MobileMolstarContextMenuCommand?
         private var appliedActionID: UUID?
@@ -179,11 +196,13 @@ struct MobilePreviewWebView: UIViewRepresentable {
                     case .success(let preview):
                         self.runtimeDirectories.append(preview.indexURL.deletingLastPathComponent())
                         self.pageURL = preview.indexURL
-                        webView.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)
+                        self.readAccessURL = preview.readAccessURL
+                        self.activeNavigation = webView.loadFileURL(preview.indexURL, allowingReadAccessTo: preview.readAccessURL)
                         self.status.wrappedValue = "Loading \(document.displayName) (\(style.displayName))"
                         self.appendLog(kind: .status, message: self.status.wrappedValue)
                     case .failure(let error):
                         let message = error.localizedDescription
+                        self.activeNavigation = nil
                         self.status.wrappedValue = ""
                         self.lastError.wrappedValue = message
                         self.appendLog(kind: .error, message: message)
@@ -242,6 +261,59 @@ struct MobilePreviewWebView: UIViewRepresentable {
             }
         }
 
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            if url.absoluteString == "about:blank" {
+                decisionHandler(.allow)
+                return
+            }
+            guard url.isFileURL, let readAccessURL else {
+                decisionHandler(.cancel)
+                return
+            }
+            let rootPath = readAccessURL.standardizedFileURL.path
+            let targetPath = url.standardizedFileURL.path
+            let allowed = targetPath == rootPath || targetPath.hasPrefix(rootPath + "/")
+            decisionHandler(allowed ? .allow : .cancel)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            guard navigation == nil || navigation === activeNavigation else { return }
+            handleNavigationFailure(error)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            guard navigation == nil || navigation === activeNavigation else { return }
+            handleNavigationFailure(error)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            let message = "The preview renderer ran out of memory and stopped. Reload or choose a simpler representation."
+            readyGeneration = nil
+            status.wrappedValue = ""
+            lastError.wrappedValue = message
+            appendLog(kind: .error, message: message)
+            webView.loadHTMLString(Self.errorHTML(message: message), baseURL: nil)
+        }
+
+        private func handleNavigationFailure(_ error: Error) {
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+                return
+            }
+            let message = error.localizedDescription
+            status.wrappedValue = ""
+            lastError.wrappedValue = message
+            appendLog(kind: .error, message: message)
+        }
+
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let pageURL, message.frameInfo.request.url == pageURL,
                   let body = message.body as? [String: Any] else { return }
@@ -268,7 +340,7 @@ struct MobilePreviewWebView: UIViewRepresentable {
                     self.status.wrappedValue = text
                     self.lastError.wrappedValue = nil
                     self.appendLog(kind: .status, message: text)
-                } else if type == "ready" {
+                } else if type == "ready" || type == "mesoscale_ready" {
                     self.readyGeneration = requestGeneration
                     if let webView = message.webView {
                         if let desiredPanelState = self.desiredPanelState {

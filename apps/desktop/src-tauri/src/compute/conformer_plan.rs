@@ -559,7 +559,6 @@ fn validate_fallback_reason(fallback: &FallbackDecision) -> Result<(), Conformer
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn stage(
     stage_id: &'static str,
     kind: StageKind,

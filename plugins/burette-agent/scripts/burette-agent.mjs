@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, stat, writeFile } from 'no
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { validateMvsDocumentFile, validateMvsStoryFile, writeMvsStoryFile } from './mvs-story.mjs';
 import { instantiateMvsStoryTemplate, listMvsStoryTemplates } from './mvs-story-templates.mjs';
 import { getOfficialMvsAuthoringReference } from './mvs-schema-validator.mjs';
@@ -504,7 +504,7 @@ async function openBrowserPreview(file, options, fallback = null) {
     childExit = { code, signal };
   });
   try {
-    await waitForHttpReady(new URL(`http://${host}:${port}/healthz`), 10000, {
+    await waitForHttpReady(new URL(`http://${hostForUrl(host)}:${port}/healthz`), 10000, {
       childExit: () => childExit || (child.exitCode !== null || child.signalCode ? { code: child.exitCode, signal: child.signalCode } : null),
       logPath,
       failureCode: 'BROWSER_PREVIEW_FAILED',
@@ -631,6 +631,7 @@ async function openBrowserAgentShell(file, options) {
     BURETTE_DEV_FS_ALLOW: browserDevFsAllowRoots(initialFile, sceneFiles ?? []).join(delimiter),
     BURETTE_BROWSER_DEV_GENERATED_FILES_ROOT: browserDevGeneratedFilesRoot,
     BURETTE_AGENT_SHELL_SESSION_DIR: sessionDir,
+    BURETTE_AGENT_SHELL_TOKEN: token,
     VITE_BURETTE_AGENT_SHELL: '1',
     VITE_BURETTE_BUILD_IDENTIFIER: 'browser-agent-shell',
     VITE_BURETTE_DEV_INSTANCE: 'agent',
@@ -1087,10 +1088,14 @@ async function exportModel(options) {
     });
   }
   const bytes = Buffer.from(model.dataBase64, 'base64');
+  const sanitizedModelName = basename(String(model.name || `scene.${format}`))
+    .replace(/[^\w.-]+/gu, '_')
+    .replace(/^\.+/u, '') || `scene.${format}`;
+  const defaultModelName = `${sanitizedModelName.replace(/\.[^.]+$/u, '')}-${randomUUID().slice(0, 8)}.${format}`;
   const path = outputPath || resolve(sessionDir ? resolve(sessionDir, 'models') : resolve(tmpdir(), 'burette-agent-models'),
-    `${String(model.name || `scene.${format}`).replace(/[^\w.-]+/gu, '_')}`);
+    defaultModelName);
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, bytes, { flag: options.overwrite || !outputPath ? 'w' : 'wx' });
+  await writeFile(path, bytes, { flag: options.overwrite ? 'w' : 'wx' });
   if (sessionDir && result.action?.id) await replaceInlineBytes(sessionDir, result.action.id, 'dataBase64', path);
   console.log(JSON.stringify({ ok: true, apiVersion, result: { path, format, mimeType: model.mimeType, byteCount: bytes.length,
     vertexCount: model.vertexCount, faceCount: model.faceCount, actionId: result.action?.id || null } }, null, 2));
@@ -1284,6 +1289,21 @@ async function normalizeAgentActionPaths(action) {
   if (action?.type === 'render_panel' && typeof action.file === 'string' && action.file.trim() && !isVirtualDocumentPath(action.file)) {
     return { ...action, file: await canonicalFilePath(action.file) };
   }
+  if (action?.type === 'load_mvs' && typeof action.file === 'string' && action.file.trim() && !isVirtualDocumentPath(action.file)) {
+    return { ...action, file: await canonicalFilePath(action.file) };
+  }
+  if ((action?.type === 'append_scene_files' || action?.type === 'align_scene_files') && Array.isArray(action.paths)) {
+    const paths = await Promise.all(action.paths.map((entry) =>
+      typeof entry === 'string' && entry.trim() && !isVirtualDocumentPath(entry) ? canonicalFilePath(entry) : entry
+    ));
+    return { ...action, paths };
+  }
+  if ((action?.type === 'append_scene_files' || action?.type === 'align_scene_files') && Array.isArray(action.files)) {
+    const files = await Promise.all(action.files.map((entry) =>
+      typeof entry === 'string' && entry.trim() && !isVirtualDocumentPath(entry) ? canonicalFilePath(entry) : entry
+    ));
+    return { ...action, files };
+  }
   return action;
 }
 
@@ -1357,6 +1377,11 @@ function actionFilePaths(action) {
   if (action?.type === 'manage_tabs' && action.operation === 'open_file') paths.push(action.path);
   if (action?.type === 'open_files' && Array.isArray(action.paths)) paths.push(...action.paths);
   if (action?.type === 'render_panel') paths.push(action.file);
+  if (action?.type === 'load_mvs') paths.push(action.file);
+  if (action?.type === 'append_scene_files' || action?.type === 'align_scene_files') {
+    if (Array.isArray(action.paths)) paths.push(...action.paths);
+    if (Array.isArray(action.files)) paths.push(...action.files);
+  }
   if (action?.type === 'open_docking_view') {
     paths.push(action.receptorPath);
     if (Array.isArray(action.ligandPaths)) paths.push(...action.ligandPaths);
@@ -1366,7 +1391,7 @@ function actionFilePaths(action) {
 
 function isPathWithin(root, target) {
   const relation = relative(root, target);
-  return relation === '' || (!relation.startsWith('..') && !isAbsolute(relation));
+  return relation === '' || (!isAbsolute(relation) && relation !== '..' && !relation.startsWith(`..${sep}`));
 }
 
 // Browser agent shells only serve files under the roots recorded at open time.

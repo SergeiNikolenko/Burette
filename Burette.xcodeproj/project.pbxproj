@@ -36,7 +36,7 @@
 		C20000000000000000000077 /* MobileCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000067 /* MobileCommandPalette.swift */; };
 		C20000000000000000000025 /* Web in Resources */ = {isa = PBXBuildFile; fileRef = 4ADF66CA120EDD24C9E3F203 /* Web */; };
 		C20000000000000000000026 /* mini.pdb in Resources */ = {isa = PBXBuildFile; fileRef = 4A566BCA24ADD5993DACE9DD /* mini.pdb */; };
-		C20000000000000000000027 /* samples in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000015 /* samples */; };
+		C20000000000000000000028 /* preview-formats.json in Resources */ = {isa = PBXBuildFile; fileRef = C0F025400000000000000001 /* preview-formats.json */; };
 		C20000000000000000000029 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000018 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -70,7 +70,6 @@
 		C20000000000000000000066 /* MobileViewModes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileViewModes.swift; sourceTree = "<group>"; };
 		C20000000000000000000067 /* MobileCommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileCommandPalette.swift; sourceTree = "<group>"; };
 		C20000000000000000000017 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		C20000000000000000000015 /* samples */ = {isa = PBXFileReference; lastKnownFileType = folder; path = samples; sourceTree = SOURCE_ROOT; };
 		C20000000000000000000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D112F5444BEBEFD99D68B6DD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B15000000000000000000004 /* ThumbnailInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = ThumbnailInfo.plist; sourceTree = "<group>"; };
@@ -99,7 +98,6 @@
 				C20000000000000000000010 /* BuretteMobile */,
 				97E8C637FB2B333FCF3DA441 /* scripts */,
 				C2959D171E182DEA26D7FE92 /* samples */,
-				C20000000000000000000015 /* samples */,
 				C0F025400000000000000001 /* preview-formats.json */,
 				B262D4721622654301018823 /* package.json */,
 				7179C178DEEA22EE9D4E2FA3 /* README.md */,
@@ -291,7 +289,7 @@
 			files = (
 				C20000000000000000000025 /* Web in Resources */,
 				C20000000000000000000026 /* mini.pdb in Resources */,
-				C20000000000000000000027 /* samples in Resources */,
+				C20000000000000000000028 /* preview-formats.json in Resources */,
 				C20000000000000000000029 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -339,7 +337,7 @@
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -euo pipefail\n\necho \"Cleaning extended attributes and AppleDouble files before codesign...\"\n\nclean_path() {\n  local path=\"$1\"\n  [ -e \"$path\" ] || return 0\n  if command -v xattr >/dev/null 2>&1; then\n    xattr -cr \"$path\" || true\n  fi\n  if command -v dot_clean >/dev/null 2>&1; then\n    dot_clean -m \"$path\" || true\n  fi\n  find \"$path\" \\( -name \"._*\" -o -name \".DS_Store\" \\) -delete || true\n}\n\nclean_path \"${SRCROOT}/PreviewExtension/Web\"\nclean_path \"${CODESIGNING_FOLDER_PATH}\"\n";
+			shellScript = "set -euo pipefail\n\necho \"Cleaning extended attributes and AppleDouble files before codesign...\"\n\nclean_path() {\n  local path=\"$1\"\n  [ -e \"$path\" ] || return 0\n  if command -v xattr >/dev/null 2>&1; then\n    xattr -cr \"$path\" || true\n  fi\n  if command -v dot_clean >/dev/null 2>&1; then\n    dot_clean -m \"$path\" || true\n  fi\n  find \"$path\" \\( -name \"._*\" -o -name \".DS_Store\" \\) -delete || true\n}\n\nclean_path \"${CODESIGNING_FOLDER_PATH}\"\n";
 		};
 		C0F026400000000000000001 /* Bundle xyzrender launcher */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -495,7 +493,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.35;
+				MARKETING_VERSION = 2026.12.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Preview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -520,7 +518,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.35;
+				MARKETING_VERSION = 2026.12.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Preview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -534,7 +532,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = PreviewExtension/BurettePreview.entitlements;
+				CODE_SIGN_ENTITLEMENTS = PreviewExtension/BuretteThumbnail.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -545,7 +543,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/ThumbnailInfo.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.35;
+				MARKETING_VERSION = 2026.12.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Thumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -559,7 +557,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = PreviewExtension/BurettePreview.entitlements;
+				CODE_SIGN_ENTITLEMENTS = PreviewExtension/BuretteThumbnail.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -570,7 +568,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PreviewExtension/ThumbnailInfo.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
-				MARKETING_VERSION = 2026.12.35;
+				MARKETING_VERSION = 2026.12.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Thumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -591,7 +589,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ios/BuretteMobile/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2026.12.35;
+				MARKETING_VERSION = 2026.12.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Mobile;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -614,7 +612,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ios/BuretteMobile/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2026.12.35;
+				MARKETING_VERSION = 2026.12.36;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.BuretteV10.Mobile;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

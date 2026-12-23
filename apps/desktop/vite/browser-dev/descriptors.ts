@@ -20,6 +20,7 @@ type BrowserDevDescriptorJobStatus = {
 type BrowserDevDescriptorRoutes = {
   calculate: (body: Record<string, unknown>) => Promise<unknown>;
   calculateGrid: (body: Record<string, unknown>) => Promise<unknown>;
+  cancelGrid?: (documentId: string) => BrowserDevDescriptorJobStatus;
   gridJobs: Map<string, BrowserDevDescriptorJobStatus>;
   gridSummary: (documentId: string, path: string) => Promise<unknown>;
   install: () => Promise<unknown>;
@@ -112,6 +113,10 @@ export function registerBrowserDevDescriptorRoutes(server: ViteDevServer, routes
         }
         const body = await readJsonBody(req);
         const documentId = typeof body.documentId === "string" ? body.documentId : "browser-dev-grid";
+        if (routes.cancelGrid) {
+          sendJson(res, 200, routes.cancelGrid(documentId), "no-cache");
+          return;
+        }
         const previous = routes.gridJobs.get(documentId);
         const cancelled = {
           ...(previous ?? {

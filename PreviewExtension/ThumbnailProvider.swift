@@ -65,7 +65,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
     }
 
     private static func drawMolecule(_ atoms: [ThumbnailAtom], in rect: CGRect, context: CGContext) {
-        let limitedAtoms = Array(atoms.prefix(180))
+        let limitedAtoms = Array(atoms.filter { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }.prefix(180))
+        guard limitedAtoms.count >= 2 else { return }
         guard let minX = limitedAtoms.map(\.x).min(),
               let maxX = limitedAtoms.map(\.x).max(),
               let minY = limitedAtoms.map(\.y).min(),
@@ -74,7 +75,9 @@ final class ThumbnailProvider: QLThumbnailProvider {
         }
         let spanX = max(maxX - minX, 0.001)
         let spanY = max(maxY - minY, 0.001)
+        guard spanX.isFinite, spanY.isFinite else { return }
         let scale = min(rect.width / CGFloat(spanX), rect.height / CGFloat(spanY))
+        guard scale.isFinite, scale > 0 else { return }
         let moleculeWidth = CGFloat(spanX) * scale
         let moleculeHeight = CGFloat(spanY) * scale
         let origin = CGPoint(
@@ -155,7 +158,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
             guard value.count >= 54,
                   let x = Double(value[safe: 30..<38].trimmingCharacters(in: .whitespaces)),
                   let y = Double(value[safe: 38..<46].trimmingCharacters(in: .whitespaces)),
-                  let z = Double(value[safe: 46..<54].trimmingCharacters(in: .whitespaces)) else {
+                  let z = Double(value[safe: 46..<54].trimmingCharacters(in: .whitespaces)),
+                  x.isFinite, y.isFinite, z.isFinite else {
                 continue
             }
             let element = value.count >= 78
@@ -197,7 +201,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
                 if parts.count > max(xIndex, max(yIndex, zIndex)),
                    let x = Double(parts[xIndex].strippingCIFQuotes),
                    let y = Double(parts[yIndex].strippingCIFQuotes),
-                   let z = Double(parts[zIndex].strippingCIFQuotes) {
+                   let z = Double(parts[zIndex].strippingCIFQuotes),
+                   x.isFinite, y.isFinite, z.isFinite {
                     let element = elementIndex.flatMap { parts.count > $0 ? parts[$0].strippingCIFQuotes : nil } ?? ""
                     atoms.append(ThumbnailAtom(element: element, x: x, y: y, z: z))
                     if atoms.count > 240 { return nil }
@@ -212,8 +217,9 @@ final class ThumbnailProvider: QLThumbnailProvider {
     private static func parseMolfile(_ text: String) -> [ThumbnailAtom]? {
         let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         guard lines.count >= 4 else { return nil }
-        let counts = lines[3].split(whereSeparator: \.isWhitespace)
-        guard let atomCount = counts.first.flatMap({ Int($0) }),
+        let fixedPrefix = lines[3].prefix(3).trimmingCharacters(in: .whitespaces)
+        let atomCountValue = Int(fixedPrefix) ?? lines[3].split(whereSeparator: \.isWhitespace).first.flatMap({ Int($0) })
+        guard let atomCount = atomCountValue,
               atomCount > 1,
               atomCount <= 240,
               lines.count >= 4 + atomCount else {
@@ -225,7 +231,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
             guard parts.count >= 4,
                   let x = Double(parts[0]),
                   let y = Double(parts[1]),
-                  let z = Double(parts[2]) else {
+                  let z = Double(parts[2]),
+                  x.isFinite, y.isFinite, z.isFinite else {
                 continue
             }
             atoms.append(ThumbnailAtom(element: String(parts[3]), x: x, y: y, z: z))
@@ -245,7 +252,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
             guard parts.count >= 6,
                   let x = Double(parts[2]),
                   let y = Double(parts[3]),
-                  let z = Double(parts[4]) else {
+                  let z = Double(parts[4]),
+                  x.isFinite, y.isFinite, z.isFinite else {
                 continue
             }
             atoms.append(ThumbnailAtom(element: mol2Element(parts[5], fallback: parts[1]), x: x, y: y, z: z))
@@ -268,7 +276,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
             guard parts.count >= 4,
                   let x = Double(parts[1]),
                   let y = Double(parts[2]),
-                  let z = Double(parts[3]) else {
+                  let z = Double(parts[3]),
+                  x.isFinite, y.isFinite, z.isFinite else {
                 continue
             }
             atoms.append(ThumbnailAtom(element: String(parts[0]), x: x, y: y, z: z))
@@ -291,7 +300,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
             guard line.count >= 44,
                   let x = Double(line[safe: 20..<28].trimmingCharacters(in: .whitespaces)),
                   let y = Double(line[safe: 28..<36].trimmingCharacters(in: .whitespaces)),
-                  let z = Double(line[safe: 36..<44].trimmingCharacters(in: .whitespaces)) else {
+                  let z = Double(line[safe: 36..<44].trimmingCharacters(in: .whitespaces)),
+                  x.isFinite, y.isFinite, z.isFinite else {
                 continue
             }
             let elementSource = line[safe: 10..<15].trimmingCharacters(in: .whitespaces)
@@ -320,7 +330,8 @@ final class ThumbnailProvider: QLThumbnailProvider {
                   let atomicNumber = Int(parts[0]),
                   let x = Double(parts[2]),
                   let y = Double(parts[3]),
-                  let z = Double(parts[4]) else {
+                  let z = Double(parts[4]),
+                  x.isFinite, y.isFinite, z.isFinite else {
                 continue
             }
             atoms.append(ThumbnailAtom(element: elementSymbol(atomicNumber), x: x * coordinateScale, y: y * coordinateScale, z: z * coordinateScale))

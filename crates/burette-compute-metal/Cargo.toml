@@ -3,9 +3,6 @@ name = "burette-compute-metal"
 version = "0.1.0"
 edition = "2021"
 
-[features]
-cargo-clippy = []
-
 [dependencies]
 burette-compute-core = { path = "../burette-compute-core" }
 burette-compute-protocol = { path = "../burette-compute-protocol" }

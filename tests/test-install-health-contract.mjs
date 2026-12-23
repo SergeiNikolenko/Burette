@@ -55,7 +55,7 @@ assert.doesNotMatch(installLocalScript, /Contents\/lib\/libpython3\.13\.dylib/);
 assert.doesNotMatch(installLocalScript, /install_name_tool -change "@executable_path\/\.\.\/lib\/libpython3\.13\.dylib" "@executable_path\/libpython3\.13\.dylib"/);
 assert.doesNotMatch(installLocalScript, /Contents\/MacOS\/xyzrender-python\/bin\/python3/);
 assert.doesNotMatch(installLocalScript, /BurettePreviewChild\.entitlements/);
-assert.match(installLocalScript, /"\$STAGING_APPEX\/Contents\/Resources\/burette-core-bridge"/);
+assert.doesNotMatch(installLocalScript, /burette-core-bridge/);
 assert.match(installLocalScript, /pluginkit -a "\$DEST_APPEX"/);
 assert.match(installLocalScript, /LSSetDefaultRoleHandlerForContentType|lsregister/);
 assert.doesNotMatch(installLocalScript, /-name python3 -o/);

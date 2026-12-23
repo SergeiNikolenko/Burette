@@ -181,7 +181,7 @@ fn run_curl(
             RequestBody::None => {}
             RequestBody::Multipart(fields) => {
                 for (key, value) in fields {
-                    command.args(["--form", &format!("{key}={value}")]);
+                    command.args(["--form-string", &format!("{key}={value}")]);
                 }
             }
         }

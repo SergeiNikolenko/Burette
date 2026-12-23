@@ -702,6 +702,7 @@
 
   function installHostMessageListener() {
     window.addEventListener('message', event => {
+      if (window.parent && event.source !== window.parent) return;
       const data = event.data;
       if (data?.source === 'burette-agent-host' && data.body?.type === 'agent-action' && data.body.action?.type === 'describe_region') {
         event.source?.postMessage({ source: 'burette-agent-viewer',
