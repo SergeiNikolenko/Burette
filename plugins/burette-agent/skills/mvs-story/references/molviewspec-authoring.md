@@ -94,8 +94,15 @@ families:
   `distance_measurement` or `label` primitives (Mol* raises `FormatError`).
 - Anchor every `distance_measurement` endpoint on a visibly rendered atom
   (`burette-environment` sticks, ligand, ion, or glycan). Scale `label_size` to
-  camera distance (~`0.035–0.045 × distance`) and offset labels outside the
-  silhouette toward the camera.
+  camera distance (~`0.035–0.045 × distance`). Always place every 3D `label`
+  outside the molecular silhouette on open margin space in the camera right/up
+  plane — never directly on raw atom/pocket coordinates (`label_offset` alone
+  is only a camera-ray depth nudge). Pair one thin leader `tube` (length
+  `>= 2 Å`) and one concise `label` (1–3 words; details in parent
+  `primitives.params.tooltip`) in the same `primitives` node per callout, match
+  one tube endpoint to `label.position`, and set an edge `label_attachment`
+  extending away from the tube (`middle-right` on left margin, `middle-left` on
+  right margin, `bottom-center` above, `top-center` below).
 - For MVS `animation` tracks (`interpolate` on `transform` etc.), pass
   `frame_time_ms: 50` (20 FPS) to keep frame counts compact (~30–50 frames) and
   load times fast. Burette preserves flat Illustrative shading across mesh
