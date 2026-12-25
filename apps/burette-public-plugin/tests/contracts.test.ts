@@ -225,6 +225,7 @@ describe("viewer resource contract", () => {
     const runtimeElements = new Map([
       ["burette-runtime-config", { textContent: JSON.stringify({ documentId: "document-1" }) }],
       ["burette-runtime-data", { textContent: JSON.stringify("QUJD") }],
+      ["burette-docking-payloads", { textContent: JSON.stringify({ receptor: { dataBase64: "QQ==" }, ligands: [{ dataBase64: "Qg==" }] }) }],
     ]);
     const document = {
       getElementById(id: string) {
@@ -236,6 +237,10 @@ describe("viewer resource contract", () => {
 
     expect(window.BuretteConfig).toEqual({ documentId: "document-1" });
     expect(window.BuretteDataBase64).toBe("QUJD");
+    expect((window as Record<string, unknown>).BuretteDockingPayloads).toEqual({
+      receptor: { dataBase64: "QQ==" },
+      ligands: [{ dataBase64: "Qg==" }],
+    });
     window.__mqlPost?.("ready", "Ready");
     expect(posted).toEqual([{
       source: "burette-viewer",
@@ -571,6 +576,7 @@ describe("viewer resource contract", () => {
     ), "utf8");
     expect(browserDocumentsSource).toContain('id="burette-runtime-config" type="application/json"');
     expect(browserDocumentsSource).toContain('id="burette-runtime-data" type="application/json"');
+    expect(browserDocumentsSource).toContain('id="burette-docking-payloads" type="application/json"');
     expect(browserDocumentsSource).toContain('viewerAsset("viewer-bootstrap.js")');
     expect(browserDocumentsSource).toContain('WEB_ASSETS_BASE.replace(/\\/$/u, "")');
   });

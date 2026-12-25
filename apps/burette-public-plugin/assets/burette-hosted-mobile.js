@@ -56,7 +56,9 @@
       data,
       format,
       byteCount,
-      kind: structure?.kind === "grid" || GRID_FORMATS.has(format) ? "grid" : "structure",
+      kind: structure?.kind === "docking"
+        ? "docking"
+        : structure?.kind === "grid" || GRID_FORMATS.has(format) ? "grid" : "structure",
       label: bounded(structure?.label, bounded(structured?.fileName || nestedStructured?.fileName, "Molecular structure")),
       source: record(scene?.source),
       actions: Array.isArray(scene?.actions)
@@ -234,7 +236,7 @@
     if (started) return;
     const structure = structureFromResult(value);
     if (!structure) return;
-    if (structure.kind === "grid") {
+    if (structure.kind === "grid" || structure.kind === "docking") {
       const shellScript = window.__BURETTE_HOSTED_SHELL_SCRIPT__;
       if (typeof shellScript === "string" && shellScript) {
         started = true;

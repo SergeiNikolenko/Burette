@@ -103,7 +103,7 @@ export function useHostedMcpWidget({
             { label: structure.label, format: structure.format, data: structure.data },
             structure.docking.ligands,
             { ...preferences, rendererMode: "molstar" },
-            { label: structure.label, poseMode: structure.docking.poseMode, activePose: structure.docking.activePose },
+            { label: structure.label, poseMode: structure.docking.poseMode, activePose: structure.docking.activePose, hostedMcpWidget: true },
           )
         : openBrowserDevMolstarContextDocument({
             label: structure.label,
