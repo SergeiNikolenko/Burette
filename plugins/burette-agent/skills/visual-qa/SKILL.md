@@ -75,7 +75,10 @@ are correct elsewhere in the app.
 
 For MVS Stories and annotated scenes, also check the rendered frames for:
 - uncropped molecules and balanced viewport framing;
-- legible, distance-scaled 3D labels that are not sliced or occluded by helices;
+- legible, distance-scaled 3D labels offset outside the molecular silhouette
+  onto open margin space with clean leader lines terminating at badge edges
+  (never placed directly on ligands/pockets, overlapping distance readouts, or
+  sliced by helices);
 - distance measurement endpoints anchored to visible atoms (never floating in
   empty space);
 - flat Illustrative shading on shapes, distance lines, and animated frames;

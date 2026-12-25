@@ -356,11 +356,79 @@ function isVec3Array(value) {
   return Array.isArray(value) && value.length === 3 && value.every(item => typeof item === 'number' && Number.isFinite(item));
 }
 
+function vec3Distance(a, b) {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+function buildCameraBasis(camera) {
+  if (!camera || !isVec3Array(camera.position) || !isVec3Array(camera.target)) return null;
+  const upInput = isVec3Array(camera.up) ? camera.up : [0, 1, 0];
+  const fx = camera.target[0] - camera.position[0];
+  const fy = camera.target[1] - camera.position[1];
+  const fz = camera.target[2] - camera.position[2];
+  const fl = Math.hypot(fx, fy, fz);
+  if (!(fl > 1e-6)) return null;
+  const forward = [fx / fl, fy / fl, fz / fl];
+  const rx = forward[1] * upInput[2] - forward[2] * upInput[1];
+  const ry = forward[2] * upInput[0] - forward[0] * upInput[2];
+  const rz = forward[0] * upInput[1] - forward[1] * upInput[0];
+  const rl = Math.hypot(rx, ry, rz);
+  if (!(rl > 1e-6)) return null;
+  const right = [rx / rl, ry / rl, rz / rl];
+  const up = [
+    right[1] * forward[2] - right[2] * forward[1],
+    right[2] * forward[0] - right[0] * forward[2],
+    right[0] * forward[1] - right[1] * forward[0],
+  ];
+  return { position: camera.position, forward, right, up };
+}
+
+function projectedLabelBox(basis, item) {
+  const vx = item.pos[0] - basis.position[0];
+  const vy = item.pos[1] - basis.position[1];
+  const vz = item.pos[2] - basis.position[2];
+  const depth = vx * basis.forward[0] + vy * basis.forward[1] + vz * basis.forward[2];
+  if (!(depth > 0.1)) return null;
+  const x = (vx * basis.right[0] + vy * basis.right[1] + vz * basis.right[2]) / depth;
+  const y = (vx * basis.up[0] + vy * basis.up[1] + vz * basis.up[2]) / depth;
+  const h = (item.size * 1.1) / depth;
+  const w = (item.size * Math.max(1.5, Math.min(item.text.length, 48) * 0.45)) / depth;
+  const attachment = item.attachment || 'middle-center';
+  const [x0, x1] = attachment.endsWith('-left') ? [x, x + w]
+    : attachment.endsWith('-right') ? [x - w, x]
+    : [x - w / 2, x + w / 2];
+  const [y0, y1] = attachment.startsWith('top-') ? [y - h, y]
+    : attachment.startsWith('bottom-') ? [y, y + h]
+    : [y - h / 2, y + h / 2];
+  return { x0, x1, y0, y1 };
+}
+
+function boxesOverlap(a, b) {
+  return Boolean(a && b && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1);
+}
+
+function hasPairedLeader(labelPos, localLeaders) {
+  if (!isVec3Array(labelPos)) return false;
+  return localLeaders.some(leader => {
+    const start = leader.start;
+    const end = leader.end;
+    if (isVec3Array(start) && vec3Distance(start, labelPos) <= 0.35) {
+      return !isVec3Array(end) || vec3Distance(end, labelPos) >= 1.5;
+    }
+    if (isVec3Array(end) && vec3Distance(end, labelPos) <= 0.35) {
+      return !isVec3Array(start) || vec3Distance(start, labelPos) >= 1.5;
+    }
+    return false;
+  });
+}
+
 function storyPresentationWarnings(snapshots, assetEntries = null) {
   const missingPalette = [];
   const repeatedUnit = [];
   const staticOnTrajectory = [];
   const tubeCrossesLabel = [];
+  const unoffsetLabel = [];
+  const overlappingLabels = [];
   const lowContrastBadge = [];
   const monochromeSticks = [];
   const fatSticks = [];
@@ -374,12 +442,23 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
     let hasMultiFrameModel = false;
     let hasFrozenTrajectoryPrimitive = false;
     let hasLowContrastBadge = false;
+    let hasUnoffsetLabel = false;
+    let hasOverlappingLabels = false;
     let hasMonochromeSticks = false;
     let hasFatSticks = false;
     let geometricPrimitiveCount = 0;
+    let snapshotCamera = null;
     const tubeEndpoints = [];
     const centeredLabelPositions = [];
+    const placedLabels = [];
+    const distanceMidpoints = [];
     const visit = node => {
+      if (node.kind === 'camera' && isObject(node.params)) {
+        snapshotCamera = node.params;
+      }
+      if (node.kind === 'label') {
+        hasUnoffsetLabel = true;
+      }
       if (node.kind === 'download' && typeof node.params?.url === 'string') {
         const normalized = normalizeArchivePath(node.params.url);
         if (multiFrameResources.has(normalized)) hasMultiFrameModel = true;
@@ -416,6 +495,9 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
         if (hasBg && hasLabelBearingChild && (bgOpacity !== 1 || (node.params?.label_opacity ?? 1) < 1)) {
           hasLowContrastBadge = true;
         }
+        const localLeaders = children
+          .filter(child => child?.kind === 'primitive' && (child.params?.kind === 'tube' || child.params?.kind === 'arrow'))
+          .map(child => child.params);
         for (const child of children) {
           if (child?.kind !== 'primitive') continue;
           const pk = child.params?.kind;
@@ -430,8 +512,31 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
             if (isVec3Array(child.params?.start) || isVec3Array(child.params?.end)) {
               hasFrozenTrajectoryPrimitive = true;
             }
-          } else if (pk === 'label' && centered && isVec3Array(child.params?.position)) {
-            centeredLabelPositions.push(child.params.position);
+            if (isVec3Array(child.params?.start) && isVec3Array(child.params?.end)) {
+              const s = child.params.start;
+              const e = child.params.end;
+              distanceMidpoints.push({
+                pos: [(s[0] + e[0]) / 2, (s[1] + e[1]) / 2, (s[2] + e[2]) / 2],
+                size: Number(child.params?.label_size) > 0 ? Number(child.params.label_size) : 0.7,
+                text: '3.00 Å',
+                attachment: attachment || 'middle-center',
+              });
+            }
+          } else if (pk === 'label') {
+            if (!hasPairedLeader(child.params?.position, localLeaders)) {
+              hasUnoffsetLabel = true;
+            }
+            if (centered && isVec3Array(child.params?.position)) {
+              centeredLabelPositions.push(child.params.position);
+            }
+            if (isVec3Array(child.params?.position)) {
+              placedLabels.push({
+                pos: child.params.position,
+                size: Number(child.params?.label_size) > 0 ? Number(child.params.label_size) : 1,
+                text: String(child.params?.text || ''),
+                attachment: attachment || 'middle-center',
+              });
+            }
           }
         }
       }
@@ -445,6 +550,28 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
     if (centeredLabelPositions.some(pos => tubeEndpoints.some(tip => Math.hypot(pos[0] - tip[0], pos[1] - tip[1], pos[2] - tip[2]) <= 0.25))) {
       tubeCrossesLabel.push(index + 1);
     }
+    if (hasUnoffsetLabel) unoffsetLabel.push(index + 1);
+    if (placedLabels.length > 0) {
+      const basis = buildCameraBasis(snapshotCamera);
+      const labelBoxes = basis ? placedLabels.map(item => projectedLabelBox(basis, item)) : null;
+      const distBoxes = basis ? distanceMidpoints.map(item => projectedLabelBox(basis, item)) : null;
+      for (let i = 0; i < placedLabels.length && !hasOverlappingLabels; i += 1) {
+        for (let j = i + 1; j < placedLabels.length; j += 1) {
+          const overlap = basis
+            ? boxesOverlap(labelBoxes[i], labelBoxes[j])
+            : vec3Distance(placedLabels[i].pos, placedLabels[j].pos) < Math.max(1.5, 1.5 * Math.max(placedLabels[i].size, placedLabels[j].size));
+          if (overlap) { hasOverlappingLabels = true; break; }
+        }
+        if (hasOverlappingLabels) break;
+        for (let j = 0; j < distanceMidpoints.length; j += 1) {
+          const overlap = basis
+            ? boxesOverlap(labelBoxes[i], distBoxes[j])
+            : vec3Distance(placedLabels[i].pos, distanceMidpoints[j].pos) < Math.max(1.2, 1.2 * Math.max(placedLabels[i].size, distanceMidpoints[j].size));
+          if (overlap) { hasOverlappingLabels = true; break; }
+        }
+      }
+    }
+    if (hasOverlappingLabels) overlappingLabels.push(index + 1);
     if (hasLowContrastBadge) lowContrastBadge.push(index + 1);
     if (hasMonochromeSticks) monochromeSticks.push(index + 1);
     if (hasFatSticks) fatSticks.push(index + 1);
@@ -474,6 +601,12 @@ function storyPresentationWarnings(snapshots, assetEntries = null) {
   if (tubeCrossesLabel.length) warnings.push(storyIssue('TUBE_CROSSES_CENTERED_LABEL',
     'A leader tube terminates at the center of a middle-center label and slices through the text. Group one tube and one label in the same primitives node. Match one endpoint to the label position and use an edge label_attachment (middle-left, middle-right, bottom-center, top-center) and label_offset.',
     { steps: tubeCrossesLabel }));
+  if (unoffsetLabel.length) warnings.push(storyIssue('UNOFFSET_3D_LABEL',
+    '3D label is placed directly on the structure without an offset margin callout. Move every 3D label outside the molecular silhouette onto open margin space in the camera right/up plane, group one thin leader tube (length >= 2 Å) and one concise label in the same primitives node per callout, match one tube endpoint to label.position, and set an edge label_attachment extending away from the tube (middle-right on left margin, middle-left on right margin, bottom-center above, top-center below) with label_offset: 0.9-1.5.',
+    { steps: unoffsetLabel }));
+  if (overlappingLabels.length) warnings.push(storyIssue('OVERLAPPING_3D_LABELS',
+    '3D callout labels overlap each other or a distance readout in the camera view. Spread callout positions cleanly along the left/right or top/bottom margins outside the pocket and keep badge text concise (1-3 words, details in primitives.params.tooltip).',
+    { steps: overlappingLabels }));
   if (lowContrastBadge.length) warnings.push(storyIssue('LOW_CONTRAST_PRIMITIVE_LABEL',
     'Use label_opacity: 1, white text and a fully opaque colored background. Set custom.molstar_label_params: { backgroundOpacity: 1, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" } on the primitives node.',
     { steps: lowContrastBadge }));
