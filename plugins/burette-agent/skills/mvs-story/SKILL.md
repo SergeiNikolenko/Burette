@@ -128,21 +128,28 @@ show a representative sample and retain the original separately.
   so Mol*'s default `0.5` background opacity and black glyph border never wash
   out labels in light mode. Scale `label_size` to camera distance
   (~`0.036–0.045 × distance` in Å, e.g. `4.5–5.0` at ~`125 Å` overview vs
-  `1.6–2.1` at ~`40 Å` close-up) and place labels outside the molecular
-  silhouette shifted toward the camera (`label_offset: 0.9–1.5`) so helices
-  never slice through text.
+  `1.6–2.1` at ~`40 Å` close-up). Always place every 3D `label` outside the
+  molecular silhouette on open margin space in the camera right/up plane and
+  connect it to its target atom with a thin leader `tube` — never place bare
+  labels directly on atom or pocket coordinates (`label_offset: 0.9–1.5` is
+  only a small depth nudge toward the camera, not a margin offset).
   Check both themes, the narrow pane and a moving frame when present. Keep
   the whole badge within the camera clipping planes so no line ends in empty space.
 - **Legible sticks, CPK heteroatoms & offset callouts:** Keep `ball_and_stick`
   slim (`size_factor: 0.42–0.55`) and apply thematic colors to carbons only by
   layering `{ "kind": "color", "params": { "color": "white" }, "custom": { "molstar_color_theme_name": "element-symbol" } }`
   with `{ "kind": "color", "params": { "color": "#...", "selector": { "type_symbol": "C" } } }`
-  so N/O/S/P/halogens/metals preserve native CPK colors. Use offset callouts
-  whenever labels would crowd the pocket: group one leader `tube` and one `label`
-  in the same `primitives` node per callout. Match one tube endpoint exactly to
-  the label position and use an edge `label_attachment`
-  (`middle-left`, `middle-right`, `bottom-center`, `top-center`) so lines
-  terminate at the badge border instead of crossing through text. On
+  so N/O/S/P/halogens/metals preserve native CPK colors. **Every** 3D `label`
+  primitive must be an offset margin callout (never use component-level `label`
+  nodes or batch bare `label` primitives on atoms without leaders): group one
+  thin leader `tube` (length `>= 2 Å`) and one concise `label` (1–3 words; put
+  details in `primitives.params.tooltip`) in the same `primitives` node per
+  callout. Match one tube endpoint exactly to `label.position`, spread badges
+  along the free margins so neither labels nor distance readouts collide, and
+  use an edge `label_attachment` that extends *away* from the leader (`middle-right`
+  on the left margin, `middle-left` on the right margin, `bottom-center` above,
+  `top-center` below) so lines terminate at the badge border instead of crossing
+  through text. On
   multi-frame MD/trajectory steps, never freeze callout tubes at Frame-0
   `[x, y, z]` coordinates: place `primitives` directly under the `structure`
   node using MVS atom expressions (`label_asym_id`, `label_seq_id`,
@@ -294,7 +301,7 @@ palette and typography only for standalone media.
 
 Complete only when:
 
-- validation returns `ok: true` and all presentation `warnings` (`STATIC_PRIMITIVES_ON_TRAJECTORY_STEP`, `TUBE_CROSSES_CENTERED_LABEL`, `LOW_CONTRAST_PRIMITIVE_LABEL`, `MONOCHROME_BALL_AND_STICK`, `FAT_BALL_AND_STICK`, `EXCESSIVE_GEOMETRIC_PRIMITIVES`, `CHECK_STORY_COLORS`, `DUPLICATE_DISTANCE_UNIT`) are resolved;
+- validation returns `ok: true` and all presentation `warnings` (`STATIC_PRIMITIVES_ON_TRAJECTORY_STEP`, `TUBE_CROSSES_CENTERED_LABEL`, `UNOFFSET_3D_LABEL`, `OVERLAPPING_3D_LABELS`, `LOW_CONTRAST_PRIMITIVE_LABEL`, `MONOCHROME_BALL_AND_STICK`, `FAT_BALL_AND_STICK`, `EXCESSIVE_GEOMETRIC_PRIMITIVES`, `CHECK_STORY_COLORS`, `DUPLICATE_DISTANCE_UNIT`) are resolved;
 - every relative resource is present in MVSX;
 - the workspace and viewer report ready;
 - the native card reports a mounted viewer via `observe_inline_viewer` or the

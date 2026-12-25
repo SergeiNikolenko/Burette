@@ -125,10 +125,13 @@ palette and typography only for standalone media. Use `--preserve-mvs` with
      `label_background_color` on the parent `primitives` node with
      fully opaque backgrounds (`label_opacity: 1`), white text without an outline, and
      `custom.molstar_label_params: { backgroundOpacity: 1, backgroundMargin: 0.34, borderWidth: 0, fontWeight: "bold" }`,
-     group one leader `tube` and one `label` per `primitives` node, match one
-     endpoint exactly to the label position, use edge
-     `label_attachment` (`middle-left`, `middle-right`, `bottom-center`,
-     `top-center`) and `label_offset: 0.9–1.5`, and on multi-frame MD steps
+    offset every 3D `label` outside the molecular silhouette onto open margin
+    space (never place bare labels on atoms/pockets), group one thin leader
+    `tube` (`>= 2 Å`) and one concise `label` per `primitives` node, match one
+    endpoint exactly to `label.position`, use edge `label_attachment` extending
+    away from the tube (`middle-right` on left margin, `middle-left` on right
+    margin, `bottom-center` above, `top-center` below) with
+    `label_offset: 0.9–1.5`, and on multi-frame MD steps
      place `primitives` under `structure` with MVS atom expressions so callouts
      track moving atoms across playback and **Smooth**.
      Check both light and dark themes and inspect a moving frame when present.

@@ -461,7 +461,9 @@ or guarantee that a selection is visible. A separate warning identifies
 distance templates with an extra Å after `{{distance}}`, which includes its own
 unit. Additional presentation warnings report static `[x, y, z]` callout or
 measurement endpoints on multi-frame trajectory steps, leader tubes terminating
-at the center of `middle-center` labels, low-opacity primitive label badges,
+at the center of `middle-center` labels, unoffset 3D labels placed on the
+structure without a paired leader callout, overlapping 3D labels or label-vs-
+distance collisions in the camera view, low-opacity primitive label badges,
 monochrome `ball_and_stick` representations that paint over CPK heteroatoms,
 oversized `ball_and_stick` geometry (`size_factor > 0.72`), and excessive raw
 geometric primitives. All warnings report one-based step numbers, surface in

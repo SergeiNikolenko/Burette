@@ -183,6 +183,135 @@ for (const opacity of [0.96, 1]) {
   assert.equal(result.warnings.some(w => w.code === "TUBE_CROSSES_CENTERED_LABEL"), false);
 }
 
+const unoffsetAndCrowded = buildMvsStory({
+  title: "Unoffset and overlapping labels",
+  steps: [
+    {
+      key: "bare-pocket-labels",
+      title: "Bare pocket labels",
+      description: "Labels sitting directly on ligand and residue atoms",
+      root: {
+        kind: "root",
+        children: [
+          { kind: "camera", params: { target: [31.5, 18.0, -1.0], position: [31.5, 18.0, 26.0], up: [0, 1, 0] } },
+          {
+            kind: "primitives",
+            params: {
+              label_color: "#ffffff",
+              label_background_color: "#78350f",
+              label_opacity: 1,
+              label_attachment: "bottom-center",
+            },
+            custom: { molstar_label_params: { backgroundOpacity: 1, borderWidth: 0 } },
+            children: [{
+              kind: "primitive",
+              params: { kind: "distance_measurement", start: [34.19, 18.78, -2.06], end: [31.5, 18.1, -1.5], label_template: "{{distance}}", label_size: 0.62 },
+            }],
+          },
+          {
+            kind: "primitives",
+            params: {
+              label_color: "#ffffff",
+              label_background_color: "#78350f",
+              label_opacity: 1,
+              label_attachment: "top-center",
+            },
+            custom: { molstar_label_params: { backgroundOpacity: 1, borderWidth: 0 } },
+            children: [
+              { kind: "primitive", params: { kind: "label", position: [34.19, 18.78, -2.06], text: "Asn140 (R: 3.04 / S: 2.97 Å)", label_size: 0.70, label_offset: 1.15 } },
+              { kind: "primitive", params: { kind: "label", position: [29.63, 16.57, -0.37], text: "Pose 1 vs Pose 2 overlay", label_size: 0.68, label_offset: 1.25 } },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      key: "split-tube-and-short-stub",
+      title: "Split leader and stub",
+      description: "Leader tube in separate primitives node or too short",
+      root: {
+        kind: "root",
+        children: [
+          {
+            kind: "primitives",
+            params: {},
+            children: [{ kind: "primitive", params: { kind: "tube", start: [0, 0, 0], end: [8, 0, 0], radius: 0.04 } }],
+          },
+          {
+            kind: "primitives",
+            params: { label_color: "#ffffff", label_background_color: "#1e293b", label_opacity: 1, label_attachment: "middle-left" },
+            custom: { molstar_label_params: { backgroundOpacity: 1, borderWidth: 0 } },
+            children: [{ kind: "primitive", params: { kind: "label", position: [8, 0, 0], text: "Split", label_size: 0.9 } }],
+          },
+        ],
+      },
+    },
+    {
+      key: "component-label",
+      title: "Component inline label",
+      description: "Component-level label pinned directly onto atoms",
+      root: {
+        kind: "root",
+        children: [{
+          kind: "download",
+          params: { url: "https://example.org/protein.pdb" },
+          children: [{
+            kind: "parse",
+            params: { format: "pdb" },
+            children: [{
+              kind: "structure",
+              params: { type: "model" },
+              children: [{
+                kind: "component",
+                params: { selector: "ligand" },
+                children: [{ kind: "label", params: { text: "LIG" } }],
+              }],
+            }],
+          }],
+        }],
+      },
+    },
+    {
+      key: "clean-margin-callouts",
+      title: "Clean offset callouts",
+      description: "Paired 1:1 leader tubes and separated margin labels",
+      root: {
+        kind: "root",
+        children: [
+          { kind: "camera", params: { target: [31.5, 18.0, -1.0], position: [31.5, 18.0, 26.0], up: [0, 1, 0] } },
+          {
+            kind: "primitives",
+            params: { color: "#475569", label_color: "#ffffff", label_background_color: "#334155", label_opacity: 1, label_attachment: "middle-right", tooltip: "Asn140 H-bond anchor" },
+            custom: { molstar_label_params: { backgroundOpacity: 1, borderWidth: 0 } },
+            children: [
+              { kind: "primitive", params: { kind: "tube", start: [34.19, 18.78, -2.06], end: [20.0, 22.0, -1.0], radius: 0.04 } },
+              { kind: "primitive", params: { kind: "label", position: [20.0, 22.0, -1.0], text: "Asn140", label_size: 0.9, label_offset: 1.2 } },
+            ],
+          },
+          {
+            kind: "primitives",
+            params: { color: "#f59e0b", label_color: "#ffffff", label_background_color: "#b45309", label_opacity: 1, label_attachment: "middle-left", tooltip: "Pose 1 (R)" },
+            custom: { molstar_label_params: { backgroundOpacity: 1, borderWidth: 0 } },
+            children: [
+              { kind: "primitive", params: { kind: "tube", start: [29.63, 16.57, -0.37], end: [43.0, 16.0, -1.0], radius: 0.04 } },
+              { kind: "primitive", params: { kind: "label", position: [43.0, 16.0, -1.0], text: "Pose 1: R", label_size: 0.9, label_offset: 1.2 } },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+});
+const calloutCheck = validateMvsStory(unoffsetAndCrowded);
+assert.equal(calloutCheck.ok, true);
+assert.deepEqual(
+  calloutCheck.warnings.map(w => [w.code, w.details.steps]),
+  [
+    ["UNOFFSET_3D_LABEL", [1, 2, 3]],
+    ["OVERLAPPING_3D_LABELS", [1]],
+  ],
+);
+
 const invalidLabelBg = structuredClone(story);
 invalidLabelBg.snapshots[0].root.children.push({
   kind: "primitives",
