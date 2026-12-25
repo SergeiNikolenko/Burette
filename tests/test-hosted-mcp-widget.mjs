@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 import {
   HOSTED_MCP_WIDGET_MESSAGE_SOURCE,
@@ -259,11 +261,42 @@ const hostedDockingDoc = await openBrowserDevDockingDocumentFromPayloads(
   { label: dockingStructure.label, format: dockingStructure.format, data: dockingStructure.data },
   dockingStructure.docking.ligands,
   defaultPreferences,
-  { label: dockingStructure.label, poseMode: dockingStructure.docking.poseMode, activePose: dockingStructure.docking.activePose },
+  { label: dockingStructure.label, poseMode: dockingStructure.docking.poseMode, activePose: dockingStructure.docking.activePose, hostedMcpWidget: true },
 );
 assert.equal(hostedDockingDoc.extension, "docking");
 assert.equal(hostedDockingDoc.dockingRequest?.poseMode, "all");
 assert.match(hostedDockingDoc.runtimePath, /"poseMode":"all"/);
+assert.equal((hostedDockingDoc.runtimePath.match(/<script(?![^>]*(?:src=|type="application\/json"))/g) || []).length, 0);
+assert.equal(hostedDockingDoc.runtimePath.includes("<base "), false);
+const hostedDockingConfig = JSON.parse(hostedDockingDoc.runtimePath.match(/id="burette-runtime-config" type="application\/json">([^<]*)<\/script>/)[1]);
+const hostedDockingPayloads = JSON.parse(hostedDockingDoc.runtimePath.match(/id="burette-docking-payloads" type="application\/json">([^<]*)<\/script>/)[1]);
+assert.equal(hostedDockingConfig.hostedMcpWidgetBootstrap, true);
+assert.equal(hostedDockingConfig.sdfGridPath, null);
+assert.equal(hostedDockingPayloads.ligands.length, 1);
+assert.ok(hostedDockingDoc.runtimePath.indexOf('id="burette-docking-payloads"') < hostedDockingDoc.runtimePath.indexOf("viewer-bootstrap.js"));
+const dockingBootWindow = { parent: { postMessage() {} } };
+const dockingBootElements = {
+  "burette-runtime-config": hostedDockingConfig,
+  "burette-runtime-data": "Cg==",
+  "burette-docking-payloads": hostedDockingPayloads,
+};
+runInNewContext(readFileSync("PreviewExtension/Web/viewer-bootstrap.js", "utf8"), {
+  window: dockingBootWindow,
+  document: { getElementById: (id) => dockingBootElements[id] ? { textContent: JSON.stringify(dockingBootElements[id]) } : null },
+});
+assert.deepEqual(JSON.parse(JSON.stringify(dockingBootWindow.BuretteDockingPayloads)), hostedDockingPayloads);
+
+const hostedMultiContextDoc = await openBrowserDevMolstarContextDocument({
+  label: "8BOM context overlay",
+  context: { hostedMcpWidget: true },
+  entries: [
+    { role: "receptor", label: "8BOM.pdb", format: "pdb", data: dockingStructure.data },
+    { role: "ligand", label: "poses.sdf", format: "sdf", data: dockingStructure.docking.ligands[0].data },
+  ],
+}, defaultPreferences);
+assert.equal((hostedMultiContextDoc.runtimePath.match(/<script(?![^>]*(?:src=|type="application\/json"))/g) || []).length, 0);
+assert.equal(hostedMultiContextDoc.runtimePath.includes("<base "), false);
+assert.match(hostedMultiContextDoc.runtimePath, /id="burette-docking-payloads" type="application\/json"/);
 
 console.log("Hosted MCP widget contract tests passed");
 await import('./test-hosted-scene-actions.mjs');

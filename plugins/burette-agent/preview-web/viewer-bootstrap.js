@@ -30,5 +30,9 @@
     window.BuretteGridMode = true;
     window.BuretteGridRecords = readJson('burette-grid-records') || [];
   }
+  const dockingPayloads = readJson('burette-docking-payloads');
+  if (dockingPayloads && typeof dockingPayloads === 'object') {
+    window.BuretteDockingPayloads = dockingPayloads;
+  }
   window.BuretteDataBase64 = readJson('burette-runtime-data') || '';
 })();

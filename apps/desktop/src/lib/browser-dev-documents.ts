@@ -316,7 +316,7 @@ export async function openBrowserDevDockingDocumentFromPayloads(
   receptor: { label: string; format: string; data: string },
   ligands: Array<{ label: string; format: string; data: string }>,
   preferences: ViewerPreferences,
-  options: { label?: string; activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null } = {},
+  options: { label?: string; activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null; hostedMcpWidget?: boolean } = {},
 ): Promise<ViewerDocument> {
   const encoder = new TextEncoder();
   const toPayload = async (entry: { label: string; format: string; data: string }, index: number): Promise<BrowserDevDockingPayload> => {
@@ -337,9 +337,10 @@ function buildBrowserDevDockingDocument(
   receptor: BrowserDevDockingPayload,
   ligands: BrowserDevDockingPayload[],
   preferences: ViewerPreferences,
-  options: { label?: string; activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null } = {},
+  options: { label?: string; activePose?: number | null; sceneMode?: DockingSceneMode | null; poseMode?: DockingPoseMode | null; hostedMcpWidget?: boolean } = {},
 ): ViewerDocument {
   if (ligands.length === 0) throw new Error("Choose at least one ligand or pose file for docking view");
+  const hosted = options.hostedMcpWidget ?? isHostedMcpWidget();
   const hasCoordinateTrajectory = ligands.some(isCoordinateTrajectoryPayload);
   const isTrajectory = ligands.every(isCoordinateTrajectoryPayload);
   const effectiveSceneMode = hasCoordinateTrajectory ? null : (options.sceneMode ?? null);
@@ -378,9 +379,10 @@ function buildBrowserDevDockingDocument(
     overlayOpacity: 0.9,
     transparentBackground: visuals.transparentBackground,
     sdfGrid: false,
-    sdfGridPath,
+    sdfGridPath: hosted ? null : sdfGridPath,
     appViewer: true,
-    pubChemSearch: true,
+    pubChemSearch: !hosted,
+    ...(hosted ? { hostedMcpWidgetBootstrap: true } : {}),
     tauriViewer: false,
     molstarStyle: preferences.molstarStyle,
     waterRepresentation: "line",
@@ -415,7 +417,7 @@ function buildBrowserDevDockingDocument(
     undefined,
     undefined,
     undefined,
-    `<script>window.BuretteDockingPayloads = ${serializeInlineJson(payloads)};</script>`,
+    payloads,
     config,
   );
   return {
@@ -495,7 +497,7 @@ export async function openBrowserDevMolstarContextDocument(
       undefined,
       undefined,
       undefined,
-      "",
+      undefined,
       config,
     );
     return {
@@ -518,6 +520,7 @@ export async function openBrowserDevMolstarContextDocument(
     context: contextDocument.context,
   }, preferences);
   const byteCount = receptor.bytes.length + ligands.reduce((total, ligand) => total + ligand.bytes.length, 0);
+  const hosted = hostedMcpWidget || isHostedMcpWidget();
   const visuals = resolvePreviewVisuals(preferences);
   const config = {
     format: receptor.format.molstarFormat,
@@ -542,7 +545,8 @@ export async function openBrowserDevMolstarContextDocument(
     sdfGrid: false,
     sdfPosePager: false,
     appViewer: true,
-    pubChemSearch: true,
+    pubChemSearch: !hosted,
+    ...(hosted ? { hostedMcpWidgetBootstrap: true } : {}),
     tauriViewer: false,
     molstarStyle: preferences.molstarStyle,
     waterRepresentation: "line",
@@ -576,7 +580,7 @@ export async function openBrowserDevMolstarContextDocument(
     undefined,
     undefined,
     undefined,
-    `<script>window.BuretteDockingPayloads = ${serializeInlineJson(payloads)};</script>`,
+    payloads,
     config,
   );
   return {
@@ -896,7 +900,7 @@ function openBrowserDevTrajectoryPairDocument(
     undefined,
     undefined,
     undefined,
-    `<script>window.BuretteDockingPayloads = ${serializeInlineJson(pair.payloads)};</script>`,
+    pair.payloads,
     config,
     0,
     null,
@@ -957,7 +961,7 @@ async function openBrowserDevDocumentFromBytes(
       undefined,
       undefined,
       undefined,
-      "",
+      undefined,
       undefined,
       0,
       null,
@@ -1072,7 +1076,7 @@ async function openBrowserDevDocumentFromBytes(
     externalArtifact,
     xyzrenderPresetOptions,
     xyzrenderControls,
-    "",
+    undefined,
     undefined,
     Math.max(trajectoryFrameCount, sdfRecordCount),
     ketcherEditConfig(path, extension, text, sourceByteCount, sdfRecordCount),
@@ -1351,7 +1355,7 @@ function viewerHtml(
   externalArtifact?: BrowserDevExternalArtifact,
   xyzrenderPresetOptions?: Array<{ value: string; label: string }>,
   xyzrenderControls?: XyzrenderControls | null,
-  extraWindowScript = "",
+  dockingPayloads?: Record<string, unknown>,
   configOverride?: Record<string, unknown>,
   trajectoryFrameCount = 0,
   ketcherConfig: Record<string, unknown> | null = null,
@@ -1443,6 +1447,10 @@ function viewerHtml(
   const viewerAsset = (name: string) => hostedMcpBootstrap
     ? `${WEB_ASSETS_BASE.replace(/\/$/u, "")}/${name}`
     : name;
+  const runtimeConfig = hostedMcpBootstrap
+    && (!("rdkitWasmPath" in config) || !config.rdkitWasmPath || config.rdkitWasmPath === "/__burette/rdkit-wasm")
+    ? { ...config, rdkitWasmPath: viewerAsset("rdkit/RDKit_minimal.wasm") }
+    : config;
   const runtimeAssetVersion = `${VIEWER_ASSET_VERSION}-${RUNTIME_ASSET_SESSION}`;
   const rendererAssets =
     renderer === "xyzrender-external"
@@ -1450,14 +1458,16 @@ function viewerHtml(
       : `<link rel="stylesheet" href="${viewerAsset("molstar.css")}?v=${runtimeAssetVersion}" /><script src="${viewerAsset("molstar.js")}?v=${runtimeAssetVersion}"></script>`;
   const embeddedBytes = renderer === "xyzrender-external" ? new Uint8Array([10]) : bytes;
   const runtimeBootstrap = hostedMcpBootstrap
-    ? `<script id="burette-runtime-config" type="application/json">${serializeInlineJson(config)}</script>
-  <script id="burette-runtime-data" type="application/json">${serializeInlineJson(bytesToBase64(embeddedBytes))}</script>
+    ? `<script id="burette-runtime-config" type="application/json">${serializeInlineJson(runtimeConfig)}</script>
+  <script id="burette-runtime-data" type="application/json">${serializeInlineJson(bytesToBase64(embeddedBytes))}</script>${dockingPayloads ? `
+  <script id="burette-docking-payloads" type="application/json">${serializeInlineJson(dockingPayloads)}</script>` : ""}
   <script src="${viewerAsset("viewer-bootstrap.js")}?v=${runtimeAssetVersion}"></script>`
     : `<script>${viewerBridgeJs()}</script>
   <script>
-    window.BuretteConfig = ${serializeInlineJson(config)};
+    window.BuretteConfig = ${serializeInlineJson(runtimeConfig)};
   </script>
-  <script>window.BuretteDataBase64 = "${bytesToBase64(embeddedBytes)}";</script>`;
+  <script>window.BuretteDataBase64 = "${bytesToBase64(embeddedBytes)}";</script>${dockingPayloads ? `
+  <script>window.BuretteDockingPayloads = ${serializeInlineJson(dockingPayloads)};</script>` : ""}`;
   return nativePreviewHtml(`<!doctype html>
 <html lang="en">
 <head>
@@ -1474,7 +1484,6 @@ function viewerHtml(
   <div id="status" class="hidden">Loading ${escapeHtml(label)}...</div>
   ${runtimeBootstrap}
   ${rendererAssets}
-  ${extraWindowScript}
   <script src="${viewerAsset("burette-agent.js")}?v=${runtimeAssetVersion}"></script>
   <script src="${viewerAsset("trajectory-smoothing.js")}?v=${runtimeAssetVersion}"></script>
   <script src="${viewerAsset("molstar-preset-preview-controller.js")}?v=${runtimeAssetVersion}"></script>
