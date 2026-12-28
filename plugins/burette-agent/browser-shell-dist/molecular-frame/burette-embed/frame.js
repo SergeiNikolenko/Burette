@@ -5,7 +5,7 @@
   'use strict';
 
   // Replaced by scripts/build.mjs: runtime file hashes and Burette's viewer defaults.
-  const MANIFEST = {"version":"b0f43913da84","files":{"viewer-runtime.css":"5b9aef22ea6d498a389d559439086edea502e5f02bc15d265aa291afdc733220","molstar.css":"bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f","viewer-shell.js":"44572d3f3264f9999579747dedb7cd2973d1cca1297f1da98b0e9a20686abc38","viewer-bootstrap.js":"e93c2c98104f10ac7a69930e1a48781f95da802fdb96f248c09947af01128c56","molstar.js":"4176764e947d61fe4bac3cc9c1214f1b84b016b02a29c9ea007c646ac9111810","burette-agent.js":"e7de40bd05c0acfa1b7883d5c6edf6590b43d0932258476b827aae4bfb8cc032","trajectory-smoothing.js":"61ea4bb12105a3bf23fb5eb1f3ef3afd75bcb8f853a0acbba73dc3b565ac9cc2","molstar-preset-preview-controller.js":"5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e","superposition-panel.js":"65fc17b722bb589ce4c3b4ab3147e71307388ab3e5ae99da282a3a4058572f75","molecule-preview-interactions.js":"cf5a000a3313b443d958c9a1fb6c204a7cf800fdad137a03ce6a8d1f244e4f90","renderer-view-state.js":"97cb02ee8efbcaa1d57a2275c9c5e05943cf5e57649563c67b9b82cf886ecc41","color-picker.js":"2f117fda2171d55f79512982aa5458390485a324805371dd445e73709aff5732","viewer-react.js":"69f1fac889adf20c01d32130ebba849d0896f7954f2cbb5fa171bd2dccad054b","sequence-panel.js":"37b9970e2b442dab12548c6c4a83ffdb90b4f5c3d0d65c7df8cfb5a418af1827","native-viewer-menus.js":"10644f5a9c87ccdca5d9f75e224bedaefed01091dabed91e62f40bd2d21e76bb","scene-file-actions.js":"2432d914befa58408aa60f61707fad46c7421b038b9f7f31122ec90697ea9be7","sdf-collection-scene.js":"5da16edfe463ff5cbc8f1b7f27c0d3411bda7d70ae71bd88f92cd11d40d811c6","svg-sanitizer.js":"fada3acccd5943a6e5e7cc5394e6d13133aa117414c9e485aa82cb0c8c84b520","svg-sanitizer.LICENSE":"cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30","viewer.js":"2d02385dada8af7d3a20986493d060818cc5f6f0a2d4450488dee6694f3c3e89","rdkit/RDKit_minimal.js":"339ec5a6031f2e0e3f04bcad3ee7991a9f9ae18f8926c1f8a6e19cc06a3daf1b","rdkit/RDKit_minimal.wasm":"f5981af4cf5bdcef861ffdf7410330bf9887f1195e39fbf9901b3a2f134ace2e","rdkit/LICENSE":"01c94cf021015183787810769b8006d0575e96e727b9533d6caffd2be58ea6f1"}};
+  const MANIFEST = {"version":"1e221ad05172","files":{"viewer-runtime.css":"5b9aef22ea6d498a389d559439086edea502e5f02bc15d265aa291afdc733220","molstar.css":"bef46e4da8a4f4798bc7812b8e39f34d91ea5556dd91b8813522f409af421c3f","viewer-shell.js":"44572d3f3264f9999579747dedb7cd2973d1cca1297f1da98b0e9a20686abc38","viewer-bootstrap.js":"045913b7879b12972017f5c85ca8af6390caf2a03a7ecfa705ff19ac262e9306","molstar.js":"3790549fdcd58919a48e9795b9e3d80f73afa01a0a2ddbaefe85d88903662eab","burette-agent.js":"e7de40bd05c0acfa1b7883d5c6edf6590b43d0932258476b827aae4bfb8cc032","trajectory-smoothing.js":"61ea4bb12105a3bf23fb5eb1f3ef3afd75bcb8f853a0acbba73dc3b565ac9cc2","molstar-preset-preview-controller.js":"5fdc0296ae5d2e678b4dc5b0a0fc19a6b9c27d2088d8a46168fe9f0ee56e5b1e","superposition-panel.js":"65fc17b722bb589ce4c3b4ab3147e71307388ab3e5ae99da282a3a4058572f75","molecule-preview-interactions.js":"cf5a000a3313b443d958c9a1fb6c204a7cf800fdad137a03ce6a8d1f244e4f90","renderer-view-state.js":"97cb02ee8efbcaa1d57a2275c9c5e05943cf5e57649563c67b9b82cf886ecc41","color-picker.js":"2f117fda2171d55f79512982aa5458390485a324805371dd445e73709aff5732","viewer-react.js":"69f1fac889adf20c01d32130ebba849d0896f7954f2cbb5fa171bd2dccad054b","sequence-panel.js":"37b9970e2b442dab12548c6c4a83ffdb90b4f5c3d0d65c7df8cfb5a418af1827","native-viewer-menus.js":"10644f5a9c87ccdca5d9f75e224bedaefed01091dabed91e62f40bd2d21e76bb","scene-file-actions.js":"2432d914befa58408aa60f61707fad46c7421b038b9f7f31122ec90697ea9be7","sdf-collection-scene.js":"5da16edfe463ff5cbc8f1b7f27c0d3411bda7d70ae71bd88f92cd11d40d811c6","svg-sanitizer.js":"fada3acccd5943a6e5e7cc5394e6d13133aa117414c9e485aa82cb0c8c84b520","svg-sanitizer.LICENSE":"cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30","viewer.js":"2bbacfa94fc3ae39756b312f3268fcf8a3ed243556bf3968cb9d851069b0f322","rdkit/RDKit_minimal.js":"339ec5a6031f2e0e3f04bcad3ee7991a9f9ae18f8926c1f8a6e19cc06a3daf1b","rdkit/RDKit_minimal.wasm":"f5981af4cf5bdcef861ffdf7410330bf9887f1195e39fbf9901b3a2f134ace2e","rdkit/LICENSE":"01c94cf021015183787810769b8006d0575e96e727b9533d6caffd2be58ea6f1"}};
   const DEFAULTS = {"molstarStyle":"illustrative","canvasBackground":"auto","themeTokens":{"light":{"accent":"#339cff","background":"#ffffff","foreground":"#1a1c1f","uiFont":"-apple-system-body, ui-sans-serif, -apple-system, system-ui, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\"","editorFont":"-apple-system-body, ui-sans-serif, -apple-system, system-ui, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\"","translucent":30,"contrast":45},"dark":{"accent":"#339cff","background":"#181818","foreground":"#ffffff","uiFont":"-apple-system-body, ui-sans-serif, -apple-system, system-ui, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\"","editorFont":"-apple-system-body, ui-sans-serif, -apple-system, system-ui, \"Segoe UI\", Helvetica, \"Apple Color Emoji\", Arial, sans-serif, \"Segoe UI Emoji\", \"Segoe UI Symbol\"","translucent":20,"contrast":60}},"viewerDefaults":{"screenshotResolution":"viewport","screenshotFormat":"png","screenshotTransparent":false,"gridViewMode":"cards","gridCardRenderer":"rdkit","gridCardSize":0,"hydrogenDisplay":"none","ligandCardContent":"diagram","ligandCardDiagramStyle":"style-schrodinger","ligandCardDisplay":"hover"}};
 
   const STRUCTURE_FORMATS = {
@@ -43,13 +43,14 @@
   let appearance = {};
 
   function themeTokens(value = {}) {
-    document.documentElement.lang = typeof value.locale === 'string' && /^[a-z]{2}(?:-[A-Za-z0-9]+)*$/.test(value.locale) ? value.locale : 'en';
+    const input = value && typeof value === 'object' ? value : {};
+    document.documentElement.lang = typeof input.locale === 'string' && /^[a-z]{2}(?:-[A-Za-z0-9]+)*$/.test(input.locale) ? input.locale : 'en';
     const valid = { locale: document.documentElement.lang };
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     for (const key of ['background', 'foreground', 'accent', 'uiFont']) {
-      const text = value[key];
+      const text = input[key];
       if (typeof text !== 'string' || text.length > 256 || !CSS.supports(key === 'uiFont' ? 'font-family' : 'color', text)) continue;
       if (key === 'uiFont') {
         valid[key] = text;
@@ -58,6 +59,7 @@
       // The native theme resolver consumes sRGB hex, while host CSS may use
       // rgb(), oklch() or named colours. Resolve those in the browser once.
       context.clearRect(0, 0, 1, 1);
+      context.fillStyle = 'rgba(0, 0, 0, 0)';
       context.fillStyle = text;
       context.fillRect(0, 0, 1, 1);
       const rgba = context.getImageData(0, 0, 1, 1).data;
@@ -317,7 +319,7 @@
       window.dispatchEvent(new MessageEvent('message', {
         source: window.parent,
         origin: hostOrigin,
-        data: { source: 'burette-host', body: { type: 'setViewerTheme', value: window.BuretteConfig.theme, themeTokens: tokens } }
+        data: { source: 'burette-host', body: { type: 'setViewerTheme', value: window.BuretteConfig?.theme ?? 'auto', themeTokens: tokens } }
       }));
     },
     setPose: ({ index, sourceRecordId, file }) => {

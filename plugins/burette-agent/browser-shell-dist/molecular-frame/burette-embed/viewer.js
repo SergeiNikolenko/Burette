@@ -2455,6 +2455,7 @@
   }
 
   window.addEventListener('message', event => {
+    if (window.parent && event.source !== window.parent && event.source !== window) return;
     const body = event.data && event.data.source === 'burette-agent-host' ? event.data.body : null;
     if (body?.type === 'compositionVisibilityRequest') {
       if (typeof body.releaseId === 'string' && body.releaseId.length <= 128) molstarCompositionHierarchyRequests.delete(body.releaseId);
@@ -4396,6 +4397,7 @@
     const data = event.data || {};
     const body = data.source === 'burette-host' ? data.body : null;
     if (!body) return;
+    if (window.parent && event.source !== window.parent) return;
     if (event.source === window.parent && body.type === 'unlinkPredictionView' && predictionLink?.token === body.token) {
       predictionLink?.close();
       return;
@@ -16471,6 +16473,7 @@ SOFTWARE.
       void addSheetItems(entries, toStagePoint(event.clientX, event.clientY));
     };
     const onMessage = event => {
+      if (window.parent && event.source !== window.parent) return;
       const data = event.data || {};
       const body = data.body || {};
       if (data.source === 'burette-host' && (
@@ -17219,17 +17222,21 @@ SOFTWARE.
     if (selected.length) publishXyzrenderSelection(root);
   }
 
+  let rotatableSelectionClearListenerInstalled = false;
+  let xyzrenderContextMenuInterceptInstalled = false;
+
   function installRotatableArtifactSelectionClear(root) {
-    if (!root || root.dataset.buretSelectionClearInstalled === 'true') return;
-    root.dataset.buretSelectionClearInstalled = 'true';
+    if (!root) return;
+    if (rotatableSelectionClearListenerInstalled) return;
+    rotatableSelectionClearListenerInstalled = true;
     const clearSelectionOnPointerDown = event => {
       if (event.button !== 0) return;
+      const activeRoot = document.querySelector('.buret-external-artifact-root');
+      if (!activeRoot) return;
       if (event.target?.closest?.('.buret-xyzrender-sheet-item, #buret-toolbar, .buret-xyzrender-popover, .buret-xyz-badge, .buret-xyzrender-context-menu')) return;
-      clearRotatableArtifactSelection(root);
+      clearRotatableArtifactSelection(activeRoot);
     };
-    root.addEventListener('pointerdown', clearSelectionOnPointerDown, true);
     document.addEventListener('pointerdown', clearSelectionOnPointerDown, true);
-    root.addEventListener('click', clearSelectionOnPointerDown, true);
     document.addEventListener('click', clearSelectionOnPointerDown, true);
   }
 
@@ -17419,14 +17426,16 @@ SOFTWARE.
   }
 
   function installXyzrenderContextMenuInterception(root) {
-    if (!root || root.dataset.buretContextMenuInterceptInstalled === 'true') return;
-    root.dataset.buretContextMenuInterceptInstalled = 'true';
+    if (!root) return;
+    if (xyzrenderContextMenuInterceptInstalled) return;
+    xyzrenderContextMenuInterceptInstalled = true;
     const intercept = event => {
-      const item = xyzrenderSheetItemFromContextEvent(event, root);
+      const activeRoot = document.querySelector('.buret-external-artifact-root');
+      if (!activeRoot) return;
+      const item = xyzrenderSheetItemFromContextEvent(event, activeRoot);
       if (!item) return;
       showXyzrenderSheetContextMenu(event, item);
     };
-    root.addEventListener('contextmenu', intercept, true);
     document.addEventListener('contextmenu', intercept, true);
   }
 
