@@ -44,8 +44,8 @@
     {
       "path": "PreviewExtension/Web/molstar.js",
       "package": "molstar",
-      "bytes": 5569308,
-      "sha256": "sha256-QXZ2TpR9Yf5LrDzJwSFPG4SwFrAqKcnqAHxkaskRGBA="
+      "bytes": 5572412,
+      "sha256": "sha256-N5BUn9zViRmkjpeVuePYD3OvoBoKLduu/oXYiQNmLqs="
     },
     {
       "path": "scripts/mvs-schema-validator.mjs",
@@ -62,8 +62,8 @@
     {
       "path": "PreviewExtension/Web/mesoscale.js",
       "package": "molstar",
-      "bytes": 4301386,
-      "sha256": "sha256-0LnGtfUb//C3ZWIfzWozy+e+OBa+2qx7o+4KWCm9I/c="
+      "bytes": 4304338,
+      "sha256": "sha256-kVc4yfQetaop5VBdcxz7q0cPPm7Ci1ZIUDeJAY5C85Q="
     },
     {
       "path": "PreviewExtension/Web/mesoscale.css",

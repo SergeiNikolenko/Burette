@@ -16,6 +16,7 @@ import { molstarRmsdPrecisionPlugin } from './molstar-rmsd-precision.mjs';
 import { molstarAnisotropExportPlugin } from './molstar-anisotrop-export.mjs';
 import { molstarArchiveLabelPlugin } from './molstar-archive-label.mjs';
 import { molstarPickReadbackPlugin } from './molstar-pick-readback.mjs';
+import { molstarTextOutlinePlugins } from './molstar-text-outline.mjs';
 
 import { molstarLegacySnapshotPlugin } from './molstar-legacy-snapshot.mjs';
 
@@ -28,5 +29,5 @@ export const molstarBuildPlugins = [
   molstarSourcePlugin, molstarArchiveLabelPlugin, molstarXyzLatticePlugin, molstarCubeUiHistoryPlugin, molstarCubeDatasetsPlugin, molstarCubeUnitsPlugin,
   molstarV3000ChargesPlugin, molstarMolV3000Plugin, molstarStatePreconditionPlugin, molstarDcdTimePlugin,
   molstarCanvasPlugin, molstarCameraSettingsPlugin, molstarHoverPickEventsPlugin, molstarSurfaceFieldCachePlugin, molstarSurfaceLoopPlugin, molstarLegacySnapshotPlugin,
-  molstarPickReadbackPlugin, molstarAnisotropExportPlugin, molstarRmsdPrecisionPlugin,
+  molstarPickReadbackPlugin, molstarAnisotropExportPlugin, molstarRmsdPrecisionPlugin, ...molstarTextOutlinePlugins,
 ];

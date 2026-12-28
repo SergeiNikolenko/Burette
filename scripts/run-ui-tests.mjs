@@ -74,6 +74,7 @@ export const UI_TEST_SUITE = [
   {"group": "ui-core", "name": "tests/test-structure-operations-contract.mjs", "cmd": "bun", "args": ["tests/test-structure-operations-contract.mjs"]},
   {"group": "ui-core", "name": "tests/test-molstar-surface-field-cache.mjs", "cmd": "bun", "args": ["tests/test-molstar-surface-field-cache.mjs"]},
   {"group": "ui-core", "name": "tests/test-molstar-surface-loop.mjs", "cmd": "bun", "args": ["tests/test-molstar-surface-loop.mjs"]},
+  {"group": "ui-core", "name": "tests/test-molstar-text-outline.mjs", "cmd": "bun", "args": ["tests/test-molstar-text-outline.mjs"]},
   {"group": "ui-core", "name": "tests/test-molstar-superposition-contract.mjs", "cmd": "bun", "args": ["tests/test-molstar-superposition-contract.mjs"]},
   {"group": "ui-core", "name": "tests/test-browser-dev-maestro-preview.mjs", "cmd": "bun", "args": ["tests/test-browser-dev-maestro-preview.mjs"]},
   {"group": "ui-core", "name": "tests/test-browser-dev-file-discovery.mjs", "cmd": "bun", "args": ["tests/test-browser-dev-file-discovery.mjs"]},
