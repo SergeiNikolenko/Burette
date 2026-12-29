@@ -52,6 +52,7 @@ export const UI_TEST_SUITE = [
   {"group": "ui-core", "name": "tests/test-browser-dev-mdsmooth-paths.mjs", "cmd": "bun", "args": ["tests/test-browser-dev-mdsmooth-paths.mjs"]},
   {"group": "ui-core", "name": "tests/test-preference-runtime-refresh.mjs", "cmd": "bun", "args": ["tests/test-preference-runtime-refresh.mjs"]},
   {"group": "ui-core", "name": "tests/test-fep-grid-html.mjs", "cmd": "bun", "args": ["tests/test-fep-grid-html.mjs"]},
+  {"group": "ui-core", "name": "tests/test-fep-network-layout.mjs", "cmd": "bun", "args": ["tests/test-fep-network-layout.mjs"]},
   {"group": "ui-core", "name": "tests/test-browser-dev-trajectory-pair.mjs", "cmd": "bun", "args": ["tests/test-browser-dev-trajectory-pair.mjs"]},
   {"group": "ui-core", "name": "tests/test-runtime-storage-contract.mjs", "cmd": "bun", "args": ["tests/test-runtime-storage-contract.mjs"]},
   {"group": "ui-core", "name": "tests/test-status-error-message.mjs", "cmd": "bun", "args": ["tests/test-status-error-message.mjs"]},

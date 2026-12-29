@@ -7,6 +7,7 @@
   // background component: a row and a representation per molecule would stall.
   const MAX_MOLECULE_COMPONENTS = 64;
   let scenes = new WeakMap();
+  const pending = new WeakMap();
   const yieldToHost = () => new Promise(resolve => setTimeout(resolve, 0));
 
   function moleculeRecords(molecules) {
@@ -77,6 +78,18 @@
   }
 
   async function show(plugin, options) {
+    const previous = pending.get(plugin);
+    const run = () => updateScene(plugin, options);
+    const job = previous ? previous.then(run, run) : run();
+    pending.set(plugin, job);
+    try {
+      await job;
+    } finally {
+      if (pending.get(plugin) === job) pending.delete(plugin);
+    }
+  }
+
+  async function updateScene(plugin, options) {
     const { molecules, all, spread, spreadCells, spreadMolecules } = options;
     if (!molecules?.length) throw new Error('The molecule collection is empty.');
     // Mol* gives the illustrative flat shading only to representations its own
