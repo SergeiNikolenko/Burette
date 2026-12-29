@@ -7984,6 +7984,8 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
 }
 .fep-network-toolbar-actions {
   margin-left: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -8028,6 +8030,7 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
 .fep-network-edge-arrow { fill: var(--fep-edge); }
 .fep-network-edge-arrow-active { fill: var(--text-primary); }
 .fep-network-edge-hit {
+  fill: none;
   stroke: transparent;
   cursor: pointer;
   pointer-events: stroke;
@@ -8062,13 +8065,24 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
   border-color: var(--text-primary);
 }
 .fep-network-edge-label[data-dimmed="true"] { opacity: 0.35; }
+.fep-network-edge-label[data-compact="true"] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.fep-network-edge-label[data-compact="true"]:focus-visible {
+  font-size: 0;
+  opacity: 1;
+}
 .fep-network-card {
   position: absolute;
   z-index: 3;
   width: 232px;
   height: 220px;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 36px;
+  grid-template-rows: minmax(0, 1fr) max(32px, calc(var(--fep-label-size) * 1.8));
   overflow: hidden;
   border: 1px solid var(--fep-card-line);
   border-radius: 12px;
@@ -8138,7 +8152,7 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
   align-items: center;
   gap: 8px;
   color: var(--text-primary);
-  font: 500 13px/18px var(--ui-font);
+  font: 500 var(--fep-label-size)/1.2 var(--ui-font);
   white-space: nowrap;
 }
 .fep-network-card footer span:first-child {
@@ -8154,14 +8168,46 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.fep-network-card-energy[data-sign="negative"] { color: #1f9d55; }
-.fep-network-card-energy[data-sign="positive"] { color: #e5484d; }
+.fep-network-card-energy[data-sign="negative"] { color: light-dark(#157643, #69ce97); }
+.fep-network-card-energy[data-sign="positive"] { color: light-dark(#bc333a, #ff8889); }
+.fep-network-inspector {
+  position: absolute;
+  z-index: 6;
+  right: 10px;
+  bottom: 10px;
+  width: min(310px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  aspect-ratio: 1.08;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--fep-card-line);
+  border-radius: 12px;
+  background: var(--fep-paper);
+  box-shadow: 0 4px 20px rgb(0 0 0 / 0.14);
+}
+.fep-network-inspector[data-left="true"] { right: auto; left: 10px; }
+.fep-network-inspector[data-top="true"] { bottom: auto; top: 10px; }
+.fep-network-inspector header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 0 12px;
+  font: 500 14px/20px var(--ui-font);
+}
+.fep-network-inspector strong {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .fep-network-edge-details {
   position: absolute;
   left: 12px;
   bottom: 12px;
   z-index: 6;
   max-width: calc(100% - 24px);
+  flex-wrap: wrap;
   padding: 6px 10px;
   display: flex;
   align-items: center;
@@ -8224,6 +8270,7 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
 }
 .fep-network-selection dl div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
@@ -8241,6 +8288,30 @@ body:has([data-workspace-placement-control]) .structure-story-dock {
   }
   .fep-network-selection figure { width: 190px; }
   .fep-network-selection dl { min-width: 170px; }
+}
+@container fep-network (max-width: 620px) {
+  .fep-network-selection {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: center;
+    gap: 8px;
+    padding: 8px;
+    max-height: 48vh;
+    overflow: auto;
+  }
+  .fep-network-selection figure { width: 100%; }
+  .fep-network-selection .fep-network-card-picture { max-height: 23vh; }
+  .fep-network-selection figcaption { padding: 4px 8px; }
+  .fep-network-selection dl {
+    grid-column: 1 / -1;
+    min-width: 0;
+    display: flex;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .fep-network-selection dl div { gap: 4px; }
 }
 .fep-network-selection dd { margin: 0; }
 .fep-network-grid-frame {

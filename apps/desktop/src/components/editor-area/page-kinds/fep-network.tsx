@@ -11,12 +11,13 @@ import { isTauriRuntime } from "../../../lib/tauri";
 import { showNativeContextMenu } from "../../native-context-menu";
 import { requestContextualGuide } from "../../onboarding/request";
 import type { ShellActions } from "../../types";
-import { ArrowRotateCcw } from "../../ui/app-icons";
+import { ArrowRotateCcw, X } from "../../ui/app-icons";
 import { Button } from "../../ui/button";
 import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../ui/tooltip";
 import { ShortcutTooltip } from "../../shortcut-tooltip";
 import { ViewerFrame } from "../viewer-frame";
+import { compactNetwork, networkBends } from "./fep-network-layout";
 import { definePageKind } from "./types";
 
 type FepNetworkLocation = {
@@ -42,15 +43,11 @@ type DragState =
 const sampleGraphmlUrl = new URL("../../../../../../samples/fep/ligand_network.graphml", import.meta.url).href;
 const gridAssetsBaseUrl = `${new URL("../../../../../../PreviewExtension/Web/", import.meta.url).href.replace(/\/?$/u, "/")}`;
 const gridAssetVersion = "grid-ui-v104";
-// Cards share one size in world space, which the corner grip of any card
-// changes. The layout's 0-100 coordinates are stretched into a world shaped
-// like the tab, cards are pushed apart until none overlap, and the viewport
-// then scales that world to fill the tab.
 const baseCardSize: Size = { width: 232, height: 220 };
 const minCardScale = 0.6;
 const maxCardScale = 2;
 const cardGap: Size = { width: 104, height: 72 };
-const fitPadding = 36;
+const fitPadding = 12;
 const fitMaxScale = 1.6;
 const minScale = 0.2;
 const maxScale = 2.5;
@@ -191,6 +188,7 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
       : { highlightMode, highlightSet: highlightSets.get(id) ?? null, showHydrogens };
   };
   const selectedNode = selectedNodeId ? nodeById.get(selectedNodeId) ?? null : null;
+  const selectedPosition = selectedNode && positions[selectedNode.id];
   const selectedEdge = activeEdge && selectedEdgeKey ? activeEdge : null;
   const cardRects = useMemo(
     () => visibleNodes.map((node) => cardRect(positions[node.id] ?? { x: 0, y: 0 }, cardSize)),
@@ -200,11 +198,14 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
     const source = positions[edge.source];
     const target = positions[edge.target];
     if (!source || !target) return [];
-    const a = cardBoundaryPoint(source, target, cardSize);
-    const b = cardBoundaryPoint(target, source, cardSize);
+    const bends = networkBends(source, target, cardSize);
+    const a = cardBoundaryPoint(source, bends[0] ?? target, cardSize);
+    const b = cardBoundaryPoint(target, bends[1] ?? source, cardSize);
     if (Math.hypot(b.x - a.x, b.y - a.y) < 12) return [];
     const visual = edgeVisual(edge, edgeMetricMode);
-    return [{ edge, key: edgeKey(edge), a, b, visual, label: visual.label ? edgeLabelPlacement(a, b, `${visual.metric} ${visual.label}`, cardRects) : null }];
+    const path = [a, ...bends, b].map(p => p.x + "," + p.y).join(" ");
+    const label = visual.label ? edgeLabelPlacement(bends[0] ?? a, bends[1] ?? b, visual.metric + " " + visual.label, cardRects) : null;
+    return [{ edge, key: edgeKey(edge), path, visual, label }];
   }), [cardRects, cardSize, edgeMetricMode, positions, visibleEdges]);
   const gridDocument = useMemo(
     () => data && gridAssets && viewMode === "grid"
@@ -233,14 +234,14 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
     const title = `${(location.title || "ligand_network").replace(/\.[^.]+$/u, "")}.sdf`;
     // Explicit viewer options keep a multi-ligand SDF out of the molecule grid.
     // Spreading the ligands apart keeps the arrangement of the graph cards.
-    const points = structureNodes.map((node) => positionsRef.current[node.id] ?? { x: 0, y: 0 });
+    const points = structureNodes.flatMap(node => positionsRef.current[node.id] ?? []);
     const centre = {
       x: points.reduce((sum, point) => sum + point.x, 0) / Math.max(1, points.length),
       y: points.reduce((sum, point) => sum + point.y, 0) / Math.max(1, points.length),
     };
     const reloadOptions = {
       sdfPoseControlLabel: "Ligand",
-      sdfCollectionSpreadCells: points.map((point): [number, number] => [
+      sdfCollectionSpreadCells: points.length !== structureNodes.length ? undefined : points.map((point): [number, number] => [
         (point.x - centre.x) / cardWidthRef.current,
         (centre.y - point.y) / cardWidthRef.current,
       ]),
@@ -257,36 +258,15 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
     return () => { canceled = true; };
   }, [location.title, structureNodes, structureSdf]);
 
-  // The ligands open overlaid; the viewer accepts the request once its scene has loaded.
-  useEffect(() => {
-    if (!structureDocument) return;
-    const id = `fep-network-${crypto.randomUUID()}`;
-    const frame = () => stageRef.current?.querySelector<HTMLIFrameElement>("iframe.viewer-iframe")?.contentWindow;
-    const stop = () => { window.clearInterval(interval); window.clearTimeout(timeout); window.removeEventListener("message", receive); };
-    const receive = (event: MessageEvent) => {
-      const body = event.data?.source === "burette-agent-viewer" ? event.data.body : null;
-      if (event.source === frame() && body?.type === "agent-action-result" && body.id === id && body.result?.ok) stop();
-    };
-    const interval = window.setInterval(() => {
-      frame()?.postMessage({
-        source: "burette-agent-host",
-        body: { type: "agent-action", id, action: { type: "set_sdf_pose_mode", mode: "all" } },
-      }, "*");
-    }, 400);
-    const timeout = window.setTimeout(stop, 20000);
-    window.addEventListener("message", receive);
-    return stop;
-  }, [structureDocument]);
-
   // The layout waits for the tab to be measured so it can match its shape, and
   // keeps following that shape until the user arranges the network by hand.
   const laidOutRef = useRef<FepNetworkData | null>(null);
   useEffect(() => {
     if (!data || stageSize.width < 1 || stageSize.height < 1) return;
-    if (laidOutRef.current === data && !autoFitRef.current) return;
+    if (laidOutRef.current === data && (!autoFitRef.current || selectedEdge)) return;
     laidOutRef.current = data;
     setPositions(initialPositions(data, stageSize, cardSize));
-  }, [cardSize, data, stageSize]);
+  }, [cardSize, data, selectedEdge, stageSize]);
 
   // A graph the user has moved keeps its centre when the edge panel resizes the stage.
   const fittedStageRef = useRef<Size>(stageSize);
@@ -380,7 +360,7 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
       setDraggingId(null);
       if (!drag || drag.moved || drag.kind === "resize") return;
       setSelectedEdgeKey(null);
-      setSelectedNodeId(drag.kind === "card" ? drag.id : null);
+      setSelectedNodeId(current => drag.kind === "card" && current !== drag.id ? drag.id : null);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onStop);
@@ -425,7 +405,7 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
 
   const selectNode = useCallback((id: string) => {
     setSelectedEdgeKey(null);
-    setSelectedNodeId(id);
+    setSelectedNodeId(current => current === id ? null : id);
   }, []);
 
   const startCardResize = useCallback((node: FepNetworkNode, event: ReactPointerEvent) => {
@@ -462,6 +442,8 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
 
   const edgeHandlers = (key: string) => ({
     onPointerEnter: () => setHoveredEdgeKey(key),
+    onFocus: () => setHoveredEdgeKey(key),
+    onBlur: () => setHoveredEdgeKey(current => current === key ? null : current),
     onPointerLeave: () => setHoveredEdgeKey((current) => (current === key ? null : current)),
     onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
     onClick: (event: ReactMouseEvent) => {
@@ -548,12 +530,23 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
             </div>
           ) : null}
         </header>
-        <div ref={stageRef} className="fep-network-stage" data-view={viewMode} onPointerDown={startPan}>
+        <div ref={stageRef} className="fep-network-stage" data-view={viewMode} onPointerDown={startPan}
+          onKeyDown={event => {
+            if (viewMode === "graph" && event.key === "Escape") {
+              setSelectedNodeId(null);
+              setSelectedEdgeKey(null);
+              setHoveredEdgeKey(null);
+            }
+          }}
+        >
           {viewMode === "graph" ? (
             <>
               <div
                 className="fep-network-canvas"
-                style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }}
+                style={{
+                  transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`,
+                  "--fep-label-size": clamp(11 / viewport.scale, 13, cardSize.width / 8.7) + "px",
+                } as CSSProperties}
               >
                 <svg className="fep-network-edges" aria-hidden="true">
                   <defs>
@@ -563,28 +556,22 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
                       </marker>
                     ))}
                   </defs>
-                  {edgeLayouts.map(({ edge, key, a, b, visual }) => {
+                  {edgeLayouts.map(({ edge, key, path, visual }) => {
                     const isActive = activeEdgeKey
                       ? key === activeEdgeKey
                       : selectedNode !== null && (edge.source === selectedNode.id || edge.target === selectedNode.id);
                     return (
                       <g key={key} data-active={isActive ? "true" : undefined} data-dimmed={(activeEdgeKey || selectedNode) && !isActive ? "true" : undefined}>
-                        <line
+                        <polyline
                           className="fep-network-edge"
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
+                          points={path}
                           strokeDasharray={visual.dash}
                           markerEnd={visual.directed ? `url(#fep-network-arrow${isActive ? "-active" : ""})` : undefined}
                           vectorEffect="non-scaling-stroke"
                         />
-                        <line
+                        <polyline
                           className="fep-network-edge-hit"
-                          x1={a.x}
-                          y1={a.y}
-                          x2={b.x}
-                          y2={b.y}
+                          points={path}
                           strokeWidth={14}
                           vectorEffect="non-scaling-stroke"
                           {...edgeHandlers(key)}
@@ -593,7 +580,7 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
                     );
                   })}
                 </svg>
-                {edgeLayouts.map(({ key, label, visual }) => label ? (
+                {edgeLayouts.map(({ key, edge, label, visual }) => label ? (
                   <ShortcutTooltip key={`${key}:label`} label={visual.title}>
                     <button
                       type="button"
@@ -601,6 +588,8 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
                       aria-pressed={key === selectedEdgeKey}
                       data-active={key === activeEdgeKey ? "true" : undefined}
                       data-dimmed={activeEdgeKey && key !== activeEdgeKey ? "true" : undefined}
+                      aria-label={nodeById.get(edge.source)?.shortLabel + " to " + nodeById.get(edge.target)?.shortLabel + ", " + visual.title}
+                      data-compact={viewport.scale < 0.8 || !label.fits ? "true" : undefined}
                       style={{ left: label.x, top: label.y }}
                       {...edgeHandlers(key)}
                     >
@@ -638,6 +627,24 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
                   );
                 })}
               </div>
+              {selectedNode && selectedPosition && !activeEdge && !draggingId ? (
+                <aside
+                  className="fep-network-inspector"
+                  aria-label="Selected ligand"
+                  data-left={viewport.x + selectedPosition.x * viewport.scale > stageSize.width / 2}
+                  data-top={viewport.y + selectedPosition.y * viewport.scale > stageSize.height / 2}
+                  onPointerDown={event => event.stopPropagation()}
+                >
+                  <header>
+                    <strong>{selectedNode.shortLabel}</strong>
+                    <EnergyValue energy={nodeEnergies.get(selectedNode.id) ?? null} />
+                    <Button variant="ghost" size="icon-sm" aria-label="Close ligand preview" onClick={() => setSelectedNodeId(null)}>
+                      <X aria-hidden="true" />
+                    </Button>
+                  </header>
+                  <LigandPicture node={selectedNode} rdkit={rdkit} {...pictureHighlight(selectedNode.id)} />
+                </aside>
+              ) : null}
               {activeEdge && !selectedEdge ? (
                 <EdgeDetails
                   edge={activeEdge}
@@ -666,7 +673,7 @@ function FepNetworkPreview({ actions, location, preferences }: { actions: ShellA
               </figure>
             ) : null)}
             <dl>
-              {selectedEdge.energy !== null ? <div><dt>ΔΔG</dt><dd>{energyLabel(selectedEdge)}</dd></div> : null}
+              {selectedEdge.energy !== null ? <div><dt>ΔΔG</dt><dd>{energyLabel(selectedEdge)} kcal/mol</dd></div> : null}
               <div><dt>Score</dt><dd>{selectedEdge.score.toFixed(3)}</dd></div>
               {selectedEdge.mappedAtoms > 0 ? <div><dt>Mapped atoms</dt><dd>{selectedEdge.mappedAtoms}</dd></div> : null}
             </dl>
@@ -699,7 +706,7 @@ function EdgeDetails({ edge, source, target }: { edge: FepNetworkEdge; source: F
   return (
     <div className="fep-network-edge-details" aria-live="polite">
       <strong>{source?.shortLabel ?? edge.source}</strong>
-      <span aria-label="to">→</span>
+      <span>{edge.energy === null ? "—" : "→"}</span>
       <strong>{target?.shortLabel ?? edge.target}</strong>
       {edge.energy !== null ? <span>ΔΔG {energyLabel(edge)}</span> : null}
       <span>Score {edge.score.toFixed(3)}</span>
@@ -904,6 +911,8 @@ function LigandCard({
 }
 
 function initialPositions(data: FepNetworkData, stage: Size, cardSize: Size) {
+  const compact = compactNetwork(data, stage, cardSize);
+  if (compact) return compact;
   const aspect = clamp(stage.width / Math.max(stage.height, 1), 0.6, 2.4);
   const cell = { width: cardSize.width + cardGap.width, height: cardSize.height + cardGap.height };
   const width = Math.sqrt(data.nodes.length * cell.width * cell.height * aspect);
@@ -986,7 +995,7 @@ function cardBoundaryPoint(from: Point, toward: Point, cardSize: Size): Point {
 
 // Labels sit horizontally on the visible part of the edge, sliding along it
 // when the midpoint would land on another card.
-function edgeLabelPlacement(a: Point, b: Point, text: string, cards: Rect[]): Point {
+function edgeLabelPlacement(a: Point, b: Point, text: string, cards: Rect[]) {
   const halfWidth = (text.length * 7.2 + 18) / 2;
   const halfHeight = 12;
   for (const t of [0.5, 0.4, 0.6, 0.3, 0.7]) {
@@ -995,9 +1004,9 @@ function edgeLabelPlacement(a: Point, b: Point, text: string, cards: Rect[]): Po
     const blocked = cards.some((rect) => (
       x + halfWidth > rect.left - 4 && x - halfWidth < rect.right + 4 && y + halfHeight > rect.top - 4 && y - halfHeight < rect.bottom + 4
     ));
-    if (!blocked) return { x, y };
+    if (!blocked) return { x, y, fits: true };
   }
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, fits: false };
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -1247,15 +1256,16 @@ function drawRDKitMol(rdkit: RDKitModule | null, node: FepNetworkNode, highlight
     const match = highlightMode === "off" ? null : highlightMatch(node, highlightMode, highlightSet);
     const color = rgbFromHex(highlightMode === "common" ? commonHighlightHex : differentHighlightHex);
     const svg = sanitizeSvg(mol.get_svg_with_highlights(JSON.stringify({
-      // Drawn at twice the card's picture size with thin bonds and large atom
-      // labels, so the picture stays crisp and balanced when cards are enlarged.
       width: 464,
       height: 372,
-      padding: 0.04,
-      bondLineWidth: 2,
+      padding: 0.025,
+      bondLineWidth: 3.5,
+      flagCloseContactsDist: -1,
+      fixedBondLength: 44,
       multipleBondOffset: 0.18,
-      baseFontSize: 0.85,
-      minFontSize: 20,
+      baseFontSize: 0.94,
+      minFontSize: 25,
+      maxFontSize: 34,
       additionalAtomLabelPadding: 0.08,
       ...(match ? {
         atoms: match.atoms,

@@ -49,6 +49,9 @@ try {
   await plugin.init();
   const parse = plugin.builders.structure.parseTrajectory.bind(plugin.builders.structure);
   plugin.builders.structure.parseTrajectory = (...args) => { parses++; return parse(...args); };
+  await Promise.all([show({}), show({ all: true, index: 2 })]);
+  assert.deepEqual(componentColors(), ['uniform', 'uniform', 'element-symbol']);
+  assert.equal(parses, 1, 'All requested during loading reuses the initial trajectory');
   await show({});
   assert.equal(atoms(), 2);
   let hostRan = false;
